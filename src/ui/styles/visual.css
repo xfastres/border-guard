@@ -268,3 +268,13 @@ body[data-fx="off"] :is(.shield-gain,.prep-console-wrap .workbench,.wave-dock,.b
   position: absolute; width: 1px; height: 1px;
   clip-path: inset(50%); overflow: hidden; white-space: nowrap;
 }
+
+/* Keep purchase feedback above the market even when cards wrap at a narrow width. */
+@supports (bottom: anchor(top)) {
+  #dock.workbench { anchor-name: --prep-workbench; }
+  body[data-phase="prep"] .toast { position-anchor: --prep-workbench; bottom: anchor(top); margin-bottom: 8px; }
+}
+body:has(.wave-boss-banner.final-duel:not([hidden])) .banner { top: max(calc(var(--top-h) + 22px), 142px); }
+@media (max-width: 700px) {
+  body:has(.wave-boss-banner.final-duel:not([hidden])) .banner { top: max(calc(var(--top-h) + 22px), 182px); }
+}

@@ -3,8 +3,8 @@
     position:fixed;left:50%;bottom:226px;transform:translateX(-50%);z-index:32;
     padding:9px 18px;border-radius:999px;font-size:14px;font-weight:800;
     background:rgba(8,16,21,0.95);border:1px solid rgba(246,201,103,0.58);color:#fff3c4;
-    box-shadow:0 12px 28px rgba(0,0,0,0.55);pointer-events:none;white-space:nowrap;max-width:92vw;
-    overflow:hidden;text-overflow:ellipsis;
+    box-shadow:0 12px 28px rgba(0,0,0,0.55);pointer-events:none;white-space:normal;width:max-content;max-width:92vw;box-sizing:border-box;
+    overflow-wrap:anywhere;line-height:1.4;
     text-shadow:0 1px 2px rgba(0,0,0,0.85);
   }
   body[data-phase="wave"] .toast,

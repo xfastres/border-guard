@@ -739,6 +739,17 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
       })()`);
       for (const [width, height] of [[390, 844], [1920, 1080], [1440, 900]]) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        if (width === 390) {
+          const feedback = await cdp.eval(`(() => {
+            const toast = document.getElementById('toast');
+            const dock = document.getElementById('dock');
+            return { visible: !toast.hidden, fits: toast.scrollWidth <= toast.clientWidth + 1,
+              clearsCards: toast.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top + 1 };
+          })()`);
+          assert.equal(feedback.visible, true, 'purchase notification is available immediately after refreshing');
+          assert.equal(feedback.fits && feedback.clearsCards, true, 'narrow-screen feedback should wrap above the shop');
+          await cdp.waitFor('document.getElementById("toast").hidden', { label: 'purchase feedback settles' });
+        }
         await capture('prep-' + width + 'x' + height);
       }
       await cdp.clickSelector('#destinyBtn');
@@ -751,6 +762,7 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
       await cdp.waitFor('window.BG60.game.enemies.some(e => e.boss)', { label: 'final boss enters the arena', timeoutMs: 20000 });
       await cdp.eval('for (let i = 0; i < 130; i++) window.BG60.stepFrame(0.05)');
       await cdp.waitFor('document.querySelector("#waveBossBanner.final-duel") && document.getElementById("waveBossTrack").hidden', { label: 'dedicated final boss gauge replaces the generic gauge' });
+      await cdp.waitFor('document.getElementById("banner").hidden', { label: 'boss introduction settles' });
       await capture('w30');
     }
 
