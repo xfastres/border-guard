@@ -705,6 +705,32 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
     assert.equal(afterRetry.modalText.includes('本地存档写入失败'), false, 'Failure warning must disappear after retry save succeeds');
 
     // =========================================================================
+    // Capture the deliverable's actual UI after the required scenarios finish.
+    if (OVERHAUL_BUILD && process.env.BG_SCREENSHOTS) {
+      const folder = path.resolve(process.env.BG_SCREENSHOTS);
+      fs.mkdirSync(folder, { recursive: true });
+      async function capture(name) {
+        await cdp.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(folder, name + '.png'), Buffer.from(shot.data, 'base64'));
+      }
+      await capture('settlement');
+      await cdp.eval("window.BG60.loadTestPreset({ wave: 25, build: 'fire', tier: 'strong', seed: 2026 })");
+      for (const [width, height] of [[390, 844], [1920, 1080], [1440, 900]]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await capture('prep-' + width + 'x' + height);
+      }
+      await cdp.clickSelector('#destinyBtn');
+      await capture('fate');
+      await cdp.clickSelector('#destinyCloseBtn');
+      await cdp.clickSelector('#prepBuildOpen');
+      await capture('inspector');
+      await cdp.pressKey('Escape');
+      await cdp.eval("window.BG60.loadTestPreset({wave: 30, build: 'frost', tier: 'strong', seed: 2026}); window.BG60.startWave()");
+      await cdp.waitFor('window.BG60.game.enemies.some(e => e.boss)', { label: 'final boss enters the arena', timeoutMs: 20000 });
+      await capture('w30');
+    }
+
     // ZERO RUNTIME JS ERRORS ACROSS ENTIRE E2E SESSION
     // =========================================================================
     assert.deepEqual(uncaughtExceptions, [], `Uncaught JS exceptions detected: ${JSON.stringify(uncaughtExceptions)}`);

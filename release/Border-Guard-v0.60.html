@@ -21382,6 +21382,32 @@ function createInputController(runtimeCtx, deps) {
 
     const panels = bindCompactPanels(runtimeCtx, { getEl: $, win, renderAllUI, setLeftTab, clearInput: () => { keys.clear(); pointerDown = false; } });
 
+    // A quick second press after a reward closes can land on the shop or arena behind it.
+    // Guard only the same pointer position when the original modal button has disappeared.
+    let lastModalClick = null;
+    function preventClickThrough(e) {
+      if (!lastModalClick) return false;
+      const prior = lastModalClick;
+      if (e.timeStamp - prior.time > 360 || Math.hypot(e.clientX - prior.x, e.clientY - prior.y) > 7) {
+        lastModalClick = null;
+        return false;
+      }
+      if (prior.game !== runtimeCtx.game || e.target?.closest?.('button') === prior.button) return false;
+      if (prior.button.isConnected && !$('modalBackdrop').hidden && prior.modal === runtimeCtx.game?.activeModal) return false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return true;
+    }
+    win.addEventListener('pointerdown', preventClickThrough, true);
+    win.addEventListener('click', e => {
+      if (!e.detail || preventClickThrough(e)) return;
+      const button = e.target?.closest?.('#modalBox button');
+      if (button) lastModalClick = {
+        game: runtimeCtx.game, modal: runtimeCtx.game?.activeModal, button,
+        x: e.clientX, y: e.clientY, time: e.timeStamp,
+      };
+    }, true);
+
     canvas.addEventListener('pointerdown', e => {
       if (panels.isOpen()) return;
       if (e.button !== 0) return;
