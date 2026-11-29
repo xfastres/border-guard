@@ -89,6 +89,10 @@ jobs:
       - name: Build and verify single HTML
         run: npm run build
 
+      - name: Verify the checked-in release matches the build
+        if: github.ref == 'refs/heads/feat/v060-gameplay-balance-overhaul'
+        run: git diff --quiet --exit-code -- release/Border-Guard-v0.60.html
+
       - name: Compare the modular game with the original in Chrome
         if: github.ref != 'refs/heads/feat/v060-gameplay-balance-overhaul'
         run: npm run test:parity
