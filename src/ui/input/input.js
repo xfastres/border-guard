@@ -65,7 +65,7 @@ export function createInputController(runtimeCtx, deps) {
     win.addEventListener('pointerdown', preventClickThrough, true);
     win.addEventListener('click', e => {
       if (!e.detail || preventClickThrough(e)) return;
-      const button = e.target?.closest?.('#modalBox button');
+      const button = e.target?.closest?.('#modalChoices button, .fate-shelf button, #fateCustomBuy, #shopConfirmBuyBtn');
       if (button) lastModalClick = {
         game: runtimeCtx.game, modal: runtimeCtx.game?.activeModal, button,
         x: e.clientX, y: e.clientY, time: e.timeStamp,
