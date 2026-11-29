@@ -210,6 +210,8 @@ export function createHudController(runtimeCtx, deps) {
     lastSeal = sealSig;
     const bossBanner = $('waveBossBanner');
     if (bossBanner) {
+      const finalDuel = game.wave === MAIN_WAVES && boss?.kind === 'boss6';
+      bossBanner.classList.toggle('final-duel', finalDuel);
       bossBanner.hidden = game.phase !== 'wave';
       if (!bossBanner.hidden) {
         const titleEl = $('waveBossTitle');
@@ -218,7 +220,7 @@ export function createHudController(runtimeCtx, deps) {
         if (boss) {
           const pct = clamp((boss.hp / Math.max(1, boss.maxHp)) * 100, 0, 100);
           if (titleEl) titleEl.textContent = `${boss.name || '首领'} · ${boss.signatureLockActive ? '锁血 · 进入安全区' : boss.finalPhaseEntered ? '末段 · ' : ''}${Math.ceil(pct)}%`;
-          if (trackEl) trackEl.hidden = false;
+          if (trackEl) trackEl.hidden = finalDuel;
           if (fillEl?.style) fillEl.style.width = `${pct}%`;
         } else {
           if (titleEl) setIconText(titleEl, game.wave % 5 === 0 ? '⚠️ 首领波激战中' : `⚔️ 第 ${game.wave} 波敌潮`);

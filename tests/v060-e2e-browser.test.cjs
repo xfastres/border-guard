@@ -722,13 +722,21 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
       const folder = path.resolve(process.env.BG_SCREENSHOTS);
       fs.mkdirSync(folder, { recursive: true });
       async function capture(name) {
-        await cdp.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+        await cdp.eval('document.fonts.ready');
+        await cdp.eval('new Promise(resolve => setTimeout(resolve, 400))');
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(folder, name + '.png'), Buffer.from(shot.data, 'base64'));
       }
       await cdp.eval('window.BG60.startNewRun(9208, false); window.BG60.finishGame(false)');
       await capture('settlement');
-      await cdp.eval("window.BG60.loadTestPreset({ wave: 25, build: 'fire', tier: 'strong', seed: 2026 })");
+      await cdp.eval(`(() => {
+        const api = window.BG60;
+        api.loadTestPreset({ wave: 25, build: 'fire', tier: 'strong', gold: 700, seed: 2026 });
+        api.game.shop.forEach((item, index) => {
+          if (item.itemType === 'gear') api.buyShopItem(index);
+        });
+        api.rollShop();
+      })()`);
       for (const [width, height] of [[390, 844], [1920, 1080], [1440, 900]]) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         await capture('prep-' + width + 'x' + height);
@@ -741,6 +749,8 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
       await cdp.pressKey('Escape');
       await cdp.eval("window.BG60.loadTestPreset({wave: 30, build: 'frost', tier: 'strong', seed: 2026}); window.BG60.startWave()");
       await cdp.waitFor('window.BG60.game.enemies.some(e => e.boss)', { label: 'final boss enters the arena', timeoutMs: 20000 });
+      await cdp.eval('for (let i = 0; i < 130; i++) window.BG60.stepFrame(0.05)');
+      await cdp.waitFor('document.querySelector("#waveBossBanner.final-duel") && document.getElementById("waveBossTrack").hidden', { label: 'dedicated final boss gauge replaces the generic gauge' });
       await capture('w30');
     }
 

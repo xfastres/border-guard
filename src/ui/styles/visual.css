@@ -260,3 +260,11 @@ body[data-fx="off"] :is(.shield-gain,.prep-console-wrap .workbench,.wave-dock,.b
 @media(max-width:700px) {
   #leftHud.build-hud { top:calc(var(--top-h) + 56px); }
 }
+
+/* The final boss has a dedicated phase/threshold bar on the canvas.
+   Keep the DOM health description for assistive technology and show the enemy count. */
+.topbar .wave-boss-banner.final-duel { width: auto; min-width: 0; }
+.wave-boss-banner.final-duel .wbb-title {
+  position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
