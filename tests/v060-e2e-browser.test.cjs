@@ -660,7 +660,9 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
       window.BG60.setMonotonicClockForTest(null);
       window.localStorage.removeItem('border_guard_v060_meta_v1');
       window.BG60.resetMetaSave();
-      window.BG60.loadTestPreset({ wave: 12, tier: 'standard', build: 'fire', seed: 9206 });
+      // Quota handling belongs to a real run: stage-practice deliberately skips persistence.
+      window.BG60.startNewRun(9206, false);
+      window.BG60.game.wave = 12;
       window.BG60.game.stats.bossKills = 2;
       const runId = window.BG60.game.runId;
       // Patch real Storage.prototype.setItem to throw QuotaExceededError
@@ -705,6 +707,16 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
     assert.equal(afterRetry.modalText.includes('本地存档写入失败'), false, 'Failure warning must disappear after retry save succeeds');
 
     // =========================================================================
+    if (OVERHAUL_BUILD) {
+      const unchanged = await cdp.eval(`(() => {
+        const key = 'border_guard_v060_meta_v1';
+        const before = localStorage.getItem(key);
+        window.BG60.loadTestPreset({ wave: 25, build: 'frost', tier: 'strong', seed: 9207 });
+        window.BG60.finishGame(false);
+        return window.BG60.game.metaSettlement.practice && before === localStorage.getItem(key);
+      })()`);
+      assert.equal(unchanged, true, 'practice settlement must leave the real browser save byte-identical');
+    }
     // Capture the deliverable's actual UI after the required scenarios finish.
     if (OVERHAUL_BUILD && process.env.BG_SCREENSHOTS) {
       const folder = path.resolve(process.env.BG_SCREENSHOTS);
@@ -714,6 +726,7 @@ test('Real Headless Chrome E2E: 6 interactive DOM scenarios with 0 uncaught JS e
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(folder, name + '.png'), Buffer.from(shot.data, 'base64'));
       }
+      await cdp.eval('window.BG60.startNewRun(9208, false); window.BG60.finishGame(false)');
       await capture('settlement');
       await cdp.eval("window.BG60.loadTestPreset({ wave: 25, build: 'fire', tier: 'strong', seed: 2026 })");
       for (const [width, height] of [[390, 844], [1920, 1080], [1440, 900]]) {
