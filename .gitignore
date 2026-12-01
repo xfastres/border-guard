@@ -22,5 +22,6 @@ release/
 tests/artifacts/
 
 # 工具/Agent 本地产物
+/.godot-tools/
 .playwright-mcp/
 .workbuddy/
