@@ -22,8 +22,10 @@ export function bindCompactPanels(runtimeCtx, { getEl: $, win, renderAllUI, clea
     if (runtimeCtx.game?.activeModal) return;
     if (runtimeCtx.game?.phase !== 'prep') { openPanel(tab); return; }
     const isBag = tab === 'bag';
-    const selected = $(isBag ? 'uiBagPanel' : 'uiShopPanel');
-    selected?.scrollIntoView?.({ block: 'nearest' });
+    const shopPanel = $('uiShopPanel');
+    const bagPanel = $('uiBagPanel');
+    if (shopPanel) shopPanel.hidden = isBag;
+    if (bagPanel) bagPanel.hidden = !isBag;
     const shopBtn = $('shopOpen');
     const bagBtn = $('bagOpen');
     shopBtn?.classList.toggle('active', !isBag);
@@ -84,9 +86,10 @@ export function bindCompactPanels(runtimeCtx, { getEl: $, win, renderAllUI, clea
     renderAllUI(true);
   }
 
-  // Both sections stay visible and share a single scroll region.
+  // Mode-1 In-Place Switch between centered Shop and Bag views.
   $('shopOpen')?.addEventListener('click', () => setDockTab('shop'));
   $('bagOpen')?.addEventListener('click', () => setDockTab('bag'));
+  $('bagBackShopBtn')?.addEventListener('click', () => setDockTab('shop'));
 
   // Left Build Glance Tabs (stopPropagation so header click doesn't collapse panel!)
   $('leftTabBuild')?.addEventListener('click', e => {

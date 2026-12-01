@@ -5,36 +5,41 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <meta name="bg-build-kind" content="modular-game" />
 <meta name="bg-source-baseline" content="c97cad937b2499954cbf074fde613905beac5ae2" />
-<title>边境守卫 v0.60 · 秘境视觉试玩</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121e24'/%3E%3Cpath fill='none' stroke='%23f3d47c' stroke-width='4' d='M32 11l17 9v12c0 11-8 17-17 22-9-5-17-11-17-22V20zM32 20v24m-7-15h14'/%3E%3C/svg%3E" />
+<title>边境守卫 v0.60 · 玄墨星盘</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1114'/%3E%3Cpath fill='none' stroke='%23dfc07d' stroke-width='4' d='M32 11l17 9v12c0 11-8 17-17 22-9-5-17-11-17-22V20zM32 20v24m-7-15h14'/%3E%3C/svg%3E" />
 </head>
 <body data-phase="prep" data-fx="high" data-prep-focus="shop">
 <div class="final-prep-clock hud-island" id="finalPrepClock" hidden role="timer"></div>
 <canvas id="gameCanvas"></canvas>
 
-<!-- Floating Safe-Zone Top HUD Islands (no full-width web navbar) -->
+<!-- Top Safe-Zone Desktop Header: Prominent Realm Crest + Boss Gauge + Clean Resource/Action Bar -->
 <header class="topbar" id="topbar">
-  <!-- Top-Left Island: Brand + Wave + Hero Vitals/Realm -->
-  <div class="top-left hud-island">
-    <div class="brand" title="边境守卫 v0.60">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 3 7 4v5c0 4-4 7-7 9-3-2-7-5-7-9V7zM12 7v9m-3-4h6"/></svg>
-    </div>
-    <span class="pill wave-prep" id="wavePill">第 1 / 30 波 · 备战</span>
-    <button class="hero-vitals-btn" id="heroPill" type="button" title="当前生命、境界与经验（点击查看属性与突破详情）">
-      <span class="hv-row">
-        <span class="pill hp" id="heroHpPill"><svg class="ui-icon icon-heart" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 5.7a4.8 4.8 0 0 0-6.8 0L12 7.3l-1.6-1.6a4.8 4.8 0 0 0-6.8 6.8l8.4 8 8.4-8a4.8 4.8 0 0 0 0-6.8z"/></svg> 220/220</span>
-        <span class="hv-shield" id="heroShield" hidden title="剩余护盾"></span>
-        <span class="hero-seal-pill" id="heroSealPill" hidden title="当前主灵印星级"></span>
-        <span class="hv-lv" id="heroLvTxt">炼气·初探 Lv.1</span>
+  <!-- Top-Left: Prominent B1 Realm Crest (境界玉牌) -->
+  <div class="top-left">
+    <button class="hero-vitals-btn realm-crest hud-island" id="heroPill" type="button" title="当前境界、修为与生命（点击查看境界神通盘 [C]）">
+      <span class="realm-ring" id="heroRealmRing" style="--xp-deg:0deg">
+        <span class="realm-ring-in">
+          <b id="heroRealmLv">1</b>
+          <small>级</small>
+        </span>
       </span>
-      <span class="hv-bars">
-        <span class="hp-bar"><span class="hp-trail" id="heroHpTrail"></span><span class="hp-fill" id="heroHpFill" style="width:100%"></span></span>
-        <span class="xp-bar"><span class="xp-fill" id="xpFill"></span></span>
+      <span class="realm-body">
+        <span class="realm-kicker">
+          <span class="pill wave-prep" id="wavePill">W1/30 · 备战</span>
+          <span class="hero-seal-pill" id="heroSealPill" hidden title="当前主灵印星级"></span>
+        </span>
+        <span class="hv-lv realm-title" id="heroLvTxt">炼气·初探</span>
+        <span class="realm-vitals-row">
+          <span class="pill hp" id="heroHpPill"><svg class="ui-icon icon-heart" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 5.7a4.8 4.8 0 0 0-6.8 0L12 7.3l-1.6-1.6a4.8 4.8 0 0 0-6.8 6.8l8.4 8 8.4-8a4.8 4.8 0 0 0 0-6.8z"/></svg> 220/220</span>
+          <span class="hp-bar"><span class="hp-trail" id="heroHpTrail"></span><span class="hp-fill" id="heroHpFill" style="width:100%"></span></span>
+          <span class="hv-shield" id="heroShield" hidden title="剩余护盾"></span>
+          <span class="xp-bar" aria-hidden="true"><span class="xp-fill" id="xpFill"></span></span>
+        </span>
       </span>
     </button>
   </div>
 
-  <!-- Top-Center Contextual Boss & Wave Status Banner (visible during wave) -->
+  <!-- Top-Center: Contextual Boss & Wave Status Banner (visible during wave) -->
   <div class="wave-boss-banner hud-island" id="waveBossBanner" hidden>
     <div class="wbb-row">
       <span class="wbb-title" id="waveBossTitle"><svg class="ui-icon icon-sword" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m20.5 3.5-2 6L9 19l-4-4 9.5-9.5zM4 14l6 6m-2-2-4 4-2-2 4-4"/></svg> 敌潮交战中</span>
@@ -45,17 +50,28 @@
     </div>
   </div>
 
-  <!-- Top-Right Islands: Active Currencies + Quiet System Controls -->
+  <!-- Top-Right: Clean Resources + Labeled Prep Actions + Quiet System Strip -->
   <div class="top-right">
-    <div class="hud-island res-island">
-      <span class="pill gold" id="goldPill" title="金币（商店购买、刷新与天命赌局）"><svg class="ui-icon icon-coin" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zm0 3.3 6.2 6.2-6.2 6.2L5.8 12zM10.5 10.5h3v3h-3z"/></svg> 55</span>
+    <div class="hud-island top-action-bar">
+      <div class="res-cluster">
+        <span class="pill gold" id="goldPill" title="金币（商店购买、刷新与天命宝匣）"><svg class="ui-icon icon-coin" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zm0 3.3 6.2 6.2-6.2 6.2L5.8 12zM10.5 10.5h3v3h-3z"/></svg> 55</span>
+        <span class="res-sep" aria-hidden="true"></span>
+        <span class="pill" id="matPill" title="锻材（用于构装强化与 W20 突破强化重抽）"><svg class="ui-icon icon-forge" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-4 5h-3v4l2 2v2H7v-2l2-2v-4H6zM3 6V4m17 2 1-2"/></svg> 0</span>
+        <span class="pill" id="tokenPill" hidden title="天命转印符（用于词条转移台）"><svg class="ui-icon icon-gem" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l5 6-10 12L2 9zM2 9h20M7 3l2 6 3 12 3-12 2-6"/></svg> 0</span>
+        <span class="pill" id="shardPill" hidden title="局外传承碎片">0</span>
+        <span class="pill fps" id="fpsPill" hidden>60 FPS</span>
+      </div>
       <span class="res-sep" aria-hidden="true"></span>
-      <span class="pill" id="matPill" title="锻材（用于构装强化与 W20 突破强化重抽）"><svg class="ui-icon icon-forge" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-4 5h-3v4l2 2v2H7v-2l2-2v-4H6zM3 6V4m17 2 1-2"/></svg> 0</span>
-      <span class="pill" id="tokenPill" hidden title="天命转印符（用于词条转移台）"><svg class="ui-icon icon-gem" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l5 6-10 12L2 9zM2 9h20M7 3l2 6 3 12 3-12 2-6"/></svg> 0</span>
-      <span class="pill" id="shardPill" hidden title="局外传承碎片（仅用于局外横向解锁）"><svg class="ui-icon icon-gem" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l5 6-10 12L2 9zM2 9h20M7 3l2 6 3 12 3-12 2-6"/></svg> 0</span>
-      <span class="pill fps" id="fpsPill" hidden>60 FPS</span>
+      <div class="nav-cluster">
+        <button class="btn nav-action-btn" id="destinyBtn" type="button" title="天命宝匣：押注金币抽取高阶法宝、灵印与转印符（备战期可用）"><svg class="ui-icon icon-dice" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg><span>天命宝匣</span><small id="fateCount" class="nav-badge" hidden>0</small></button>
+        <button class="btn nav-action-btn" id="transferBtn" type="button" title="词条转移台：在已穿戴与背包装备间转移词条（备战期可用）"><svg class="ui-icon icon-sparkle" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/></svg><span>转移</span><small id="transferCount" class="nav-badge" hidden>0</small></button>
+        <button class="btn nav-action-btn" id="prepBuildOpen" type="button" title="查看境界、神通与灵印详情 [C]"><svg class="ui-icon icon-crown" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 4 4-6 4 6 5-4-3 10H6zM6 20h12"/></svg><span>神通与灵印</span></button>
+        <button class="btn nav-action-btn" id="intelOpen" type="button" title="查看本波敌情与首领机制"><svg class="ui-icon icon-chart" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M7 17v-4m5 4V8m5 9V5"/></svg><span>情报</span></button>
+        <button class="btn gold nav-action-btn" id="w20PrepBtn" type="button" hidden title="W16-W20 预选第二次突破方向与查看 W19 首领情报"><svg class="ui-icon icon-thunder" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2 5 13h6l-1 9 9-12h-6z"/></svg><span>W20 预选</span></button>
+      </div>
     </div>
-    <div class="hud-island sys-island">
+
+    <div class="hud-island sys-island sys-quiet">
       <button class="btn sys-meta" id="metaLegacyBtn" type="button" title="局外传承配置与解锁（局内只读展示并锁定配置）"><svg class="ui-icon icon-gem" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l5 6-10 12L2 9zM2 9h20M7 3l2 6 3 12 3-12 2-6"/></svg> 传承</button>
       <button class="btn" id="speedBtn" type="button" title="战斗倍速 [F]">1×</button>
       <button class="btn" id="pauseBtn" type="button" title="暂停/继续">暂停</button>
@@ -72,28 +88,28 @@
   <div class="syn-strip" id="sealStrip"></div>
   <div class="sub-actions" id="secondaryActions">
     <div class="skill-strip" id="skillStrip"></div>
-    <button class="meta-badge" id="metaBadge" type="button"><svg class="ui-icon icon-sparkle" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 3v4m-2-2h4"/></svg> 突破 0/2 · 组合 0/4</button>
-    <button class="btn" id="heroPanelBtn" type="button"><svg class="ui-icon icon-crown" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 4 4-6 4 6 5-4-3 10H6zM6 20h12"/></svg> 属性/神通 [C]</button>
+    <button class="meta-badge" id="metaBadge" type="button">突破 0/2 · 组合 0/4</button>
+    <button class="btn" id="heroPanelBtn" type="button">角色详情 [C]</button>
   </div>
 </section>
 
 <div class="hp-vignette" id="hpVignette"></div>
 <div class="trib-flash" id="tribFlash"></div>
 
-<!-- Unified Single Left Build Glance Card (auto-collapses in Wave for clean arena) -->
+<!-- Optional [Tab] Quick Seal/Synergy Drawer (hidden by default for zero side clutter!) -->
 <aside class="left-hud build-hud hud-island" id="leftHud">
   <div class="lh-head" id="leftHudHead" title="按 [Tab] 或点击折叠/展开灵印与羁绊">
     <span class="lh-collapsed-lbl"><svg class="ui-icon icon-layers" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg> 灵印</span>
     <div class="lh-tabs" id="leftHudTabs">
-      <button class="lh-tab active" id="leftTabBuild" type="button" data-left-tab="build"><svg class="ui-icon icon-layers" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg> 灵印</button>
-      <button class="lh-tab" id="leftTabSyn" type="button" data-left-tab="syn"><svg class="ui-icon icon-sparkle" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 3v4m-2-2h4"/></svg> 羁绊</button>
+      <button class="lh-tab active" id="leftTabBuild" type="button" data-left-tab="build">灵印</button>
+      <button class="lh-tab" id="leftTabSyn" type="button" data-left-tab="syn">羁绊</button>
     </div>
     <button class="btn lh-toggle" id="leftHudToggle" type="button">折叠 [Tab]</button>
   </div>
   <div class="lh-body" id="leftHudBody"></div>
 </aside>
 
-<!-- Layer-3 On-Demand Right Inspector Drawer -->
+<!-- Centered B1 Realm / Hero Inspector Dialog -->
 <dialog id="inspectorDialog" aria-labelledby="inspTitle"><aside class="inspector hud-island" id="inspector" hidden>
   <div class="insp-head">
     <span id="inspectClock" class="inspect-clock" hidden></span><div class="insp-title" id="inspTitle">领主</div>
@@ -114,65 +130,84 @@
   <div class="bs" id="bannerSub"></div>
 </div>
 
-<nav class="utility-rail hud-island" aria-label="行囊与备战">
-  <button id="shopOpen" type="button" title="商店" aria-label="商店"><svg class="ui-icon icon-store" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 5 4h14l2 6-2 3-3-2-4 2-4-2-3 2zM5 13v8h14v-8m-8 8v-5h4v5"/></svg></button>
-  <button id="bagOpen" type="button" title="背包" aria-label="背包"><svg class="ui-icon icon-bag" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V6a5 5 0 0 1 10 0v3m-9-3h8m-8 3h8l4 4v8H4v-8zM9 17h6m-5-4h4"/></svg><small id="bagCount" class="rail-badge">0/12</small></button>
-  <button id="destinyBtn" type="button" title="天命赌局" aria-label="天命赌局"><svg class="ui-icon icon-dice" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 7h.1m7 8h.1m3-2h.1m-11 1h.1m1.9 3h.1"/></svg><small id="fateCount" class="rail-badge" hidden>0</small></button>
-  <button id="transferBtn" type="button" title="词条转移" aria-label="词条转移"><svg class="ui-icon icon-sparkle" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 3v4m-2-2h4"/></svg><small id="transferCount" class="rail-badge" hidden>0</small></button>
-  <button id="intelOpen" type="button" title="战场情报" aria-label="战场情报"><svg class="ui-icon icon-chart" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M7 17v-4m5 4V8m5 9V5"/></svg></button>
-</nav>
-
-<!-- Phase-Aware Bottom Command Console -->
+<!-- Plan B + B1 Center Floating Altar (Prep) & Clean Combat Dock (Wave) -->
 <div class="dock-wrap">
-  <!-- Prep workbench keeps the market, build summary and inventory visible together. -->
+  <!-- PREP MODE: Centered Floating Altar with Mode-1 In-Place Shop <-> Bag Switch -->
   <div class="prep-console-wrap" id="prepConsoleWrap">
-    <div class="dock hud-island console-deck workbench" id="dock">
-      <section class="prep-market" id="uiShopPanel" aria-labelledby="marketTitle">
-        <header class="workbench-head">
-          <h2 id="marketTitle"><svg class="ui-icon icon-store" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 5 4h14l2 6-2 3-3-2-4 2-4-2-3 2zM5 13v8h14v-8m-8 8v-5h4v5"/></svg> 秘境商店</h2>
-          <div class="market-actions">
-            <button class="btn reroll-btn" id="rerollBtn" type="button" title="刷新商店商品 [Q]">
-              <span><svg class="ui-icon icon-cycle" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5m10-1a7 7 0 0 0-12-4L4 9m1 4a7 7 0 0 0 12 4l3-2"/></svg> 刷新 <kbd class="kbd-cap">Q</kbd></span>
-              <span class="sb" id="rerollCost">8 金</span>
-            </button>
-          </div>
+    <div class="dock altar-deck" id="dock">
+      <!-- VIEW 1: Centered 4-Card Floating Relic Showcase -->
+      <section class="altar-view altar-shop" id="uiShopPanel" aria-labelledby="marketTitle">
+        <header class="altar-head">
+          <div class="altar-eyebrow" id="altarWaveEyebrow">秘境机缘 · 备战择宝</div>
+          <h2 id="marketTitle">择宝入阵</h2>
+          <p class="market-receipt" id="purchaseFeedback" role="status" hidden></p>
         </header>
         <div class="dock-sec shop-grid" id="shopSec"></div>
-        <p class="market-receipt" id="purchaseFeedback" role="status" hidden></p>
+        <div class="altar-actions">
+          <button class="btn reroll-btn" id="rerollBtn" type="button" title="刷新商店商品 [Q]">
+            <svg class="ui-icon icon-cycle" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5m10-1a7 7 0 0 0-12-4L4 9m1 4a7 7 0 0 0 12 4l3-2"/></svg>
+            <span>刷新机缘</span>
+            <kbd class="kbd-cap">Q</kbd>
+            <span class="sb" id="rerollCost">8 金</span>
+          </button>
+          <button class="act-btn primary wave-cta" id="waveBtn" type="button">
+            <span class="ic"><svg class="ui-icon icon-sword" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m20.5 3.5-2 6L9 19l-4-4 9.5-9.5zM4 14l6 6m-2-2-4 4-2-2 4-4"/></svg></span>
+            <span class="wave-cta-copy"><span class="nm" id="waveBtnNm">开始第 1 波</span><span class="sb" id="waveBtnSb">备战中</span></span>
+            <kbd class="kbd-cap">Enter</kbd>
+          </button>
+          <button class="btn altar-auto-btn" id="autoWaveBtn" type="button" title="备战结束后自动开启下一波">自动下波：关</button>
+        </div>
       </section>
-      <aside class="prep-build" id="prepBuild" aria-labelledby="prepBuildTitle">
-        <header class="workbench-head">
-          <h2 id="prepBuildTitle"><svg class="ui-icon icon-layers" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg> 当前构筑</h2>
-          <button class="btn" id="prepBuildOpen" type="button" title="查看领主属性与神通 [C]">详情</button>
+
+      <!-- VIEW 2: In-Place Bag & Loadout Workbench (IDENTICAL locked geometry, 0px jump!) -->
+      <section class="altar-view altar-bag hud-island" id="uiBagPanel" aria-label="行囊与构装整备" hidden>
+        <header class="bag-panel-head">
+          <div>
+            <div class="bag-kicker">同位整备 · 穿戴 / 替换 / 强化 / 拆解</div>
+            <h2>行囊与构装整备 <span id="bagCapNum">0/12</span></h2>
+          </div>
+          <div class="bag-head-right">
+            <span class="bag-mat-pill" id="bagMatNum"><svg class="ui-icon icon-forge" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-4 5h-3v4l2 2v2H7v-2l2-2v-4H6zM3 6V4m17 2 1-2"/></svg> 0 锻材</span>
+            <button class="btn back-shop-btn" id="bagBackShopBtn" type="button">← 返回秘境商店</button>
+          </div>
         </header>
-        <div id="prepBuildRoute"></div>
-        <div class="prep-stat-grid" id="prepStats"></div>
-        <div id="prepSynergy"></div>
-      </aside>
-      <section class="prep-inventory" id="uiBagPanel" aria-label="穿戴和背包">
-        <div class="loadout-column">
-          <header class="workbench-head"><h2><svg class="ui-icon icon-shield" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 6v6c0 4.8-3.2 7.9-8 10-4.8-2.1-8-5.2-8-10V6zM8 12l3 3 5-6"/></svg> 穿戴</h2></header>
-          <div class="loadout-grid" id="prepGearSlots"></div>
-        </div>
-        <div class="inventory-column">
-          <header class="workbench-head"><h2><svg class="ui-icon icon-bag" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V6a5 5 0 0 1 10 0v3m-9-3h8m-8 3h8l4 4v8H4v-8zM9 17h6m-5-4h4"/></svg> 背包 <span id="bagCapNum">0/12</span></h2><span class="bag-mat-pill" id="bagMatNum"><svg class="ui-icon icon-forge" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-4 5h-3v4l2 2v2H7v-2l2-2v-4H6zM3 6V4m17 2 1-2"/></svg> 0 锻材</span></header>
-          <div class="bag-tray" id="bagTray"></div>
-        </div>
-        <div class="bag-details">
-          <div id="bagSelection" class="bag-selection" hidden></div>
-          <p id="bagSelectionEmpty" class="bag-selection-placeholder">选择背包物品可穿戴、替换、出售或拆解。</p>
+
+        <div class="bag-panel-grid">
+          <div class="bag-left-col">
+            <div class="bag-sec-lbl">已穿戴构装（4 槽 · 点击查看或卸装）</div>
+            <div class="loadout-grid" id="prepGearSlots"></div>
+            <div class="bag-sec-lbl" style="margin-top:10px">行囊备选（左键选中操作 · 右键快卖 · Shift+右键拆材）</div>
+            <div class="bag-tray" id="bagTray"></div>
+          </div>
+
+          <div class="bag-right-col">
+            <div class="bag-details">
+              <div id="bagSelection" class="bag-selection" hidden></div>
+              <p id="bagSelectionEmpty" class="bag-selection-placeholder">点击左侧行囊物品，查看属性对比、穿戴替换、出售换金或拆解锻材。</p>
+            </div>
+            <div class="prep-build-compact" id="prepBuild">
+              <div class="prep-stat-grid" id="prepStats"></div>
+              <div id="prepSynergy"></div>
+            </div>
+          </div>
         </div>
       </section>
-      <div class="prep-controls"><button class="btn gold" id="w20PrepBtn" type="button" hidden title="W16-W20 预选第二次突破方向与查看 W19 首领情报"><svg class="ui-icon icon-thunder" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2 5 13h6l-1 9 9-12h-6z"/></svg> W20 方向预选</button><button class="btn" id="autoWaveBtn" type="button" title="备战结束后自动开启下一波">自动下波：关</button></div>
-      <button class="act-btn primary wave-cta" id="waveBtn" type="button">
-        <span class="ic"><svg class="ui-icon icon-sword" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m20.5 3.5-2 6L9 19l-4-4 9.5-9.5zM4 14l6 6m-2-2-4 4-2-2 4-4"/></svg></span>
-        <span class="wave-cta-copy"><span class="nm" id="waveBtnNm">开始第 1 波</span><span class="sb" id="waveBtnSb">备战中</span></span>
-        <kbd class="kbd-cap">Enter</kbd>
-      </button>
     </div>
+
+    <!-- Bottom Ultra-Light Tray (Prep Phase Only) -->
+    <nav class="bottom-tray hud-island" aria-label="构筑与行囊托盘">
+      <div class="tray-route" id="prepBuildRoute"></div>
+      <span class="res-sep" aria-hidden="true"></span>
+      <div class="tray-gear-list" id="bottomGearTray"></div>
+      <span class="res-sep" aria-hidden="true"></span>
+      <div class="tray-switch">
+        <button class="btn tray-tab active" id="shopOpen" type="button" aria-pressed="true"><svg class="ui-icon icon-store" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 5 4h14l2 6-2 3-3-2-4 2-4-2-3 2zM5 13v8h14v-8m-8 8v-5h4v5"/></svg><span>商店</span></button>
+        <button class="btn tray-tab" id="bagOpen" type="button" aria-pressed="false"><svg class="ui-icon icon-bag" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V6a5 5 0 0 1 10 0v3m-9-3h8m-8 3h8l4 4v8H4v-8zM9 17h6m-5-4h4"/></svg><span>行囊</span><small id="bagCount" class="tray-badge">0/12</small></button>
+      </div>
+    </nav>
   </div>
 
-  <!-- WAVE MODE: Clean Spacious Combat Action Bar (Shop/Bag auto-hidden!) -->
+  <!-- WAVE MODE: Clean Spacious Combat Action Bar -->
   <div class="wave-dock hud-island" id="heroSkillSec">
     <button class="act-btn skill-btn dash-skill" id="dashBtn" type="button">
       <span class="ic"><svg class="ui-icon icon-fire" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2c1 5-4 6-4 10l2 2c1-3 4-4 4-7 4 4 6 6 5 10-1 4-5 5-8 5-5 0-8-3-8-7 0-4 3-6 4-8 0 3 1 4 2 4"/></svg></span>
@@ -191,11 +226,11 @@
       <span class="cd-mask" id="ultCd" hidden></span>
     </button>
     <div class="dock-div"></div>
-    <button class="btn wave-peek-btn" id="waveHeroBtn" type="button" title="查看领主属性与神通 [C]"><svg class="ui-icon icon-crown" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 4 4-6 4 6 5-4-3 10H6zM6 20h12"/></svg> 属性</button>
+    <button class="btn wave-peek-btn" id="waveHeroBtn" type="button" title="查看境界、属性与神通 [C]"><svg class="ui-icon icon-crown" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 4 4-6 4 6 5-4-3 10H6zM6 20h12"/></svg> 属性</button>
   </div>
 </div>
 
-<!-- On-Demand Battle Intel Overlay (replaces permanent left battle-hud wall) -->
+<!-- On-Demand Battle Intel Overlay -->
 <div class="ui-panel-backdrop" id="uiPanelBackdrop" hidden>
   <section class="ui-panel hud-island" role="dialog" aria-modal="true" aria-labelledby="uiPanelTitle">
     <header>

@@ -24,35 +24,34 @@ export function createIntroEndModals(runtimeCtx, deps) {
     const budget = getMetaLoadoutBudget(save.loadout);
     const box = getEl('modalBox');
     box.innerHTML = withIcons(`
-    <h2>⚔️ 边境守卫 v0.60 · 三十波秘境</h2>
-    <p class="lead">64×48 修仙秘境自由游走！从 <strong>W1</strong> 迎战 6 大首领与 <strong>W10 / W20 双大型突破</strong>，激活双/三词条实战联动，完成 <strong>W29 实时 90 秒整备</strong>并决战 <strong>W30 深渊主宰</strong>！</p>
-    <div class="meta-lock-banner" style="margin-bottom:10px">
-      <div>💠 当前局外传承：<strong>${mainSpec ? `${mainSpec.icon}${mainSpec.name}` : '未选'}</strong> · 辅助（${budget.auxCount}/3 · ${budget.auxPoints}/4点）：<strong>${auxSpecs.map(a => `${a.icon}${a.name}`).join(' / ') || '无'}</strong></div>
-      <div style="display:flex;gap:6px;align-items:center">
-        <span class="meta-pts-pill">💠 ${save.legacyShards} 碎片</span>
-        <button class="btn" id="introMetaBtn" type="button" style="padding:4px 10px;font-size:12px">⚙️ 局外传承与解锁</button>
+    <div class="b1-intro-hero">
+      <div class="b1-intro-kicker">BORDER GUARD · V0.60 秘境试玩</div>
+      <h2>边境守卫</h2>
+      <p class="lead" style="margin:0 auto;max-width:540px">于玄墨秘境中迎战三十重敌潮。择灵印、聚词条、破境界，以法阵神通斩破深渊主宰。</p>
+    </div>
+    <div class="b1-intro-pillars">
+      <div class="b1-pillar">
+        <h4>破境悟道</h4>
+        <p>炼气至化神，W10 / W20 双重境界突破，解锁主力神通质变形态与法阵轮廓。</p>
+      </div>
+      <div class="b1-pillar">
+        <h4>词条共鸣</h4>
+        <p>灵印与构装自由组合，凑出火标连爆、寒盾反制、雷弧弹射等连锁流派。</p>
+      </div>
+      <div class="b1-pillar">
+        <h4>三十波决战</h4>
+        <p>六大首领压境，备战择宝与高压走位交替推进，终局决战深渊主宰。</p>
       </div>
     </div>
-    <div class="intro-grid">
-      <div class="intro-box">
-        <h4>🔥❄️ 跨阶段双/三词条实战联动</h4>
-        <p>火标、寒盾、回锋、蓄雷、血契、裁决与重击各有打法。选择两条相合词条可以启动机制，再补第三条完成联动。</p>
-      </div>
-      <div class="intro-box">
-        <h4>🏪 常规经济 · 天命赌局 · 词条转移台</h4>
-        <p>多余装备自主<strong>出售换金</strong>或<strong>拆解得锻材</strong>（按品质与来源阶段计算）；常规商店稳健精修即可通关，也可参与天命赌局搏取转印符与天命专属强化！</p>
-      </div>
-      <div class="intro-box">
-        <h4>⏳ W29 90秒实时整备 & W30 三段决战</h4>
-        <p>W29 战后先结清波末奖励，再开启 <strong>90 秒实时终局整备</strong>（倍速不变）；W30 深渊主宰 80% 血线强制招牌锁血冲击波，末段打空即胜！</p>
-      </div>
-      <div class="intro-box">
-        <h4>💠 局外传承</h4>
-        <p>开局锁定 <strong>1 主传承 + 最多 3 辅助（固定 4 点）</strong>，主传承权重倾斜 ×1.35 并保持活跃池定容防稀释；可在结算查看致命一击与传承收益。</p>
+    <div class="meta-lock-banner" style="margin-bottom:12px">
+      <div>💠 当前传承：<strong>${mainSpec ? `${mainSpec.icon}${mainSpec.name}` : '未选'}</strong> · 辅助（${budget.auxPoints}/4 点）：<strong>${auxSpecs.map(a => `${a.icon}${a.name}`).join(' / ') || '无'}</strong></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="meta-pts-pill">💠 ${save.legacyShards} 碎片</span>
+        <button class="btn" id="introMetaBtn" type="button" style="padding:5px 11px;font-size:12px">⚙️ 更换传承</button>
       </div>
     </div>
     <details class="practice-setup">
-      <summary>阶段练习</summary>
+      <summary>阶段练习（直接跳至指定波次体验）</summary>
       <div class="practice-controls">
         <label>波次 <select id="practiceWave">
           ${[1, 7, 10, 15, 20, 25, 29, 30].map(wave => `<option value="${wave}">W${wave}</option>`).join('')}
@@ -67,7 +66,7 @@ export function createIntroEndModals(runtimeCtx, deps) {
     </details>
     <div class="modal-footer">
       <button class="btn" id="introMetaBtnFoot" type="button" style="padding:9px 14px;font-size:13px">⚙️ 配置局外传承</button>
-      <button class="btn gold" id="introGo" type="button" style="padding:9px 22px;font-size:14px">⚔️ 锁定传承 · 踏入秘境！</button>
+      <button class="btn gold" id="introGo" type="button" style="padding:10px 26px;font-size:15px">⚔️ 踏入秘境</button>
     </div>
   `);
     const openMetaFromIntro = () => deps.metaModal.openMetaLegacyModal({ context: 'pre_run', returnTo: 'intro' });
@@ -153,43 +152,39 @@ export function createIntroEndModals(runtimeCtx, deps) {
 
     const box = getEl('modalBox');
     box.innerHTML = withIcons(`
-    <h2>${victory ? `🏆 30 波秘境守卫大成！你斩杀了第 ${MAIN_WAVES} 波深渊主宰！` : `💀 道消身陨 · 止步第 ${runtimeCtx.game.wave} / ${MAIN_WAVES} 波（${getRealmStageLabel()}）`}</h2>
-    <p class="lead">${victory ? '你已完成全部 30 波边境守卫与终局决战！' : '本局已在当前波次立即结算。以下为本局战况与传承收益：'}</p>
-    <div class="settle-grid">
-      <div class="settle-card">
-        <h4>对局记录</h4>
-        <p>结算状态：<b style="color:${victory?'#7ce896':'#ff7b6b'}">${victory ? '30 波通关胜利' : `第 ${runtimeCtx.game.wave} 波战败结算`}</b><br>
-        到达波次：<b>W${runtimeCtx.game.wave} / W${MAIN_WAVES}</b> · 节点：<b>${getRealmStageLabel()}</b><br>
-        总有效时长：<b>${formatDurationMMSS(rm.totalEffectiveSec)}</b>（普通战 ${Math.round(rm.normalCombatSec||0)}s / 首领战 ${Math.round(rm.bossCombatSec||0)}s / 整备 ${Math.round((rm.prepSec||0)+(rm.w29FinalPrepSec||0))}s）${w30Line}<br>
-        锁定传承：<b>${mainSpec ? `${mainSpec.icon}${mainSpec.name}` : '无'}</b> · 辅助(${budget.auxPoints}/4点)：<b>${auxSpecs.map(a => a.name).join(' / ') || '无'}</b></p>
-      </div>
-      <div class="settle-card">
-        <h4>战斗表现</h4>
-        <p>击杀：<b>${runtimeCtx.game.stats.kills}</b>（首领 <b>${runtimeCtx.game.stats.bossKills || 0}</b> / 精英 <b>${runtimeCtx.game.stats.elites}</b>） · 总输出：<b>${Math.round(runtimeCtx.game.stats.dmgTotal).toLocaleString()}</b><br>
-        最低血线：<b>${lowestHp}%</b> · 受击总计：<b>${runtimeCtx.game.combatLog?.totalHitsTaken || 0}</b> 次（失血 ${runtimeCtx.game.combatLog?.totalHpLost || 0} / 护盾吸收 ${runtimeCtx.game.combatLog?.totalShieldAbsorbed || 0}）<br>
-        W10：<b>${w10Info}</b> · W20：<b>${w20Info}</b><br>
-        装备联动：<b>${synNames}</b><br>
-        资源收支：金币 +${rm.goldEarned||0}/-${rm.goldSpent||0}(余${runtimeCtx.game.gold}) · 锻材 +${rm.materialsEarned||0}/-${rm.materialsSpent||0}(余${runtimeCtx.game.materials||0}) · 转印符 +${rm.transferTokensEarned||0}/-${rm.transferTokensSpent||0}(余${runtimeCtx.game.transferTokens||0}) · 赌局 ${runtimeCtx.game.stats.destinyRolls||0}次</p>
-        <div class="attr-log">${fatalHtml}<br><b>近 5 秒真实威胁：</b>${recentThreatHtml}</div>
-      </div>
-      <div class="settle-card full">
-        <h4>传承收益</h4>
-        <p>本局实发传承碎片：<b style="color:#72f2b4;font-size:14px">💠 +${settle?.totalShardsGranted ?? 0}</b>（当前余额：<b>💠 ${getMetaSave().legacyShards}</b>） · ${dupGuardText}<br>
-        收益明细：${shardDetailText}<br>
-        新增一次性里程碑：<b>${newMsList}${settle?.challengeMarks?.length ? ` · 试炼徽记：${settle.challengeMarks.join("、")}` : ""}</b>（累计已完成 ${getMetaSave().claimedMilestones.length}/${getMetaConfig().milestones.length}）</p>${saveWarningHtml}
-      </div>
+    <div class="b1-intro-hero" style="padding-bottom:10px">
+      <div class="b1-intro-kicker">${victory ? '三十波试炼大成' : `试炼终结 · 第 ${runtimeCtx.game.wave} / ${MAIN_WAVES} 波`}</div>
+      <h2 style="font-size:28px !important;letter-spacing:3px !important">${victory ? '🏆 斩破深渊 · 边境永固' : `💀 道消身陨 · 止步第 ${runtimeCtx.game.wave} 波`}</h2>
+      <p class="lead" style="margin:0">${victory ? `已斩杀第 ${MAIN_WAVES} 波深渊主宰，有效历时 ${formatDurationMMSS(rm.totalEffectiveSec)}` : `${getRealmStageLabel()} · 有效历时 ${formatDurationMMSS(rm.totalEffectiveSec)} · ${dupGuardText}`}</p>
     </div>
-    ${recentRows ? `
-    <details class="settle-detail" style="background:rgba(0,0,0,0.28);border:1px solid rgba(182,218,214,0.16);border-radius:10px;padding:8px 10px;margin-bottom:10px;overflow-x:auto">
-      <summary>近期波次战况 · 平均 ${rep.summary.avgDuration} 秒</summary>
-      <table class="tel-table">
-        <tr><th>波次·阶段</th><th>耗时</th><th>最低血</th><th>受击</th><th>DPS</th><th>妖碑</th></tr>
-        ${recentRows}
-      </table>
-    </details>` : ''}
+    <div class="b1-settle-kpis">
+      <div class="b1-kpi"><small>最终境界</small><strong class="gold">${getRealmStageLabel()}</strong></div>
+      <div class="b1-kpi"><small>总输出</small><strong>${Math.round(runtimeCtx.game.stats.dmgTotal).toLocaleString()}</strong></div>
+      <div class="b1-kpi"><small>斩杀敌潮</small><strong>${runtimeCtx.game.stats.kills}</strong></div>
+      <div class="b1-kpi"><small>传承碎片</small><strong class="gold">💠 +${settle?.totalShardsGranted ?? 0}</strong></div>
+    </div>
+    <div class="b1-settle-build">
+      <div><b>本局构筑：</b>${mainSpec ? `${mainSpec.icon}${mainSpec.name}` : '无'} · 装备联动：<b>${synNames}</b> · W10：<b>${w10Info}</b> · W20：<b>${w20Info}</b></div>
+      <div style="margin-top:4px;font-size:12px;color:#d6e4df">${fatalHtml}</div>
+    </div>
+    ${saveWarningHtml}
+    <details class="settle-detail" style="background:rgba(0,0,0,0.26);border:1px solid rgba(208,222,218,0.14);padding:9px 12px;margin-bottom:10px;overflow-x:auto">
+      <summary>展开详细战绩、资源收支与传承明细（余额 💠 ${getMetaSave().legacyShards}）</summary>
+      <div style="margin-top:8px;font-size:12px;line-height:1.6;color:#bfd2cd">
+        <div>击杀：首领 <b>${runtimeCtx.game.stats.bossKills || 0}</b> / 精英 <b>${runtimeCtx.game.stats.elites}</b> · 最低血线：<b>${lowestHp}%</b> · 受击 <b>${runtimeCtx.game.combatLog?.totalHitsTaken || 0}</b> 次（失血 ${runtimeCtx.game.combatLog?.totalHpLost || 0} / 盾抵 ${runtimeCtx.game.combatLog?.totalShieldAbsorbed || 0}）${w30Line}</div>
+        <div>近 5 秒威胁：${recentThreatHtml}</div>
+        <div>资源收支：金币 +${rm.goldEarned||0}/-${rm.goldSpent||0}(余${runtimeCtx.game.gold}) · 锻材 +${rm.materialsEarned||0}/-${rm.materialsSpent||0}(余${runtimeCtx.game.materials||0}) · 转印符 +${rm.transferTokensEarned||0}/-${rm.transferTokensSpent||0}(余${runtimeCtx.game.transferTokens||0}) · 天命宝匣 ${runtimeCtx.game.stats.destinyRolls||0}次</div>
+        <div>传承收益：${shardDetailText} · 里程碑：<b>${newMsList}${settle?.challengeMarks?.length ? ` · 试炼徽记：${settle.challengeMarks.join("、")}` : ""}</b>（${getMetaSave().claimedMilestones.length}/${getMetaConfig().milestones.length}）</div>
+        ${recentRows ? `
+        <table class="tel-table" style="margin-top:8px">
+          <tr><th>波次·阶段</th><th>耗时</th><th>最低血</th><th>受击</th><th>DPS</th><th>妖碑</th></tr>
+          ${recentRows}
+        </table>` : ''}
+      </div>
+    </details>
     <div class="modal-footer">
       ${settle?.practice ? '' : `<button class="btn" id="endMetaBtn" type="button" style="padding:9px 15px;font-size:13px">⚙️ 局外传承配置（💠${getMetaSave().legacyShards}）</button>`}
-      <button class="btn gold" id="restartGo" type="button" style="padding:9px 18px;font-size:14px">${settle?.practice ? '返回开始页' : '🔁 快速重开'}</button>
+      <button class="btn gold" id="restartGo" type="button" style="padding:9px 22px;font-size:14px">${settle?.practice ? '返回开始页' : '🔁 再入秘境'}</button>
     </div>
   `);
     box.querySelector('#endRetrySaveBtn')?.addEventListener('click', () => retryPendingMetaSave());

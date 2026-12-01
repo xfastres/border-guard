@@ -88,10 +88,13 @@ export function createDestinyTransferModals(runtimeCtx, deps) {
     const last = game.destiny?.lastOutcome;
     const cards = shelfPrices.map((price, idx) => {
       const band = getDestinyBetBand(price);
-      const name = band.allowLegend ? '天阶宝匣' : band.allowEpic ? '紫玉宝匣' : band.allowRare ? '青玉宝匣' : '行旅宝匣';
-      const pool = band.allowLegend ? '可出传说珍宝' : band.allowEpic ? '可出史诗珍宝' : band.allowRare ? '可出稀有珍宝' : '基础奖池';
-      return `<button class="fate-box" type="button" id="fateBuy${idx}" ${game.gold < price ? 'disabled' : ''}>
-        ${icon(band.allowLegend ? 'crown' : band.allowEpic ? 'gem' : 'chest')}<strong>${name}</strong><span>${pool}</span><b>购买 · ${price} 金</b></button>`;
+      const tierCls = band.allowLegend ? 'tier-legend' : (band.allowEpic || idx === 2) ? 'tier-epic' : (band.allowRare || idx === 1) ? 'tier-rare' : 'tier-common';
+      const tierTag = band.allowLegend ? '豪赌 · 至宝冲击' : band.allowEpic ? '高阶 · 史诗珍宝' : band.allowRare ? (idx === 2 ? '高阶 · 稀有优选' : '进阶 · 稀有珍宝') : '基础 · 试手气';
+      const name = band.allowLegend ? '鎏金天匣' : band.allowEpic ? '紫玉宝匣' : band.allowRare ? (idx === 2 ? '玄青珍匣' : '青玉宝匣') : '行旅木匣';
+      const pool = band.allowLegend ? '高权重传说重宝与专属强化' : band.allowEpic ? '可出史诗法宝与转印符' : band.allowRare ? '灵品法宝、灵印与转印符' : '灵丹、锻材与基础构装';
+      return `<button class="fate-box ${tierCls}" type="button" id="fateBuy${idx}" ${game.gold < price ? 'disabled' : ''}>
+        <span class="fate-tier-tag">${tierTag}</span>
+        <span class="fate-orb">${icon(band.allowLegend ? 'crown' : (band.allowEpic || idx === 2) ? 'gem' : 'chest')}</span><strong>${name}</strong><span>${pool}</span><b>立即开匣 · ${price} 金</b></button>`;
     }).join('');
     box.innerHTML = withIcons(`
       <h2>天命宝匣</h2>

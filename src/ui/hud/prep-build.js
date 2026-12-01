@@ -68,15 +68,38 @@ export function createPrepBuild(runtimeCtx, deps) {
     if (gearSig === lastSlots) return;
     lastSlots = gearSig;
     const slots = getEl('prepGearSlots');
-    slots.replaceChildren();
+    const bottomTray = getEl('bottomGearTray');
+    slots?.replaceChildren();
+    bottomTray?.replaceChildren();
     for (let i = 0; i < HERO_GEAR_SLOTS; i++) {
       const piece = h.gear[i];
       const spec = GEARS[gearBase(piece)];
-      const box = document.createElement('div');
-      box.className = 'loadout-slot' + (piece ? ` ${piece.rarity || spec?.rarity || 'common'}` : ' empty');
-      box.title = piece ? equipment.describeGearEffect(piece) : `空槽 ${i + 1}`;
-      box.innerHTML = `${icon(piece ? gearIcon(spec) : 'rune')}<span>${piece ? gearLabel(piece) : '空槽'}</span>`;
-      slots.append(box);
+      const rarity = piece ? (piece.rarity || spec?.rarity || 'common') : 'empty';
+      const label = piece ? gearLabel(piece) : '空槽';
+      const detail = piece ? equipment.describeGearEffect(piece) : `空构装槽 ${i + 1} · 在商店购买或行囊穿戴`;
+      if (slots) {
+        const box = document.createElement('button');
+        box.type = 'button';
+        box.className = 'loadout-slot' + (piece ? ` ${rarity}` : ' empty');
+        box.title = detail;
+        box.innerHTML = `${icon(piece ? gearIcon(spec) : 'rune')}<span>${label}</span>`;
+        box.addEventListener('click', () => {
+          getEl('prepBuildOpen')?.click?.();
+        });
+        slots.append(box);
+      }
+      if (bottomTray) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = `tray-gear-pill ${rarity}`;
+        pill.title = detail;
+        pill.innerHTML = `<i></i><span>${label}</span>`;
+        pill.addEventListener('click', () => {
+          if (piece) getEl('prepBuildOpen')?.click?.();
+          else getEl('bagOpen')?.click?.();
+        });
+        bottomTray.append(pill);
+      }
     }
   }
 

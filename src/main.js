@@ -8,6 +8,7 @@ import './ui/styles/modals.css';
 import './ui/styles/meta.css';
 import './ui/styles/compact-ui.css';
 import './ui/styles/visual.css';
+import './ui/styles/b1-starplate.css';
 import { bootBrowserGame } from './app/bootstrap.js';
 
 bootBrowserGame();

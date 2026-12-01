@@ -112,18 +112,36 @@ export function createHudController(runtimeCtx, deps) {
     $('hpVignette')?.classList.toggle('danger', game.phase === 'wave' && h.hp > 0 && hpRatio < 0.35);
 
     const rp = $('heroPill');
+    const realmRing = $('heroRealmRing');
+    const realmLv = $('heroRealmLv');
+    if (realmLv) realmLv.textContent = String(h.lv);
     if (game.pendingBreakthrough === 'w10' && !h.breakthroughs.w10) {
-      rp.className = 'hero-vitals-btn trib-ready';
+      rp.className = 'hero-vitals-btn realm-crest trib-ready';
       setIconText($('heroLvTxt'), `⚡ 待选 W10 大突破`);
       $('xpFill').style.width = `100%`;
+      realmRing?.style?.setProperty('--xp-deg', '360deg');
     } else if (game.pendingBreakthrough === 'w20' && game.w20Draft) {
-      rp.className = 'hero-vitals-btn trib-ready';
+      rp.className = 'hero-vitals-btn realm-crest trib-ready';
       setIconText($('heroLvTxt'), `⚡ 待选 W20 强化`);
       $('xpFill').style.width = `100%`;
+      realmRing?.style?.setProperty('--xp-deg', '360deg');
     } else {
-      rp.className = 'hero-vitals-btn';
-      $('heroLvTxt').textContent = `${getRealmStageLabel()} Lv.${h.lv}`;
-      $('xpFill').style.width = `${clamp((h.xp / Math.max(1, h.xpNext)) * 100, 0, 100)}%`;
+      const xpPct = clamp((h.xp / Math.max(1, h.xpNext)) * 100, 0, 100);
+      rp.className = 'hero-vitals-btn realm-crest';
+      $('heroLvTxt').textContent = getRealmStageLabel();
+      $('xpFill').style.width = `${xpPct}%`;
+      realmRing?.style?.setProperty('--xp-deg', `${(xpPct * 3.6).toFixed(1)}deg`);
+    }
+    const altarEyebrow = $('altarWaveEyebrow');
+    if (altarEyebrow) {
+      altarEyebrow.textContent = `第 ${game.wave} / ${MAIN_WAVES} 波前 · ${game.wave % 5 === 0 ? '首领波备战' : '秘境机缘'}`;
+    }
+    if (isWave && $('uiBagPanel') && !$('uiBagPanel').hidden) {
+      $('uiBagPanel').hidden = true;
+      if ($('uiShopPanel')) $('uiShopPanel').hidden = false;
+      $('shopOpen')?.classList.add('active');
+      $('bagOpen')?.classList.remove('active');
+      if (document.body?.dataset) document.body.dataset.prepFocus = 'shop';
     }
 
     const w20Btn = $('w20PrepBtn');
@@ -353,6 +371,9 @@ export function createHudController(runtimeCtx, deps) {
   function toggleLeftHud(){
     const hud = $('leftHud');
     if (!hud) return;
+    if (typeof document !== 'undefined' && document.body?.classList) {
+      document.body.classList.toggle('show-seal-peek');
+    }
     if (compactHudMode) $('battleHud')?.classList.add('collapsed');
     const isWavePhase = typeof document !== 'undefined' && (document.body?.dataset?.phase === 'wave' || document.body?.dataset?.phase === 'harvest');
     if (isWavePhase) {

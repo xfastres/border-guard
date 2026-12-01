@@ -82,7 +82,9 @@ function sealCard(item, game, cap, subCap) {
       : game.subSeals.length < subCap ? '可加入空辅印槽' : '可转修主印';
   const route = getBuildRoute(game);
   const matched = route?.elem === spec.elem;
-  const hint = matched ? `契合${route.name}` : '';
+  const hint = atCap ? '星级已满'
+    : (sameMain || sub) ? '可合成升星'
+      : matched ? `契合${route.name}` : '';
   return {
     glyph: ELEMENT_ICON[spec.elem], name: spec.name, rarity: `${level} 星灵印`,
     quality: level >= 3 ? 'epic' : level === 2 ? 'rare' : 'common',
@@ -97,7 +99,7 @@ function createCardNode(container, index, preview) {
   button.type = 'button';
   button.className = 'shop-card';
   button.dataset.shopIdx = String(index);
-  button.innerHTML = '<span class="offer-flag"></span><span class="offer-top"><span class="ic"></span><span class="offer-heading"><span class="offer-grade"></span><span class="nm"></span></span></span><span class="offer-tags"></span><span class="offer-effects"></span><span class="offer-affixes"></span><span class="cost"></span>';
+  button.innerHTML = '<span class="offer-head-row"><span class="offer-grade"></span><span class="offer-flag"></span></span><span class="offer-top"><span class="ic"></span><span class="offer-heading"><span class="nm"></span><span class="offer-tags"></span></span></span><span class="offer-effects"></span><span class="offer-affixes"></span><span class="cost"></span>';
   button.addEventListener('click', () => preview(index));
   container.append(button);
   return {
@@ -164,7 +166,10 @@ export function createShopCards(runtimeCtx, deps) {
       node.effects.innerHTML = view.effects.slice(0, 2).map(effect =>
         `<span>${withoutIcons(effect).replace(/[+-]?\d+(?:\.\d+)?(?:%|格)?/g, value => `<b>${value}</b>`)}</span>`).join('');
       node.affixes.textContent = view.line;
-      node.cost.innerHTML = item.bought ? '已收入' : `${icon('coin')} ${item.cost}${item.disc ? ' · 折扣' : ''}`;
+      const buyLabel = item.bought ? '已收入囊中' : view.atCap ? '当前星级已满' : '点击购入';
+      node.cost.innerHTML = item.bought
+        ? `<span class="cost-lbl">${buyLabel}</span><span>已收入</span>`
+        : `<span class="cost-lbl">${buyLabel}</span><span>${icon('coin')} ${item.cost}${item.disc ? ' · 折' : ''}</span>`;
     });
   }
 
