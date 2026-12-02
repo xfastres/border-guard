@@ -1,0 +1,37 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ERROR: Failed to read the root certificate store.
+   at: get_system_ca_certificates (platform/windows/os_windows.cpp:2582)
+Natural campaign seed=1337 starter=firewave
+W1 win 18.2s hp 202/212 kills 48 level 1 gold 18 mats 0 route   seal thunder 2 cause 
+W2 win 18.9s hp 200/275 kills 53 level 2 gold 29 mats 1 route   seal thunder 2 cause 
+W3 win 20.0s hp 222/321 kills 60 level 3 gold 47 mats 2 route   seal thunder 2 cause 
+W4 win 20.0s hp 247/345 kills 64 level 4 gold 39 mats 1 route   seal thunder 2 cause 
+W5 win 19.1s hp 285/347 kills 69 level 5 gold 121 mats 5 route   seal thunder 2 cause 
+W6 win 18.1s hp 314/314 kills 90 level 6 gold 98 mats 2 route   seal thunder 2 cause 
+W7 win 21.0s hp 306/314 kills 80 level 6 gold 94 mats 1 route   seal thunder 2 cause 
+W8 win 20.9s hp 338/338 kills 85 level 7 gold 153 mats 2 route   seal thunder 2 cause 
+W9 win 23.7s hp 356/356 kills 89 level 8 gold 199 mats 1 route   seal thunder 2 cause 
+W10 win 22.6s hp 314/408 kills 94 level 9 gold 277 mats 5 route   seal thunder 2 cause 
+W11 win 21.6s hp 377/381 kills 116 level 10 gold 290 mats 2 route fw_ring_detonate  seal thunder 2 cause 
+W12 win 21.5s hp 400/400 kills 108 level 11 gold 258 mats 7 route fw_ring_detonate  seal thunder 3 cause 
+W13 win 21.4s hp 422/422 kills 109 level 12 gold 359 mats 3 route fw_ring_detonate  seal thunder 3 cause 
+W14 win 22.4s hp 422/422 kills 113 level 12 gold 424 mats 3 route fw_ring_detonate  seal thunder 3 cause 
+W15 win 22.7s hp 442/442 kills 115 level 13 gold 568 mats 8 route fw_ring_detonate  seal thunder 3 cause 
+W16 win 22.2s hp 456/456 kills 128 level 14 gold 538 mats 2 route fw_ring_detonate  seal thunder 4 cause 
+W17 win 23.3s hp 475/475 kills 133 level 15 gold 624 mats 4 route fw_ring_detonate  seal thunder 4 cause 
+W18 win 23.8s hp 490/490 kills 138 level 16 gold 693 mats 2 route fw_ring_detonate  seal thunder 4 cause 
+W19 win 24.0s hp 509/509 kills 142 level 17 gold 780 mats 4 route fw_ring_detonate  seal thunder 4 cause 
+W20 win 23.7s hp 485/485 kills 138 level 18 gold 960 mats 5 route fw_ring_detonate  seal thunder 4 cause 
+W21 win 24.4s hp 552/552 kills 174 level 19 gold 1065 mats 7 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W22 win 24.8s hp 605/605 kills 140 level 20 gold 1195 mats 6 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W23 win 25.5s hp 624/624 kills 159 level 21 gold 1286 mats 5 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W24 win 25.5s hp 648/648 kills 168 level 22 gold 1422 mats 8 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W25 win 26.1s hp 667/667 kills 174 level 23 gold 1560 mats 12 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W26 win 26.9s hp 475/475 kills 173 level 24 gold 1686 mats 7 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W27 win 27.3s hp 490/490 kills 173 level 25 gold 1685 mats 6 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W28 win 27.9s hp 500/500 kills 169 level 26 gold 1878 mats 8 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W29 win 26.5s hp 515/515 kills 179 level 27 gold 1990 mats 7 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+W30 win 46.6s hp 384/515 kills 21 level 27 gold 2220 mats 10 route fw_ring_detonate fire_chain_surge seal thunder 4 cause 
+Natural campaign phase=won reached W30 combat seconds=710.4 skills={ "firewave": 5, "berserk": 3, "thunder": 5, "nova": 1 }
+W30 starter control observed 9.4s / loss / boss HP 11199602/11200000

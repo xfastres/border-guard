@@ -1,6 +1,10 @@
 # 边境守卫 · Border Guard
 
-## 当前版本：v0.60（30 波模块化工程版 · 离线单文件 HTML）
+## Godot 桌面版
+
+从 `release/windows/BorderGuard.exe` 开始试玩。新检出的工作区执行 `.\scripts\export-godot-windows.ps1` 即可生成客户端和免安装 ZIP。编辑器入口为 `godot/project.godot`。[开发与交接](godot/README.md) · [迁移范围、实测结果与截图](docs/godot/migration.md)
+
+## HTML 参照版本 · v0.60（30 波模块化工程版 · 离线单文件 HTML）
 
 `v0.60` 是 30 波修仙肉鸽防守试玩版（含初始技能、装备词条双/三联动、W10/W20 突破与预选重抽、W29 90 秒终局整备、天命赌局、词条转移台、W30 首领三阶段锁血与局外 Meta 传承）。
 

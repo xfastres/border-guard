@@ -1,0 +1,5 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 591.86 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4070 Laptop GPU
+
+Density 145 enemies, 300 measured steps, step CPU ms median 1.814 / p95 3.575 / max 7.147
+Rendered frame ms median 11.363 / p95 19.571 / max 31.477, viewport (1440.0, 900.0) GPU NVIDIA GeForce RTX 4070 Laptop GPU

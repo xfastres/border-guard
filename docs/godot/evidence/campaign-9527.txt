@@ -1,0 +1,37 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ERROR: Failed to read the root certificate store.
+   at: get_system_ca_certificates (platform/windows/os_windows.cpp:2582)
+Natural campaign seed=9527 starter=sunward
+W1 win 20.2s hp 211/212 kills 48 level 1 gold 18 mats 0 route   seal thunder 1 cause 
+W2 win 20.4s hp 224/275 kills 53 level 2 gold 29 mats 1 route   seal thunder 1 cause 
+W3 win 20.3s hp 334/344 kills 60 level 3 gold 44 mats 2 route   seal thunder 1 cause 
+W4 win 21.6s hp 410/410 kills 64 level 4 gold 63 mats 1 route   seal thunder 1 cause 
+W5 win 21.5s hp 397/397 kills 67 level 5 gold 78 mats 5 route   seal thunder 2 cause 
+W6 win 21.0s hp 390/397 kills 90 level 6 gold 106 mats 2 route   seal thunder 2 cause 
+W7 win 20.9s hp 421/421 kills 80 level 7 gold 149 mats 1 route   seal thunder 2 cause 
+W8 win 20.7s hp 408/418 kills 85 level 8 gold 145 mats 2 route   seal thunder 3 cause 
+W9 win 20.9s hp 404/421 kills 89 level 8 gold 191 mats 1 route   seal thunder 3 cause 
+W10 win 22.4s hp 426/431 kills 94 level 9 gold 294 mats 5 route   seal thunder 3 cause 
+W11 win 21.4s hp 457/465 kills 116 level 10 gold 260 mats 2 route su_verdict  seal thunder 3 cause 
+W12 win 22.4s hp 483/489 kills 104 level 11 gold 312 mats 4 route su_verdict  seal thunder 3 cause 
+W13 win 21.7s hp 494/507 kills 109 level 12 gold 433 mats 2 route su_verdict  seal thunder 3 cause 
+W14 win 22.6s hp 531/531 kills 113 level 13 gold 457 mats 4 route su_verdict  seal thunder 4 cause 
+W15 win 22.3s hp 480/480 kills 115 level 14 gold 608 mats 5 route su_verdict  seal thunder 4 cause 
+W16 win 23.0s hp 393/393 kills 128 level 15 gold 662 mats 3 route su_verdict  seal thunder 4 cause 
+W17 win 24.0s hp 393/393 kills 133 level 15 gold 765 mats 3 route su_verdict  seal thunder 4 cause 
+W18 win 24.4s hp 406/406 kills 138 level 16 gold 834 mats 5 route su_verdict  seal thunder 4 cause 
+W19 win 24.4s hp 423/423 kills 142 level 17 gold 891 mats 3 route su_verdict  seal thunder 4 cause 
+W20 win 24.4s hp 485/485 kills 140 level 18 gold 1054 mats 6 route su_verdict  seal thunder 4 cause 
+W21 win 26.4s hp 414/414 kills 174 level 19 gold 1149 mats 4 route su_verdict sanctum_verdict seal thunder 4 cause 
+W22 win 26.1s hp 454/454 kills 140 level 20 gold 1249 mats 5 route su_verdict sanctum_verdict seal thunder 4 cause 
+W23 win 26.3s hp 468/468 kills 159 level 21 gold 1319 mats 6 route su_verdict sanctum_verdict seal thunder 4 cause 
+W24 win 26.4s hp 493/493 kills 168 level 23 gold 1406 mats 7 route su_verdict sanctum_verdict seal thunder 5 cause 
+W25 win 27.2s hp 511/511 kills 164 level 24 gold 1565 mats 12 route su_verdict sanctum_verdict seal thunder 5 cause 
+W26 win 27.5s hp 326/326 kills 163 level 25 gold 1728 mats 9 route su_verdict sanctum_verdict seal thunder 5 cause 
+W27 win 27.9s hp 334/334 kills 173 level 26 gold 1774 mats 8 route su_verdict sanctum_verdict seal thunder 5 cause 
+W28 win 29.6s hp 343/343 kills 174 level 27 gold 1939 mats 6 route su_verdict sanctum_verdict seal thunder 5 cause 
+W29 win 28.9s hp 350/350 kills 179 level 28 gold 1992 mats 6 route su_verdict sanctum_verdict seal thunder 5 cause 
+W30 win 114.7s hp 350/350 kills 27 level 28 gold 2203 mats 9 route su_verdict sanctum_verdict seal thunder 5 cause 
+Natural campaign phase=won reached W30 combat seconds=801.5 skills={ "sunward": 5, "firewave": 3, "thunder": 4, "berserk": 2, "nova": 1 }
+W30 starter control observed 11.6s / loss / boss HP 11199932/11200000
