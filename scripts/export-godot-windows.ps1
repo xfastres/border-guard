@@ -21,7 +21,8 @@ Invoke-Engine @('--script','res://tests/smoke.gd') 'release-smoke.log'
 Invoke-Engine @('--export-release','Windows Desktop',(Join-Path $release 'BorderGuard.exe')) 'release-export.log'
 Invoke-Engine @('--script','res://tools/export_notices.gd','--',(Join-Path $release 'GODOT-LICENSE.txt')) 'release-notices.log'
 Copy-Item -LiteralPath (Join-Path $project 'PLAY.txt') -Destination (Join-Path $release 'PLAY.txt')
-$files = 'BorderGuard.exe', 'BorderGuard.pck', 'GODOT-LICENSE.txt', 'PLAY.txt' | ForEach-Object { Join-Path $release $_ }
+Copy-Item -LiteralPath (Join-Path $repo 'ASSET_MANIFEST.json') -Destination (Join-Path $release 'ASSET_MANIFEST.json')
+$files = 'BorderGuard.exe', 'BorderGuard.pck', 'GODOT-LICENSE.txt', 'PLAY.txt', 'ASSET_MANIFEST.json' | ForEach-Object { Join-Path $release $_ }
 Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $repo 'release/BorderGuard-Windows-x64.zip') -Force
 Get-FileHash (Join-Path $release 'BorderGuard.exe'), (Join-Path $release 'BorderGuard.pck') -Algorithm SHA256
 

@@ -102,7 +102,7 @@ func thunder(b, branch: String, lv: int, reach: float, damage: float):
 		if target.hp<=0: continue
 		var hit = damage*(1.40 if second else 1.0)
 		if near.size()==1 and (target.boss or target.elite): hit*=Data.COMBAT.thunderSoloMult
-		b.attacks._chain(b,target,roundf(hit),6 if branch=="th_arc_web" else 3,true)
+		b.attacks._chain(b,target,roundf(hit),6 if branch=="th_arc_web" else 3,true,"thunder")
 		if branch=="th_judgment_pillar" and i==0:
 			_ignite(b,target,2,1.15,1.85)
 			_field(b,target.pos,2.1*reach,3.0,roundf(damage*.75),true)

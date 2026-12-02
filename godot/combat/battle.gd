@@ -314,9 +314,11 @@ func fx(kind: String, point: Vector2, radius: float, color: Color, life: float) 
 	effects.append(effect)
 	return effect
 
-func line(start: Vector2, to: Vector2, color: Color) -> void:
+func line(start: Vector2, to: Vector2, color: Color, visual: String = "") -> void:
 	var beam := fx("line", start, 0.08, color, 0.13)
 	beam.to = to
+	if not visual.is_empty():
+		beam.visual = visual
 
 func hazard(kind: String, point: Vector2, radius: float, life: float, dmg: float, source: String, residue: String = "") -> void:
 	var h := fx(kind, point, radius, BOSS_COLOR if source.begins_with("boss") else Color("#f0a459"), life)

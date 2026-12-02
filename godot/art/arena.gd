@@ -2,6 +2,8 @@ extends Control
 
 const Scenery = preload("res://art/scenery.gd")
 const FoeAtlas := preload("res://art/foe_atlas.gd")
+const ArtAssets := preload("res://art/art_assets.gd")
+var art := ArtAssets.new()
 var foe_texture: ViewportTexture
 const REFERENCE := Vector2(960, 600)
 const JADE := Color("#89e4c5")
@@ -22,6 +24,7 @@ var trails:=PackedVector2Array()
 var trail_delay := 0.0
 var last_hero := Vector2.ZERO
 var travel := 0.0
+var art_travel_origin := 0.0
 var still_time := 0.0
 var is_boss := false
 var reduced_effects := false
@@ -29,6 +32,7 @@ var reduced_effects := false
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	clip_contents=true
+	art.load_manifest()
 	var atlas_view := SubViewport.new()
 	atlas_view.disable_3d = true
 	atlas_view.transparent_bg = true
@@ -71,11 +75,19 @@ func _process(delta:float) -> void:
 		previous_hp.clear()
 		feedback.clear()
 		trails.clear()
+		art_travel_origin=travel
 		if battle: last_hero=battle.hero_pos
 		scenery.in_battle=battle!=null
 		scenery.queue_redraw()
 		landscape.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if battle:
+		var far := art.still("env_far")
+		var has_floor := art.still("env_floor") != null
+		if scenery.far_texture != far or scenery.has_floor != has_floor:
+			scenery.far_texture = far
+			scenery.has_floor = has_floor
+			scenery.queue_redraw()
+			landscape.render_target_update_mode = SubViewport.UPDATE_ONCE
 		var next_boss:=false
 		for enemy:Dictionary in battle.enemies:
 			next_boss=next_boss or _major(enemy)
@@ -129,10 +141,17 @@ func _draw() -> void:
 	if not battle:
 		var stage_scale:=landscape_display.size.x/REFERENCE.x
 		var p:Vector2=landscape_display.position+Vector2(664,397)*stage_scale
-		_hero(p,stage_scale*1.75,1.0,0,false)
+		var s := stage_scale*1.75
+		var frame := _hero_frame(1.0)
+		if not frame.is_empty():
+			_contact_shadow(p, s, 17)
+		_hero(p,s,1.0,0,false,frame)
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 		return
 	_world_transform()
+	var floor_texture := art.still("env_floor")
+	if floor_texture != null:
+		draw_texture_rect(floor_texture, Rect2(Vector2.ZERO, REFERENCE), false)
 	var p:Vector2=battle.hero_pos
 	var drawn_fields: Array[Dictionary] = []
 	for fx:Dictionary in battle.effects:
@@ -153,16 +172,46 @@ func _draw() -> void:
 		for i in range(1,trails.size()):
 			if trails[i].distance_to(trails[i-1])<90:
 				draw_line(trails[i-1],trails[i],Color(JADE,0.028+i*0.018),1.2+i*0.8,true)
-	for enemy:Dictionary in battle.enemies:
-		_enemy(enemy)
 	var facing:Vector2=battle.facing
+	var side := -1.0 if facing.x < -0.12 else 1.0
+	var hero_frame := _hero_frame(side)
+	var enemy_frames := {}
+	var art_enemies: Array[Dictionary] = []
+	if art.has("chr_wolf") or art.has("chr_boss1"):
+		for enemy:Dictionary in battle.enemies:
+			var frame := _enemy_frame(enemy)
+			if not frame.is_empty():
+				enemy_frames[enemy.id] = frame
+				art_enemies.append(enemy)
+				_enemy_windup(enemy)
+	for enemy in art_enemies:
+		_contact_shadow(field_origin+enemy.pos*field_scale, field_scale, _visual_radius(enemy)*13.0/12.0)
+	if not hero_frame.is_empty():
+		_contact_shadow(field_origin+p*field_scale, field_scale, 17)
+	if enemy_frames.is_empty():
+		for enemy:Dictionary in battle.enemies:
+			_enemy(enemy)
+	else:
+		for enemy:Dictionary in battle.enemies:
+			_enemy(enemy,enemy_frames.get(enemy.id,{}))
 	var pace:=sin(travel*0.10) if still_time<0.16 else 0.0
-	_hero(field_origin+p*field_scale,field_scale,(-1.0 if facing.x < -0.12 else 1.0),pace,battle.shield>0)
+	_hero(field_origin+p*field_scale,field_scale,side,pace,battle.shield>0,hero_frame)
 	_world_transform()
-	_bar(p+Vector2(0,19),36,battle.hp/maxf(1.0,battle.max_hp),JADE)
+	if hero_frame.is_empty():
+		_bar(p+Vector2(0,19),36,battle.hp/maxf(1.0,battle.max_hp),JADE)
 	for fx:Dictionary in battle.effects:
 		if str(fx.kind) not in ["warn","wave","safe","pool","shrine","gem","orb","chest","ring"]:
 			_effect(fx)
+	for enemy in art_enemies:
+		_enemy_art_status(enemy)
+	if not hero_frame.is_empty():
+		if battle.shield>0:
+			draw_set_transform(field_origin+p*field_scale,0,Vector2(side,1)*field_scale)
+			_hero_shield()
+		_world_transform()
+		_bar(p+Vector2(0,19),36,battle.hp/maxf(1.0,battle.max_hp),JADE)
+	elif not art_enemies.is_empty():
+		_world_transform()
 	for f in feedback:
 		var t:float=1.0-f.life/0.64
 		var loc:Vector2=f.pos+Vector2(0,-t*23)
@@ -183,15 +232,45 @@ func _shape(coords:Array,color:Color) -> void:
 		points[i]=Vector2(coords[i*2],coords[i*2+1])
 	draw_colored_polygon(points,color)
 
-func _hero(p:Vector2,s:float,side:float,pace:float,shielded:bool) -> void:
+func _hero_frame(side: float) -> Dictionary:
+	if battle and still_time < 0.16:
+		var moving := art.sample("chr_hero", "move", side < 0, (travel-art_travel_origin)/120.0)
+		if not moving.is_empty():
+			return moving
+	return art.sample("chr_hero", "idle", side < 0, battle.elapsed if battle else clock)
+
+func _enemy_frame(e: Dictionary) -> Dictionary:
+	var id := ""
+	if e.kind == "wolf" and not _major(e):
+		id = "chr_wolf"
+	elif e.kind == "boss1" and _major(e):
+		id = "chr_boss1"
+	if id.is_empty():
+		return {}
+	var mode: String = e.get("mode", "chase")
+	var left: bool = battle.hero_pos.x < e.pos.x
+	var time: float = battle.elapsed
+	if mode == "windup":
+		# Pose playback follows the existing windup countdown.
+		time = maxf(0.0, (0.36 if id == "chr_wolf" else 0.55) - float(e.get("mode_time", 0.0)))
+	return art.sample(id, "move" if mode == "chase" else mode, left, time)
+
+func _contact_shadow(p: Vector2, scale: float, radius: float) -> void:
+	draw_set_transform(p, 0, Vector2(1, 0.45)*scale)
+	draw_circle(Vector2.ZERO, radius, Color("#030d12ab"), true, -1, true)
+
+func _hero(p:Vector2,s:float,side:float,pace:float,shielded:bool,frame:Dictionary={}) -> void:
 	draw_set_transform(p,0,Vector2(s,s*0.45))
-	draw_circle(Vector2(0,9),17,Color("#031014b9"),true,-1,true)
+	if frame.is_empty():
+		draw_circle(Vector2(0,9),17,Color("#031014b9"),true,-1,true)
 	draw_arc(Vector2(0,5),22,0.12,2.8,32,Color(JADE,0.52),1.0,true)
 	draw_arc(Vector2(0,5),22,3.25,5.8,32,Color(GOLD,0.50),1.0,true)
+	if not frame.is_empty():
+		ArtAssets.draw_frame(self, frame, p, s)
+		return
 	draw_set_transform(p+Vector2(0,(sin(clock*2.4)*0.6-absf(pace)*1.3)*s),0,Vector2(side*s,s))
 	if shielded:
-		draw_arc(Vector2(0,-5),25,clock*0.4,clock*0.4+TAU-0.12,54,Color(JADE,0.78),1.5,true)
-		draw_circle(Vector2(0,-5),24,Color(JADE,0.07),true,-1,true)
+		_hero_shield()
 	var flutter:=sin(clock*4.2)*1.6+pace*2.2
 	# Tips of the two silk streamers follow the step.
 	_shape([-3,-12,-12,-8,-21, -11+flutter,-30,-9+flutter,-20,-7+flutter,-12,-4,1,-8],Color("#529b94"))
@@ -219,45 +298,35 @@ func _hero(p:Vector2,s:float,side:float,pace:float,shielded:bool) -> void:
 	draw_line(Vector2(-13,-17),Vector2(12,-16),Color("#f4db9c"),1.05,true)
 	draw_line(Vector2(-1,-25),Vector2(7,-19),Color("#fff1cd"),0.8,true)
 
+func _hero_shield() -> void:
+	draw_arc(Vector2(0,-5),25,clock*0.4,clock*0.4+TAU-0.12,54,Color(JADE,0.78),1.5,true)
+	draw_circle(Vector2(0,-5),24,Color(JADE,0.07),true,-1,true)
+
 func _bar(p:Vector2,w:float,ratio:float,col:Color) -> void:
 	draw_rect(Rect2(p.x-w*0.5-1,p.y-1,w+2,4),Color("#071318d9"))
 	draw_rect(Rect2(p.x-w*0.5,p.y,w*clampf(ratio,0,1),2),col)
 
-func _enemy(e:Dictionary) -> void:
+func _enemy(e:Dictionary,frame:Dictionary={}) -> void:
 	var p:Vector2=e.pos
+	var base:=field_origin+p*field_scale
+	if not frame.is_empty():
+		ArtAssets.draw_frame(self, frame, base, field_scale)
+		return
 	var kind:String=str(e.kind)
 	var big:=_major(e)
 	var elite:=bool(e.get("elite",false))
-	var radius:=clampf(float(e.get("radius",12)),8,45)
+	var radius:=_visual_radius(e)
 	var s:=radius/12.0
 	var step:=sin(clock*5.0+float(e.get("id",0))*1.91)
 	var move_side:float=1 if battle.hero_pos.x>=p.x else -1
-	var base:=field_origin+p*field_scale
-	var rim:=RUBY if big else Color("#ddb395")
-	if kind in ["mage","shaman","totem","pillar"]: rim=Color("#cfaae7")
-	elif kind in ["wolf","runner","hound"]: rim=Color("#f6af84")
-	elif kind in ["brute","guard","tank"]: rim=Color("#d9b477")
-	elif kind=="bomber": rim=Color("#97dfaa")
-	if elite: rim=Color("#c5a2ec")
-	if big:
-		var colors:Dictionary={"boss1":"#f39867","boss2":"#c594eb","boss3":"#e0c78b","boss4":"#ec8295","boss5":"#bd91de","boss6":"#f7778c"}
-		rim=Color(colors.get(kind,"#f18077"))
-	if str(e.get("mode",""))=="windup":
-		_world_transform()
-		var charge_dir:Vector2=e.get("dir",Vector2.RIGHT)
-		var end:=p+charge_dir*64
-		draw_dashed_line(p,end,Color(GOLD,0.86),1.7,4.0,true,true)
-		draw_line(end,end-charge_dir.rotated(0.48)*8,GOLD,1.5,true)
-		draw_line(end,end-charge_dir.rotated(-0.48)*8,GOLD,1.5,true)
+	var rim:=_enemy_rim(kind,big,elite)
+	_enemy_windup(e)
 	if big:
 		draw_set_transform(base,0,Vector2(s,s*0.45)*field_scale)
 		draw_circle(Vector2(0,8),13,Color("#030d12ab"),true,-1,true)
 	draw_set_transform(base+Vector2(0,step*s*0.68)*field_scale,0,Vector2(move_side*s,s)*field_scale)
 	if big:
-		draw_arc(Vector2.ZERO,19.5,clock*0.45,clock*0.45+TAU-0.14,50,Color(rim,0.59),0.8,true)
-		for i in 4:
-			var dir:=Vector2.from_angle(clock*0.45+i*TAU/4)
-			draw_line(dir*17.8,dir*21.0,rim,1,true)
+		_boss_mark(rim)
 		_shape([-15,-4,-20,-14,-13,-13,-10,-6,-8,-16,-3,-12,0,-18,3,-11,10,-16,10,-7,19,-14,17,-5,12,1,14,12,6,9,1,15,-5,10,-13,13,-11,4],rim.darkened(0.56))
 		_shape([-12,-7,-7,-5,-5,-10,0,-7,5,-10,8,-5,13,-7,9,1,5,8,0,11,-7,6],rim.lerp(Color("#d0c7ac"),0.45))
 		_shape([-9,-2,-3,-1,0,2,-5,2],Color("#471f35"))
@@ -269,6 +338,52 @@ func _enemy(e:Dictionary) -> void:
 		var index := FoeAtlas.index_for(kind)
 		var unit := FoeAtlas.CELL * FoeAtlas.ZOOM
 		draw_texture_rect_region(foe_texture, Rect2(-24,-24,48,48), Rect2(index*unit,0,unit,unit))
+	_enemy_status(e,radius,rim,big,elite)
+
+func _visual_radius(e: Dictionary) -> float:
+	return clampf(float(e.get("radius",12)),8,45)
+
+func _enemy_rim(kind: String, big: bool, elite: bool) -> Color:
+	if big:
+		var colors := {"boss1":"#f39867","boss2":"#c594eb","boss3":"#e0c78b","boss4":"#ec8295","boss5":"#bd91de","boss6":"#f7778c"}
+		return Color(colors.get(kind,"#f18077"))
+	if elite: return Color("#c5a2ec")
+	if kind in ["mage","shaman","totem","pillar"]: return Color("#cfaae7")
+	if kind in ["wolf","runner","hound"]: return Color("#f6af84")
+	if kind in ["brute","guard","tank"]: return Color("#d9b477")
+	if kind=="bomber": return Color("#97dfaa")
+	return Color("#ddb395")
+
+func _enemy_windup(e: Dictionary) -> void:
+	if str(e.get("mode",""))!="windup":
+		return
+	_world_transform()
+	var p:Vector2=e.pos
+	var charge_dir:Vector2=e.get("dir",Vector2.RIGHT)
+	var end:=p+charge_dir*64
+	draw_dashed_line(p,end,Color(GOLD,0.86),1.7,4.0,true,true)
+	draw_line(end,end-charge_dir.rotated(0.48)*8,GOLD,1.5,true)
+	draw_line(end,end-charge_dir.rotated(-0.48)*8,GOLD,1.5,true)
+
+func _boss_mark(rim: Color) -> void:
+	draw_arc(Vector2.ZERO,19.5,clock*0.45,clock*0.45+TAU-0.14,50,Color(rim,0.59),0.8,true)
+	for i in 4:
+		var dir:=Vector2.from_angle(clock*0.45+i*TAU/4)
+		draw_line(dir*17.8,dir*21.0,rim,1,true)
+
+func _enemy_art_status(e: Dictionary) -> void:
+	var big:=_major(e)
+	var elite:=bool(e.get("elite",false))
+	var radius:=_visual_radius(e)
+	var rim:=_enemy_rim(e.kind,big,elite)
+	var s:=radius/12.0
+	var side:=1.0 if battle.hero_pos.x>=e.pos.x else -1.0
+	draw_set_transform(field_origin+e.pos*field_scale,0,Vector2(side*s,s)*field_scale)
+	if big:
+		_boss_mark(rim)
+	_enemy_status(e,radius,rim,big,elite)
+
+func _enemy_status(e: Dictionary, radius: float, rim: Color, big: bool, elite: bool) -> void:
 	if float(e.get("shield",0))>0:
 		draw_arc(Vector2.ZERO,15,-2.6,2.6,30,Color(JADE,0.86),1.3,true)
 	if float(e.get("freeze",0))>0:
@@ -281,7 +396,25 @@ func _enemy(e:Dictionary) -> void:
 		draw_arc(Vector2.ZERO,12,-2.8,-0.55,16,Color("#fff3d1"),1.45,true)
 	if big or elite or float(e.hp)<float(e.max_hp):
 		_world_transform()
-		_bar(p+Vector2(0,-radius*1.45-4),maxf(20,radius*2.0),float(e.hp)/maxf(1.0,e.max_hp),rim)
+		_bar(e.pos+Vector2(0,-radius*1.45-4),maxf(20,radius*2.0),float(e.hp)/maxf(1.0,e.max_hp),rim)
+
+func _draw_thunder(p: Vector2, to: Vector2, remain: float) -> bool:
+	if reduced_effects:
+		return false
+	var arc := art.sample("vfx_thunder_arc", "arc", false, 0.0, 1.0-remain)
+	var hit := art.sample("vfx_thunder_hit", "hit", false, 0.0, 1.0-remain)
+	if arc.is_empty() or hit.is_empty():
+		return false
+	var delta := to - p
+	if delta != Vector2.ZERO:
+		var scale := Vector2(delta.length() / (arc.end.x-arc.anchor.x), 1.0 / arc.density) * field_scale
+		draw_set_transform_matrix(ArtAssets.anchored_transform(field_origin+p*field_scale, arc.anchor, scale, delta.angle()))
+		var source: Rect2 = arc.rect
+		draw_texture_rect_region(arc.texture, Rect2(Vector2.ZERO, source.size), source)
+	ArtAssets.draw_frame(self, hit, field_origin+to*field_scale, field_scale)
+	_world_transform()
+	return true
+
 func _effect(e:Dictionary) -> void:
 	var p:Vector2=e.get("pos",Vector2.ZERO)
 	var to:Vector2=e.get("to",p)
@@ -293,6 +426,8 @@ func _effect(e:Dictionary) -> void:
 	var remain:=clampf(life/max_life,0,1) if is_finite(max_life) else 1.0
 	match kind:
 		"line":
+			if e.get("visual", "") == "thunder" and _draw_thunder(p, to, remain):
+				return
 			var dir:Vector2=(to-p).normalized()
 			if dir==Vector2.ZERO: return
 			var mid:=p.lerp(to,0.68)

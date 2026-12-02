@@ -1,4 +1,7 @@
 extends Node2D
+
+var far_texture: Texture2D
+var has_floor := false
 ## The fixed scenery is retained by Godot between repaints.
 var in_battle := false
 var late_wave := false
@@ -24,6 +27,21 @@ func _ready() -> void:
 
 func _draw() -> void:
 	rng.seed = 72310
+	if in_battle and far_texture != null:
+		draw_texture_rect(far_texture, Rect2(0,0,960,600), false)
+		if has_floor:
+			return
+	else:
+		_draw_sky()
+	if not in_battle or not has_floor:
+		_draw_old_ground()
+	if wash_texture: draw_texture_rect(wash_texture,Rect2(-4,-4,968,608),false)
+	# A light dusting of broken print and dry-ink flecks ties the layers together.
+	for i in 1700:
+		var p := Vector2(rng.randf_range(-30,990),rng.randf_range(-20,620))
+		draw_line(p,p+Vector2(rng.randf_range(0.4,2.7),0),Color(0.70,0.81,0.73,rng.randf_range(0.018,0.07)),0.7)
+
+func _draw_sky() -> void:
 	var sky := Color("#0b222c") if not late_wave else Color("#271b31")
 	var haze := Color("#386164") if not late_wave else Color("#5c424c")
 	var bounds := PackedVector2Array([Vector2(-1800,-1200), Vector2(2700,-1200),Vector2(2700,1200),Vector2(-1800,1200)])
@@ -37,6 +55,8 @@ func _draw() -> void:
 		_landscape(Vector2(0,0),1.0)
 	else:
 		_landscape(Vector2(0,-73),0.66)
+
+func _draw_old_ground() -> void:
 	var floor_y := 271 if not in_battle else 108
 	_gradient_rect(Rect2(-800,floor_y,2560,620-floor_y),Color("#1d373900"), Color("#08191eff"))
 	_stone()
@@ -45,11 +65,6 @@ func _draw() -> void:
 	else:
 		_astrarium(Vector2(664,400),166,0.57)
 	_front_islands()
-	if wash_texture: draw_texture_rect(wash_texture,Rect2(-4,-4,968,608),false)
-	# A light dusting of broken print and dry-ink flecks ties the layers together.
-	for i in 1700:
-		var p := Vector2(rng.randf_range(-30,990),rng.randf_range(-20,620))
-		draw_line(p,p+Vector2(rng.randf_range(0.4,2.7),0),Color(0.70,0.81,0.73,rng.randf_range(0.018,0.07)),0.7)
 
 func _gradient_rect(rect:Rect2, top:Color, bottom:Color) -> void:
 	var a := rect.position

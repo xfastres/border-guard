@@ -240,7 +240,7 @@ func _area(b,center:Vector2,rad:float,dmg:float,key:String,trigger:bool=true) ->
 	for e in b.nearby(center,rad):
 		b.attack(e,dmg,key,trigger)
 
-func _chain(b,start:Dictionary,damage:float,count:int,trigger:bool) -> void:
+func _chain(b,start:Dictionary,damage:float,count:int,trigger:bool,visual: String = "") -> void:
 	var cur:=start
 	var seen:Dictionary={}
 	var origin:Vector2=b.hero_pos
@@ -248,7 +248,7 @@ func _chain(b,start:Dictionary,damage:float,count:int,trigger:bool) -> void:
 	for i in count+(1 if set_level>=3 else 0):
 		if cur.is_empty():
 			break
-		b.line(origin,cur.pos,Color(COLORS.thunder))
+		b.line(origin,cur.pos,Color(COLORS.thunder),visual)
 		seen[cur.id]=true
 		b.attack(cur,damage,"thunder",trigger)
 		origin=cur.pos
