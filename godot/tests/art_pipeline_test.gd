@@ -50,7 +50,6 @@ class ProbeArena extends "res://art/arena.gd":
 var failures := 0
 var checks := 0
 var records := {}
-var pages := {}
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -77,9 +76,19 @@ func _read_manifest() -> bool:
 		var id: String = record.asset_id
 		var path_in_game: String = record.runtime_path
 		_check(not records.has(id), "unique id " + id)
-		_check(record.processing_status == "planned" and record.license.status == "pending", "initial state " + id)
+		_check(record.processing_status == "imported" and record.license.status == "pending", "imported preview awaiting license approval: " + id)
+		_check(FileAccess.file_exists(path.get_base_dir().path_join(record.source_image)), "master exists for " + id)
 		for ref in record.reference_images:
-			_check(ref.sha256 == null, "unrecorded reference digest is null")
+			var reference_path := path.get_base_dir().path_join(str(ref.path))
+			_check(ref.sha256 is String and FileAccess.file_exists(reference_path) and
+				FileAccess.get_sha256(reference_path) == ref.sha256, "reference digest matches " + str(ref.path))
+		var import_settings := ConfigFile.new()
+		_check(import_settings.load(path_in_game + ".import") == OK and
+			import_settings.get_value("params", "compress/mode", -1) == 0, "lossless import for " + id)
+		if not record.animation.clips.is_empty():
+			_check(import_settings.get_value("params", "process/fix_alpha_border", false) and
+				not import_settings.get_value("params", "mipmaps/generate", true) and
+				not import_settings.get_value("params", "process/premult_alpha", true), "straight alpha with border repair and no mipmaps: " + id)
 		if not regions.has(path_in_game):
 			regions[path_in_game] = []
 		for clip in record.animation.clips:
@@ -87,22 +96,30 @@ func _read_manifest() -> bool:
 				var r: Array = frame.rect
 				var rect := Rect2(r[0], r[1], r[2], r[3])
 				for other: Rect2 in regions[path_in_game]:
-					_check(not rect.intersects(other), "planned frames do not overlap on " + path_in_game)
+					_check(not rect.grow(2).intersects(other.grow(2)), "two-pixel gutters do not overlap on " + path_in_game)
 				regions[path_in_game].append(rect)
+				_check(FileAccess.file_exists(path.get_base_dir().path_join(str(frame.source))), "source exists for " + str(frame.source))
+				_check(frame.source.ends_with(".png"), "frame source is a PNG")
 		records[id] = record
 	var complete := records.size() == IDS.size() and records.has_all(IDS)
 	_check(complete, "seven entries cover the five production cards")
 	return complete
 
-func _inject(art: ArtAssets, id: String) -> void:
-	var record: Dictionary = records[id]
-	var path: String = record.runtime_path
-	if not pages.has(path):
-		var size: Array = record.dimensions.atlas_px
-		var image := Image.create_empty(int(size[0]), int(size[1]), false, Image.FORMAT_RGBA8)
-		image.fill(Color(0.2, 0.7, 0.6, 0.7))
-		pages[path] = ImageTexture.create_from_image(image)
-	_check(art.register(record, pages[path]), "inject memory page for " + id)
+func _imported(art: ArtAssets) -> bool:
+	for id in IDS:
+		_check(art.has(id), "real imported texture is available for " + id)
+		if not art.has(id):
+			continue
+		var record: Dictionary = records[id]
+		var clips: Array = record.animation.clips
+		if clips.is_empty():
+			var texture := art.still(id)
+			_check(texture != null and texture.resource_path == record.runtime_path, "real environment texture " + id)
+		for clip in clips:
+			var frame := art.sample(id, clip.name, false, 0.0)
+			var texture: Texture2D = frame.get("texture")
+			_check(texture != null and texture.resource_path == record.runtime_path, "real texture for " + id + "/" + str(clip.name))
+	return IDS.all(func(id): return art.has(id))
 
 func _sampling(art: ArtAssets) -> void:
 	var right := art.sample("chr_hero", "idle", false, 0.0)
@@ -124,7 +141,9 @@ func _sampling(art: ArtAssets) -> void:
 	var bolt := ArtAssets.anchored_transform(p, arc.anchor, Vector2(delta.length()/(arc.end.x-arc.anchor.x), 1.0/arc.density), delta.angle())
 	_check((bolt*Vector2(arc.anchor)).is_equal_approx(p) and (bolt*Vector2(arc.end)).is_equal_approx(p+delta), "rotated arc matches both real endpoints")
 	var hit := art.sample("vfx_thunder_hit", "hit", false, 0.0, 1.0)
-	_check(hit.get("rect") == Rect2(202, 70, 96, 96), "normalized life clamps to the last hit frame")
+	var first_hit := art.sample("vfx_thunder_hit", "hit", false, 0.0, 0.0)
+	_check(first_hit.get("rect") == Rect2(2, 70, 96, 96) and hit.get("rect") == first_hit.get("rect"),
+		"the single hit preview frame holds over the whole effect lifetime")
 	var invalid: Dictionary = records.chr_hero.duplicate(true)
 	invalid.animation.clips[0].frames[0].rect[0] = 865
 	_check(not art.register(invalid, right.texture), "reject region outside imported page")
@@ -146,7 +165,6 @@ func _sampling(art: ArtAssets) -> void:
 
 func _new_arena() -> ProbeArena:
 	var arena := ProbeArena.new()
-	arena.art.enabled = true
 	arena.scenery.free()
 	arena.scenery = ProbeScenery.new()
 	root.add_child(arena)
@@ -162,7 +180,7 @@ func _new_battle(seed: int) -> Battle:
 	battle.begin(5, campaign.stats(), seed)
 	return battle
 
-func _visibility(arena: ProbeArena) -> void:
+func _visibility(arena: ProbeArena, legacy_only: bool) -> void:
 	var battle := _new_battle(2026)
 	var wolf := battle.spawn("wolf", "west", 90, battle.hero_pos+Vector2(54,0))
 	var alias := battle.spawn("wolf", "east", 90, battle.hero_pos+Vector2(-58,0))
@@ -186,28 +204,31 @@ func _visibility(arena: ProbeArena) -> void:
 	# FoeAtlas has legacy aliases absent from the current gameplay roster.
 	alias.kind = "runner"
 
+	var imported := arena.art
+	arena.art.enabled = false
 	arena.battle = battle
 	await process_frame
 	await process_frame
-	_check(arena.draws > 0, "Arena draw callback executed in headless mode")
+	_check(arena.draws > 0, "Arena draw callback executed")
 	for id in IDS:
-		_check(not arena.art.has(id), "planned page unavailable for " + id)
+		_check(not arena.art.has(id), "disabled art is unavailable for " + id)
 	var missing: Dictionary = records.chr_hero.duplicate(true)
-	missing.processing_status = "imported"
-	arena.art._load_index({"schema_version":"1.1", "assets":[missing]}, true)
-	_check(not arena.art.has("chr_hero"), "imported manifest entry with a missing page is skipped")
+	missing.runtime_path = "res://assets/__missing_pipeline_test__.png"
+	var partial := ArtAssets.new()
+	partial._load_index({"schema_version":"1.1", "assets":[missing, records.env_far]}, true)
+	_check(not partial.has("chr_hero"), "imported manifest entry with a missing page is skipped")
 	_check(arena.trace == ["wolf:old","runner:old","boss1:old","hero:old"], "legacy hero, wolf and boss with no extra shadows")
 	_check(arena.thunder_draws == 0 and arena.scenery.get("grounds") > 0, "legacy thunder and battle scenery")
+	if legacy_only:
+		return
 
-	_inject(arena.art, "env_far")
+	arena.art = partial
 	arena.scenery.set("grounds", 0)
 	await process_frame
 	await process_frame
 	_check(arena.scenery.far_texture != null and not arena.scenery.has_floor and arena.scenery.get("grounds") > 0, "far page alone keeps the old ground")
-	for id in IDS:
-		if id == "env_far":
-			continue
-		_inject(arena.art, id)
+	imported.enabled = true
+	arena.art = imported
 	_sampling(arena.art)
 	arena.scenery.set("grounds", 0)
 	await process_frame
@@ -282,16 +303,18 @@ func _run() -> void:
 		quit(1)
 		return
 	var arena := _new_arena()
-	await _visibility(arena)
-	var old := _new_arena()
-	# Separate switches over identical texture input, with actual drawing on both arenas.
-	for id in IDS:
-		_inject(old.art, id)
-	old.art.enabled = false
-	for seed in [1337, 2026, 9527]:
-		await _parity(arena, old, seed)
+	var legacy_only := "--legacy-art" in OS.get_cmdline_user_args()
+	_check(arena.art.enabled != legacy_only, "startup respects the legacy art flag")
+	if legacy_only:
+		await _visibility(arena, true)
+	elif _imported(arena.art):
+		await _visibility(arena, false)
+		var old := _new_arena()
+		old.art.enabled = false
+		for seed in [1337, 2026, 9527]:
+			await _parity(arena, old, seed)
+		old.queue_free()
 	arena.queue_free()
-	old.queue_free()
 	await process_frame
 	print("Art pipeline checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))

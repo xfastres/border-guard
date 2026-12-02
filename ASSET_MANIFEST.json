@@ -6,189 +6,593 @@
       "version": "0.1.0",
       "source_image": "art_src/characters/hero/master.png",
       "runtime_path": "res://assets/actors/hero/chr_hero_sheet_albedo.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"使用统一相机卡和斗笠剑修母版。54°高俯视，朝右三分之四，固定斗笠、交领、苍玉腰带、飘带和持剑手，保持脚底锚点与透明背景。","negative":"地面、投影、光圈、文字、水印、分格"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Generate one isolated complete game sprite mother frame for Border Guard, the bamboo-hat swordsman. Image 1 is the binding high-angle style/camera reference: match the ink teal and narrow old-gold silhouette on its swordsman, and keep its exact right-facing three-quarter stance direction but make the high camera legible by seeing the broad top of the hat. Image 2 supplies dark robe tailoring, tiny bronze accents and pale jade tassel; ignore its layout, background and artifacts. Orthographic camera looking downward at 54 degrees from horizontal, cool moon key from upper left. Full standing figure, two unmistakable planted boots separated by a gap, one straight steel sword held low naturally in his right hand and angled screen right, left hand empty. Broad conical bamboo hat with minimal gold rim, dark tied hair, strong ivory crossed collar legible under hat, matte teal robe in broad ink-blue masses, pale jade waist belt, short controlled teal-and-antique-gold ribbons. Moderate value contrast and crisp form at 100 pixels tall. Complete silhouette including both feet, sword tip, and ribbons with generous clear space on all four sides. Transparent background with real alpha, clean antialiased edges, open gaps between limbs. No ground, shadow, glow, halo, paper, checkerboard pattern, props, labels, logo, text, watermark, multiple poses or sheet. One subject and one view.",
+        "negative": "No ground, shadow, glow, halo, paper, checkerboard pattern, props, labels, logo, text, watermark, multiple poses or sheet"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/characters/hero/master.png","version":"0.1.0","sha256":null},
-        {"role":"style","path":"docs/visual/2_5d/hero-poses.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        },
+        {
+          "role": "style",
+          "path": "art_src/references/hero-poses.png",
+          "version": "0.1.0",
+          "sha256": "9ff3f5593fb996544c040776a32cd1c400c934363214c1e136d504c682164b1d"
+        }
       ],
-      "dimensions": {"frame_px":[160,160],"atlas_px":[1024,328],"texels_per_logic_px":2},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[80,136]},
-      "animation": {
-        "clips": [
-          {"name":"idle","direction":"right","loop":true,"timing":"fps","fps":8,"frames": [
-            {"index":0,"rect":[2,2,160,160],"source":"art_src/characters/hero/idle_000.png","seed":null},
-            {"index":1,"rect":[166,2,160,160],"source":"art_src/characters/hero/idle_001.png","seed":null},
-            {"index":2,"rect":[330,2,160,160],"source":"art_src/characters/hero/idle_002.png","seed":null},
-            {"index":3,"rect":[494,2,160,160],"source":"art_src/characters/hero/idle_003.png","seed":null}
-          ]},
-          {"name":"move","direction":"right","loop":true,"timing":"fps","fps":10,"frames": [
-            {"index":0,"rect":[2,166,160,160],"source":"art_src/characters/hero/move_000.png","seed":null},
-            {"index":1,"rect":[166,166,160,160],"source":"art_src/characters/hero/move_001.png","seed":null},
-            {"index":2,"rect":[330,166,160,160],"source":"art_src/characters/hero/move_002.png","seed":null},
-            {"index":3,"rect":[494,166,160,160],"source":"art_src/characters/hero/move_003.png","seed":null},
-            {"index":4,"rect":[658,166,160,160],"source":"art_src/characters/hero/move_004.png","seed":null},
-            {"index":5,"rect":[822,166,160,160],"source":"art_src/characters/hero/move_005.png","seed":null}
-          ]}
+      "dimensions": {
+        "frame_px": [
+          160,
+          160
+        ],
+        "atlas_px": [
+          1024,
+          328
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          80,
+          136
         ]
       },
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "animation": {
+        "clips": [
+          {
+            "name": "idle",
+            "direction": "right",
+            "loop": true,
+            "timing": "fps",
+            "fps": 8,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  2,
+                  160,
+                  160
+                ],
+                "source": "art_src/characters/hero/idle_000.png",
+                "seed": null
+              }
+            ]
+          },
+          {
+            "name": "move",
+            "direction": "right",
+            "loop": true,
+            "timing": "fps",
+            "fps": 10,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  166,
+                  160,
+                  160
+                ],
+                "source": "art_src/characters/hero/move_000.png",
+                "seed": null
+              }
+            ]
+          }
+        ]
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     },
     {
       "asset_id": "chr_wolf",
       "version": "0.1.0",
       "source_image": "art_src/characters/wolf/master.png",
       "runtime_path": "res://assets/actors/enemies/chr_wolf_sheet_albedo.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"使用统一相机卡、疾风魔狼母版和四足姿势线稿。54°朝右三分之四，暖赭背脊、低背剪影、尖耳与四足轮廓，支撑中心固定，透明底。","negative":"地面、接触影、土尘、重复肢体、文字、水印"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Generate one isolated production game sprite mother frame for Border Guard, a right-facing wind wolf. Reference is the linked technical camera/style sheet: carry over the orthographic 54-degree-down camera, upper-left cool key and Chinese ink-and-matte-gouache rendering; do not copy any of the objects or layout. Single full-body wolf facing screen-right three-quarters from overhead, with low long back, triangular ears, long muzzle, curved trailing tail, exactly four distinct anatomically correct legs and paws in a fast grounded stalking stance. Near forepaw planted, other paw shapes discernible and naturally offset in depth. Broad ink-brown grouped fur planes, warmer ochre along spine and cheeks, unmistakable single amber eye on the near side, dark feet, restrained cool rim accents. Distinct readable silhouette at 60 pixels long, minimal tiny fur strands, no garments or accessories. Allow generous empty space around ears, tail, nose and all four paws. Real transparent RGBA alpha, no ground, dust, platform, contact shadow, black matte, checkerboard, text, logos, watermark, separate views or extra limbs. One animal, one pose.",
+        "negative": "no ground, dust, platform, contact shadow, black matte, checkerboard, text, logos, watermark, separate views or extra limbs"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/characters/wolf/master.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        }
       ],
-      "dimensions": {"frame_px":[128,128],"atlas_px":[528,396],"texels_per_logic_px":2},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[64,108]},
-      "animation": {
-        "clips": [
-          {"name":"move","direction":"right","loop":true,"timing":"fps","fps":10,"frames": [
-            {"index":0,"rect":[2,2,128,128],"source":"art_src/characters/wolf/move_000.png","seed":null},
-            {"index":1,"rect":[134,2,128,128],"source":"art_src/characters/wolf/move_001.png","seed":null},
-            {"index":2,"rect":[266,2,128,128],"source":"art_src/characters/wolf/move_002.png","seed":null},
-            {"index":3,"rect":[398,2,128,128],"source":"art_src/characters/wolf/move_003.png","seed":null}
-          ]},
-          {"name":"windup","direction":"right","loop":false,"timing":"fps","fps":6,"frames": [
-            {"index":0,"rect":[2,134,128,128],"source":"art_src/characters/wolf/windup_000.png","seed":null},
-            {"index":1,"rect":[134,134,128,128],"source":"art_src/characters/wolf/windup_001.png","seed":null}
-          ]},
-          {"name":"leap","direction":"right","loop":false,"timing":"hold_while_mode","frames": [
-            {"index":0,"rect":[2,266,128,128],"source":"art_src/characters/wolf/leap_000.png","seed":null}
-          ]}
+      "dimensions": {
+        "frame_px": [
+          128,
+          128
+        ],
+        "atlas_px": [
+          528,
+          396
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          64,
+          108
         ]
       },
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "animation": {
+        "clips": [
+          {
+            "name": "move",
+            "direction": "right",
+            "loop": true,
+            "timing": "fps",
+            "fps": 10,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  2,
+                  128,
+                  128
+                ],
+                "source": "art_src/characters/wolf/move_000.png",
+                "seed": null
+              }
+            ]
+          },
+          {
+            "name": "windup",
+            "direction": "right",
+            "loop": false,
+            "timing": "fps",
+            "fps": 6,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  134,
+                  128,
+                  128
+                ],
+                "source": "art_src/characters/wolf/windup_000.png",
+                "seed": null
+              }
+            ]
+          },
+          {
+            "name": "leap",
+            "direction": "right",
+            "loop": false,
+            "timing": "hold_while_mode",
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  266,
+                  128,
+                  128
+                ],
+                "source": "art_src/characters/wolf/leap_000.png",
+                "seed": null
+              }
+            ]
+          }
+        ]
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     },
     {
       "asset_id": "chr_boss1",
       "version": "0.1.0",
       "source_image": "art_src/characters/boss1/master.png",
       "runtime_path": "res://assets/actors/bosses/chr_boss1_sheet_albedo.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"使用统一相机卡和熔岩巨魔母版。朝右三分之四，暗玄武岩重臂、旧铜棱角、胸前三条熔纹，固定角数和双足基线，透明底。","negative":"岩浆池、地面红圈、投影、界面、文字、水印"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Generate one isolated whole-body W5 Molten Troll production sprite master for Border Guard. Use the supplied technical camera reference solely for the style, upper-left cool moon key and orthographic 54° downward right-facing three-quarter perspective. A huge, compact, broad-shouldered, horned basalt troll with two very heavy rocky arms bent at the elbows and two distinct massive clenched fists in a low braced charge stance. Two horns, two unmistakable planted basalt feet separated by a gap, everything visible. Dark blue charcoal basalt in deliberately broad planes with muted antique copper edges, cool upper-left facing facets and darker right underside. Precisely three short incandescent orange fissures on the chest as the only very bright areas, enough to read at 144 pixels high. Chinese ink-wash and matte gouache, bold rock geometry, clean graphic silhouette, low small-scale noise. Leave whitespace all around complete horns, fists and feet. Genuine transparent RGBA with clean antialiased silhouette and natural gaps. No ground, footing, lava pool, smoke, floating embers, contact shadow, red circle, UI, label, letters, watermark, logo, extra limbs or separate poses.",
+        "negative": "No ground, footing, lava pool, smoke, floating embers, contact shadow, red circle, UI, label, letters, watermark, logo, extra limbs or separate poses"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/characters/boss1/master.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        }
       ],
-      "dimensions": {"frame_px":[256,256],"atlas_px":[1560,780],"texels_per_logic_px":2},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[128,216]},
-      "animation": {
-        "clips": [
-          {"name":"move","direction":"right","loop":true,"timing":"fps","fps":10,"frames": [
-            {"index":0,"rect":[2,2,256,256],"source":"art_src/characters/boss1/move_000.png","seed":null},
-            {"index":1,"rect":[262,2,256,256],"source":"art_src/characters/boss1/move_001.png","seed":null},
-            {"index":2,"rect":[522,2,256,256],"source":"art_src/characters/boss1/move_002.png","seed":null},
-            {"index":3,"rect":[782,2,256,256],"source":"art_src/characters/boss1/move_003.png","seed":null},
-            {"index":4,"rect":[1042,2,256,256],"source":"art_src/characters/boss1/move_004.png","seed":null},
-            {"index":5,"rect":[1302,2,256,256],"source":"art_src/characters/boss1/move_005.png","seed":null}
-          ]},
-          {"name":"windup","direction":"right","loop":false,"timing":"fps","fps":8,"frames": [
-            {"index":0,"rect":[2,262,256,256],"source":"art_src/characters/boss1/windup_000.png","seed":null},
-            {"index":1,"rect":[262,262,256,256],"source":"art_src/characters/boss1/windup_001.png","seed":null},
-            {"index":2,"rect":[522,262,256,256],"source":"art_src/characters/boss1/windup_002.png","seed":null},
-            {"index":3,"rect":[782,262,256,256],"source":"art_src/characters/boss1/windup_003.png","seed":null}
-          ]},
-          {"name":"charge","direction":"right","loop":false,"timing":"hold_while_mode","frames": [
-            {"index":0,"rect":[2,522,256,256],"source":"art_src/characters/boss1/charge_000.png","seed":null}
-          ]}
+      "dimensions": {
+        "frame_px": [
+          256,
+          256
+        ],
+        "atlas_px": [
+          1560,
+          780
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          128,
+          216
         ]
       },
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "animation": {
+        "clips": [
+          {
+            "name": "move",
+            "direction": "right",
+            "loop": true,
+            "timing": "fps",
+            "fps": 10,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  2,
+                  256,
+                  256
+                ],
+                "source": "art_src/characters/boss1/move_000.png",
+                "seed": null
+              }
+            ]
+          },
+          {
+            "name": "windup",
+            "direction": "right",
+            "loop": false,
+            "timing": "fps",
+            "fps": 8,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  262,
+                  256,
+                  256
+                ],
+                "source": "art_src/characters/boss1/windup_000.png",
+                "seed": null
+              }
+            ]
+          },
+          {
+            "name": "charge",
+            "direction": "right",
+            "loop": false,
+            "timing": "hold_while_mode",
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  522,
+                  256,
+                  256
+                ],
+                "source": "art_src/characters/boss1/charge_000.png",
+                "seed": null
+              }
+            ]
+          }
+        ]
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     },
     {
       "asset_id": "vfx_thunder_arc",
       "version": "0.1.0",
       "source_image": "art_src/vfx/thunder/arc_master.png",
       "runtime_path": "res://assets/vfx/atlas_thunder.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"水平雷紫弧条，细白芯和少量侧叉，贴合 (16,32) 和 (240,32) 两个端点，透明背景。","negative":"人物、地板、警戒圈、黑底、拼图、水印"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Create one production texture master for Border Guard's Chinese ink-painted thunder skill: a single isolated horizontally elongated lightning filament. The supplied camera/style sheet is material and mood context only. A fine white-hot connected core goes from a clear left tip to a clear right tip at the EXACT SAME height, central horizontal axis, spanning most of a wide landscape image. Use a few shallow angular bends and just two or three short tapered side forks, staying in a compact strip with generous transparent top/bottom margin. Restrained cold violet ink brush edges immediately beside the white core, fine controlled soft alpha falloff, minimal bloom. Both terminal white tips are easy to locate, with no detached particles beyond them. Shape should survive resampling to 256x64, intended left and right endpoint x=16 and x=240 at y=32. Genuine transparent alpha exterior, no flat background, no checkerboard, ground, scene, labels, characters, rings, watermark, extra bolts, multi-panel sheet or clipping. A single longitudinal electric arc.",
+        "negative": "no flat background, no checkerboard, ground, scene, labels, characters, rings, watermark, extra bolts, multi-panel sheet or clipping"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/vfx/thunder/arc_master.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        }
       ],
-      "dimensions": {"frame_px":[256,64],"atlas_px":[384,172],"texels_per_logic_px":2},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[16,32],"end_xy":[240,32]},
-      "animation": {
-        "clips": [
-          {"name":"arc","direction":"neutral","loop":false,"timing":"hold_while_mode","frames": [
-            {"index":0,"rect":[2,2,256,64],"source":"art_src/vfx/thunder/arc_000.png","seed":null}
-          ]}
+      "dimensions": {
+        "frame_px": [
+          256,
+          64
+        ],
+        "atlas_px": [
+          384,
+          172
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          16,
+          32
+        ],
+        "end_xy": [
+          240,
+          32
         ]
       },
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "animation": {
+        "clips": [
+          {
+            "name": "arc",
+            "direction": "neutral",
+            "loop": false,
+            "timing": "hold_while_mode",
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  2,
+                  256,
+                  64
+                ],
+                "source": "art_src/vfx/thunder/arc_000.png",
+                "seed": null
+              }
+            ]
+          }
+        ]
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     },
     {
       "asset_id": "vfx_thunder_hit",
       "version": "0.1.0",
       "source_image": "art_src/vfx/thunder/hit_master.png",
       "runtime_path": "res://assets/vfx/atlas_thunder.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"亮核、分叉、衰减三个阶段，最亮触点锁定 (48,72)，短雷叉朝上，透明背景。","negative":"地板、警戒圈、黑底、拼图、文字、水印"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Generate a single isolated impact spark frame for Border Guard's thunder hit, Chinese ink-wash and matte-gouache game VFX. Style/camera card is background mood only; the second reference is the companion arc, match its white-hot core and restrained violet edge. One tiny intensely bright, pearl-white concentrated contact origin in the lower middle. From that exact origin draw three short tapered lightning forks and two tiny shards climbing upward in a tight fan. Strongest brightness is only at the low origin, the narrow branches progressively fade to violet. No long horizontal spread or forks below the contact, no ambient haze beyond the close branch edges. Designed to read at 96×96 with origin x=48 and y=72. Keep the complete sprite away from the file edges. Genuine transparent RGBA outside the energy, clean alpha edges, no ground or floor, shockwave ring, circle, red, black matte, checkerboard pattern, character, words, signature, watermark, phase sequence, or panels.",
+        "negative": "no ground or floor, shockwave ring, circle, red, black matte, checkerboard pattern, character, words, signature, watermark, phase sequence, or panels"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/vfx/thunder/hit_master.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        },
+        {
+          "role": "style",
+          "path": "art_src/vfx/thunder/arc_master.png",
+          "version": "0.1.0",
+          "sha256": "bea7afa2db4c60c2333d2e889a5b2f3ede2302ca262ccd384af74a2d2fefd4b5"
+        }
       ],
-      "dimensions": {"frame_px":[96,96],"atlas_px":[384,172],"texels_per_logic_px":2},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[48,72]},
-      "animation": {
-        "clips": [
-          {"name":"hit","direction":"neutral","loop":false,"timing":"normalized_life","frames": [
-            {"index":0,"rect":[2,70,96,96],"source":"art_src/vfx/thunder/hit_000.png","seed":null},
-            {"index":1,"rect":[102,70,96,96],"source":"art_src/vfx/thunder/hit_001.png","seed":null},
-            {"index":2,"rect":[202,70,96,96],"source":"art_src/vfx/thunder/hit_002.png","seed":null}
-          ]}
+      "dimensions": {
+        "frame_px": [
+          96,
+          96
+        ],
+        "atlas_px": [
+          384,
+          172
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          48,
+          72
         ]
       },
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "animation": {
+        "clips": [
+          {
+            "name": "hit",
+            "direction": "neutral",
+            "loop": false,
+            "timing": "normalized_life",
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  70,
+                  96,
+                  96
+                ],
+                "source": "art_src/vfx/thunder/hit_000.png",
+                "seed": null
+              }
+            ]
+          }
+        ]
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     },
     {
       "asset_id": "env_floor",
       "version": "0.1.0",
       "source_image": "art_src/environment/arena/floor_master.png",
       "runtime_path": "res://assets/environment/env_floor.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"俯视矩形青石地面铺满四边四角，中央低亮青铜星盘，青石哑光、地缝低对比、左上冷光。","negative":"地平线、透视收束、断崖、角色、投影、技能圈、文字、水印"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Generate the final opaque terrain texture master for Border Guard, ancient gate training courtyard. Reference 1 is the technical camera/style plate: use only its blue-gray bluestone and antique bronze palette, not its paper sheet or subjects. Reference 2 is the arena concept: use only the stone material and astrolabe motif, not its perspective, cliffs or landscape. Output a wide 16:10 rectangular flat painted texture, exact true plan view straight down, X and Y at equal scale, parallel stone joints, completely covering all four edges and all corners with walkable dark matte teal bluestone. One weathered central low-contrast dark oxidized bronze astrolabe inlay, thin and quiet, with perfectly circular rings in plan view, occupying about 42 percent of canvas height. Restrained low contrast blue-black slabs, slightly cooler softly lit top left, soft broad values, no distracting bright highlights. Thin inconspicuous joints, barely visible painterly grain with no repeating noise. Stays legible under action markers at gameplay zoom. No border band, stairs, cliffs, holes, horizon, converging projection, sky, characters, contact shadows, red rings, gameplay indicators, text, logos, frame, watermark or stand. Imperceptible rectangular center cropping is allowed, so full bleed.",
+        "negative": "No border band, stairs, cliffs, holes, horizon, converging projection, sky, characters, contact shadows, red rings, gameplay indicators, text, logos, frame, watermark or stand"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/environment/arena/floor_master.png","version":"0.1.0","sha256":null},
-        {"role":"style","path":"docs/visual/2_5d/arena-concept.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        },
+        {
+          "role": "style",
+          "path": "art_src/references/arena-concept.png",
+          "version": "0.1.0",
+          "sha256": "4f2fe48c8eac6e7c0e4a5efd9c9b3da7e68e47a112c908ac13eb26010678f8d1"
+        }
       ],
-      "dimensions": {"frame_px":[1920,1200],"atlas_px":[1920,1200],"texels_per_logic_px":2},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[0,0]},
-      "animation": {"clips":[]},
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "dimensions": {
+        "frame_px": [
+          1920,
+          1200
+        ],
+        "atlas_px": [
+          1920,
+          1200
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          0,
+          0
+        ]
+      },
+      "animation": {
+        "clips": []
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     },
     {
       "asset_id": "env_far",
       "version": "0.1.0",
       "source_image": "art_src/environment/arena/far_master.png",
       "runtime_path": "res://assets/environment/env_far.png",
-      "generation_model": {"provider":null,"model":null,"revision":null},
-      "prompt": {"positive":"16:10 不透明远景，左上冷月，低对比远山和云海，雾化山脊沿外围，中央安静。","negative":"近景人物、地板、战术标记、文字、拼图、水印"},
+      "generation_model": {
+        "provider": "OpenAI",
+        "model": null,
+        "revision": null,
+        "tool": "image_gen.imagegen"
+      },
+      "prompt": {
+        "positive": "Generate one opaque 16:10 full-bleed background master for Border Guard, a distant landscape layer behind a separate gameplay platform. Reference 1 supplies the shared muted ink-teal and upper-left cool light; reference 2 supplies the distant Chinese mountain shapes and sea of ink clouds, without its courtyard or close ruins. Deep desaturated ink cyan moonlit sky, flat small softly luminous cold moon in the exposed upper-left near x=7%, y=6%, never near the center. Silhouettes of receding narrow mountain spires and cloudy ridges along the top and both edges, quiet low-contrast cloud sea in the center and lower half. Chinese ink wash and matte gouache, soft atmospheric depth, darkest frame edges, overall dark and quiet enough to avoid competing with game action. Keep painterly peripheral forms visible at a glance. No stone platform, floor, courtyard, foreground figures, buildings, bridges, stars as UI, lettering, border, watermark, split panels or transparency. Design for slight centered aspect crop.",
+        "negative": "No stone platform, floor, courtyard, foreground figures, buildings, bridges, stars as UI, lettering, border, watermark, split panels or transparency"
+      },
       "reference_images": [
-        {"role":"style","path":"art_src/style_bible/camera.png","version":"0.1.0","sha256":null},
-        {"role":"identity","path":"art_src/environment/arena/far_master.png","version":"0.1.0","sha256":null},
-        {"role":"style","path":"docs/visual/2_5d/arena-concept.png","version":"0.1.0","sha256":null}
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        },
+        {
+          "role": "style",
+          "path": "art_src/references/arena-concept.png",
+          "version": "0.1.0",
+          "sha256": "4f2fe48c8eac6e7c0e4a5efd9c9b3da7e68e47a112c908ac13eb26010678f8d1"
+        }
       ],
-      "dimensions": {"frame_px":[1440,900],"atlas_px":[1440,900],"texels_per_logic_px":1.5},
-      "anchor": {"space":"untrimmed_frame_top_left_px","xy":[0,0]},
-      "animation": {"clips":[]},
-      "license": {"status":"pending","model_terms":null,"reference_rights":null,"permitted_use":null},
-      "processing_status": "planned"
+      "dimensions": {
+        "frame_px": [
+          1440,
+          900
+        ],
+        "atlas_px": [
+          1440,
+          900
+        ],
+        "texels_per_logic_px": 1.5
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          0,
+          0
+        ]
+      },
+      "animation": {
+        "clips": []
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
     }
   ]
 }

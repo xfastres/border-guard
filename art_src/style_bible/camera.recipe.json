@@ -1,0 +1,28 @@
+{
+  "version": "0.1.0",
+  "source_image": "art_src/style_bible/camera.png",
+  "generation_model": {
+    "provider": "OpenAI",
+    "model": null,
+    "revision": null,
+    "tool": "image_gen.imagegen"
+  },
+  "prompt": {
+    "positive": "Create one Border Guard 2.5D production camera reference plate. Reference 1 supplies the ink-blue xianxia clothing, antique-gold trim, and pale jade fittings. Reference 2 supplies matte bluestone, bronze inlay, and distant ink mountains. Use orthographic 54° downward from horizontal, high overhead, a near-frontal three-quarter swordsman facing screen right, with a broad conical bamboo hat, ivory cross collar, dark ink teal robe, jade belt, gold-teal ribbons and one low straight sword. Show a small bluestone block next to him at the same camera angle, showing tops and short front/right faces. Add a thin shoulder guide and a foot-contact cross, a separate true square floor swatch and a true circular tactical outline in plan view, and three flat paint swatches #10232A, #89E4C5, #E9C980. Upper-left cool moon key and lower-right shade. Quiet parchment-gray technical illustration background, clean separated objects, no headings, logos, signatures, legible text or watermarks. Stylized Chinese ink-wash and matte gouache, clear silhouette at game scale. This is a style/camera sheet, not a gameplay screenshot.",
+    "negative": "no headings, logos, signatures, legible text or watermarks"
+  },
+  "reference_images": [
+    {
+      "role": "style",
+      "path": "art_src/references/hero-poses.png",
+      "version": "0.1.0",
+      "sha256": "9ff3f5593fb996544c040776a32cd1c400c934363214c1e136d504c682164b1d"
+    },
+    {
+      "role": "style",
+      "path": "art_src/references/arena-concept.png",
+      "version": "0.1.0",
+      "sha256": "4f2fe48c8eac6e7c0e4a5efd9c9b3da7e68e47a112c908ac13eb26010678f8d1"
+    }
+  ]
+}
