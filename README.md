@@ -1,5 +1,18 @@
 # 边境守卫 · Border Guard
 
+## 项目目录总览
+
+| 目录 / 文件 | 用途 | 是否进 Git |
+|---|---|---|
+| `godot/` | Godot 4.7.2 原生桌面版工程源码（编辑器入口 `godot/project.godot`） | 是 |
+| `src/` + `balance/` + `index.html` | v0.60 网页模块化源码与数值配置（Vite 开发与单文件构建源） | 是 |
+| `archive/versions/` | 历史 HTML 试玩 Demo 合集（v0.17–v0.52 共 19 份，均可直接双击离线试玩） | 是 |
+| `Border-Guard-v0.60.html` | 根目录冻结原版 v0.60 HTML 基线（被架构门禁与 43 项回归测试锁定） | 是 |
+| `docs/` 与 `archive/docs/` | 全部项目文档、设计/评审/重构记录、交接文档、早期讨论（`docs/sessions/`）及历史归档文档 | 是 |
+| `scripts/` + `tests/` | 构建、导出、同步与自动化测试脚本 | 是 |
+| `release/` | 本地构建出的桌面端（`release/windows/BorderGuard.exe`、ZIP）与模块化单文件 HTML（`release/Border-Guard-v0.60.html`） | 否（`.gitignore`） |
+| `.godot-tools/` | 本地便携版 Godot 4.7.2 引擎与导出模板 | 否（`.gitignore`） |
+
 ## Godot 桌面版
 
 从 `release/windows/BorderGuard.exe` 开始试玩。新检出的工作区执行 `.\scripts\export-godot-windows.ps1` 即可生成客户端和免安装 ZIP。编辑器入口为 `godot/project.godot`。[开发与交接](godot/README.md) · [迁移范围、实测结果与截图](docs/godot/migration.md)
@@ -39,7 +52,7 @@ npm run simulate:balance -- 105 . campaign  # 105 种子，运行真实 30 波�
 npm run simulate:balance -- 84 . boss       # 七条路线 × 三档配装 × 四个种子
 ```
 
-如需手动指定 Chrome 路径，可设置环境变量 `CHROME_BIN`（如 Windows 下 `C:/Program Files/Google/Chrome/Application/chrome.exe`）。协同规范见 [AGENTS.md](AGENTS.md)，阶段记录见 [progress.md](progress.md) 与 [findings.md](findings.md)，阶段二优化计划见 [docs/v0.60-review/stage2-optimization-plan.md](docs/v0.60-review/stage2-optimization-plan.md)，v0.16–v0.52 历史版本与归档文档见 [archive/README.md](archive/README.md)。
+如需手动指定 Chrome 路径，可设置环境变量 `CHROME_BIN`（如 Windows 下 `C:/Program Files/Google/Chrome/Application/chrome.exe`）。协同规范见 [AGENTS.md](AGENTS.md)，阶段记录见 [progress.md](docs/v0.60-review/progress.md) 与 [findings.md](docs/v0.60-review/findings.md)，阶段二优化计划见 [docs/v0.60-review/stage2-optimization-plan.md](docs/v0.60-review/stage2-optimization-plan.md)，v0.16–v0.52 历史版本与归档文档见 [archive/README.md](archive/README.md)。
 
 ---
 
@@ -175,7 +188,7 @@ CHROME_BIN="C:/Program Files/Google/Chrome/Application/chrome.exe" node tests/ru
 - [v0.26 体验审查报告](archive/docs/Border-Guard-v0.26-体验审查报告.md)
 - [v0.26 独立浏览器验收报告](archive/docs/Border-Guard-v0.26-独立浏览器验收报告.md)
 - [13 视口截图索引](tests/artifacts/v026/SCREENSHOT_INDEX.md)
-- [项目交接说明](PROJECT_HANDOFF.md)
+- [项目交接说明](docs/PROJECT_HANDOFF.md)
 - [v0.25 更新说明](archive/docs/Border-Guard-v0.25-更新说明.md)
 
-`PROJECT_HANDOFF.md` 已同步至 v0.60 当前状态；其下 v0.32 / v0.26 / v0.25 段落均为历史交接记录，历史版本 HTML 与早期说明已归档至 `archive/versions/` 与 `archive/docs/`。
+`docs/PROJECT_HANDOFF.md` 已同步至 v0.60 当前状态；其下 v0.32 / v0.26 / v0.25 段落均为历史交接记录，历史版本 HTML 与早期说明已归档至 `archive/versions/` 与 `archive/docs/`。

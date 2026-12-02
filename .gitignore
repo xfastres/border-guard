@@ -4,13 +4,19 @@ Thumbs.db
 .vscode/
 .idea/
 
-# 依赖与构建产物
+# 依赖与构建产物（HTML 单文件、桌面端客户端均本地构建，不入 Git）
 node_modules/
 dist/
 build/
-
-# npm run build 生成的离线单文件产物，未验收的预览不直接提交
 release/
+
+# Godot 引擎工具、导出模板、编辑器缓存与桌面端二进制
+/.godot-tools/
+godot/.godot/
+godot/build/
+*.exe
+*.pck
+*.tpz
 
 # 本地临时文件与敏感配置
 .env
@@ -22,6 +28,6 @@ release/
 tests/artifacts/
 
 # 工具/Agent 本地产物
-/.godot-tools/
+.agents/
 .playwright-mcp/
 .workbuddy/
