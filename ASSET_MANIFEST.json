@@ -213,6 +213,78 @@
       "processing_status": "imported"
     },
     {
+      "asset_id": "chr_slime",
+      "version": "0.1.0",
+      "source_image": "art_src/characters/slime/master.png",
+      "runtime_path": "res://assets/actors/enemies/chr_slime_sheet_albedo.png",
+      "generation_model": {
+        "provider": "Google",
+        "model": "gemini-3.1-flash-image",
+        "revision": null
+      },
+      "prompt": {
+        "positive": "Hand-painted stylized Chinese dark-fantasy 2.5D top-down 3/4 sprite of Wilderness Goblin Raider with notched curved iron cleaver, bronze-studded leather armor and iron-rimmed buckler, crisp dark ink outlines, facing screen-right.",
+        "negative": "No ground shadow, no floor, no text, no watermark, no multiple poses"
+      },
+      "reference_images": [
+        {
+          "role": "style",
+          "path": "art_src/style_bible/camera.png",
+          "version": "0.1.0",
+          "sha256": "ab993f38d93b4ab80f4b280edcb5db5d7fb81a8292dbc26256af33a580be7802"
+        }
+      ],
+      "dimensions": {
+        "frame_px": [
+          128,
+          128
+        ],
+        "atlas_px": [
+          132,
+          132
+        ],
+        "texels_per_logic_px": 2
+      },
+      "anchor": {
+        "space": "untrimmed_frame_top_left_px",
+        "xy": [
+          64,
+          108
+        ]
+      },
+      "animation": {
+        "clips": [
+          {
+            "name": "move",
+            "direction": "right",
+            "loop": true,
+            "timing": "fps",
+            "fps": 10,
+            "frames": [
+              {
+                "index": 0,
+                "rect": [
+                  2,
+                  2,
+                  128,
+                  128
+                ],
+                "source": "art_src/characters/slime/move_000.png",
+                "seed": null
+              }
+            ]
+          }
+        ]
+      },
+      "license": {
+        "status": "pending",
+        "model_terms": null,
+        "reference_rights": null,
+        "permitted_use": null
+      },
+      "processing_status": "imported"
+    },
+    {
       "asset_id": "chr_boss1",
       "version": "0.1.0",
       "source_image": "art_src/characters/boss1/master.png",
@@ -237,20 +309,20 @@
       ],
       "dimensions": {
         "frame_px": [
-          256,
-          256
+          320,
+          320
         ],
         "atlas_px": [
-          1560,
-          780
+          324,
+          972
         ],
         "texels_per_logic_px": 2
       },
       "anchor": {
         "space": "untrimmed_frame_top_left_px",
         "xy": [
-          128,
-          216
+          160,
+          276
         ]
       },
       "animation": {
@@ -267,8 +339,8 @@
                 "rect": [
                   2,
                   2,
-                  256,
-                  256
+                  320,
+                  320
                 ],
                 "source": "art_src/characters/boss1/move_000.png",
                 "seed": null
@@ -286,9 +358,9 @@
                 "index": 0,
                 "rect": [
                   2,
-                  262,
-                  256,
-                  256
+                  326,
+                  320,
+                  320
                 ],
                 "source": "art_src/characters/boss1/windup_000.png",
                 "seed": null
@@ -305,9 +377,9 @@
                 "index": 0,
                 "rect": [
                   2,
-                  522,
-                  256,
-                  256
+                  650,
+                  320,
+                  320
                 ],
                 "source": "art_src/characters/boss1/charge_000.png",
                 "seed": null

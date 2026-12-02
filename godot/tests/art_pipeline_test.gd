@@ -4,7 +4,7 @@ const ArtAssets := preload("res://art/art_assets.gd")
 const Battle := preload("res://combat/battle.gd")
 const Campaign := preload("res://domain/campaign.gd")
 const Training := preload("res://practice/training.gd")
-const IDS := ["chr_hero", "chr_wolf", "chr_boss1", "vfx_thunder_arc", "vfx_thunder_hit", "env_floor", "env_far"]
+const IDS := ["chr_hero", "chr_wolf", "chr_slime", "chr_boss1", "vfx_thunder_arc", "vfx_thunder_hit", "env_floor", "env_far"]
 
 class ProbeScenery extends "res://art/scenery.gd":
 	var grounds := 0
@@ -102,7 +102,7 @@ func _read_manifest() -> bool:
 				_check(frame.source.ends_with(".png"), "frame source is a PNG")
 		records[id] = record
 	var complete := records.size() == IDS.size() and records.has_all(IDS)
-	_check(complete, "seven entries cover the five production cards")
+	_check(complete, "eight entries cover the current production cards")
 	return complete
 
 func _imported(art: ArtAssets) -> bool:
@@ -217,7 +217,7 @@ func _visibility(arena: ProbeArena, legacy_only: bool) -> void:
 	var partial := ArtAssets.new()
 	partial._load_index({"schema_version":"1.1", "assets":[missing, records.env_far]}, true)
 	_check(not partial.has("chr_hero"), "imported manifest entry with a missing page is skipped")
-	_check(arena.trace == ["wolf:old","runner:old","boss1:old","hero:old"], "legacy hero, wolf and boss with no extra shadows")
+	_check(arena.trace == ["boss1:old","wolf:old","runner:old","hero:old"], "legacy hero, wolf and boss with no extra shadows")
 	_check(arena.thunder_draws == 0 and arena.scenery.get("grounds") > 0, "legacy thunder and battle scenery")
 	if legacy_only:
 		return
@@ -233,7 +233,7 @@ func _visibility(arena: ProbeArena, legacy_only: bool) -> void:
 	arena.scenery.set("grounds", 0)
 	await process_frame
 	await process_frame
-	_check(arena.trace.slice(0,7) == ["shadow","shadow","shadow","wolf:art","runner:old","boss1:art","hero:art"], "three separate shadows before bodies, shared runner cell stays legacy")
+	_check(arena.trace.slice(0,7) == ["shadow","shadow","shadow","boss1:art","wolf:art","runner:old","hero:art"], "three separate shadows before Y-sorted bodies, shared runner cell stays legacy")
 	_check(arena.thunder_draws == main.size(), "only main lightning lines draw arc and hit textures")
 	_check(arena.trace.find("thunder") >= 7 and arena.trace.slice(-2) == ["status:wolf","status:boss1"], "air effects precede the replaced actors' status overlays")
 	_check(arena.scenery.far_texture != null and arena.scenery.has_floor and arena.scenery.get("grounds") == 0, "new environment suppresses old ground")
@@ -246,7 +246,7 @@ func _visibility(arena: ProbeArena, legacy_only: bool) -> void:
 	arena.art.enabled = false
 	await process_frame
 	await process_frame
-	_check(arena.trace == ["wolf:old","runner:old","boss1:old","hero:old"] and arena.thunder_draws == 0, "runtime toggle restores legacy actors and lightning")
+	_check(arena.trace == ["boss1:old","wolf:old","runner:old","hero:old"] and arena.thunder_draws == 0, "runtime toggle restores legacy actors and lightning")
 	_check(arena.scenery.far_texture == null and not arena.scenery.has_floor and arena.scenery.get("grounds") > 0, "runtime toggle invalidates backdrop cache")
 	arena.art.enabled = true
 	arena.battle = null

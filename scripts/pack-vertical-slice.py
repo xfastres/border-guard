@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +14,13 @@ GUTTER = 2
 CONTACTS = {
     "chr_hero": [(472, 1214), (765, 1080)],
     "chr_wolf": [(448, 560), (823, 491), (980, 676), (1452, 791)],
+    "chr_slime": [(299, 880), (702, 805)],
     "chr_boss1": [(421, 991), (1038, 934)],
+}
+TARGET_HEIGHT = {
+    "chr_hero": 122,
+    "chr_slime": 92,
+    "chr_boss1": 244,
 }
 ARC_START, ARC_END = (84, 361), (2081, 359)
 HIT_CORE = (617, 944)
@@ -72,11 +78,28 @@ def normalize(record, master):
         source = tuple(np.mean(CONTACTS[asset_id], axis=0))
         bbox = matte.getchannel("A").getbbox()
         if asset_id == "chr_wolf":
-            scale = 60 / (1580 - 553)  # nose to root of tail, excluding the tail
+            scale = 84 / (1580 - 553)  # nose to root of tail, excluding the tail
         else:
-            height = 100 if asset_id == "chr_hero" else 144
+            height = TARGET_HEIGHT[asset_id]
             scale = height / (bbox[3] - bbox[1])
+        # Clamp scale so sprite stays cleanly inside the frame with >= 8px margin after resampling.
+        margin = 10
+        max_scale = min(
+            (x - margin) / max(1.0, source[0] - bbox[0]),
+            (size[0] - margin - x) / max(1.0, bbox[2] - source[0]),
+            (y - margin) / max(1.0, source[1] - bbox[1]),
+            (size[1] - margin - y) / max(1.0, bbox[3] - source[1]),
+        )
+        scale = min(scale, max_scale)
         frame = align(matte, source, (x, y), size, scale)
+        # Enhance readability on dark slate-teal courtyard (preserve alpha channel).
+        r, g, b, a = frame.split()
+        rgb = Image.merge("RGB", (r, g, b))
+        rgb = ImageEnhance.Contrast(rgb).enhance(1.12)
+        rgb = ImageEnhance.Color(rgb).enhance(1.15)
+        rgb = ImageEnhance.Brightness(rgb).enhance(1.08)
+        rgb = rgb.filter(ImageFilter.UnsharpMask(radius=0.8, percent=70, threshold=3))
+        frame = Image.merge("RGBA", (*rgb.split(), a))
     elif asset_id == "vfx_thunder_arc":
         end_x, end_y = record["anchor"]["end_xy"]
         slope = (ARC_END[1] - ARC_START[1]) / (ARC_END[0] - ARC_START[0])
@@ -134,8 +157,8 @@ def build():
         if not clips:
             assert master.mode == "RGB"
             if asset_id == "env_floor":
-                # Center on the surveyed inlay at (793, 473), with equal X/Y scale.
-                page = master.resize(size, Image.Resampling.LANCZOS, box=(41, 3, 1545, 943))
+                # Keep all four corner bronze braziers and carved meander curbs inside the courtyard.
+                page = master.resize(size, Image.Resampling.LANCZOS)
             else:
                 page = ImageOps.fit(master, size, Image.Resampling.LANCZOS)
             pages[path] = page

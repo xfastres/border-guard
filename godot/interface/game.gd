@@ -35,9 +35,15 @@ var launch_button: Button
 var hud_timer := 0.0
 var tracking_pointer := false
 var muted := false
-var boss_box: VBoxContainer
+var boss_box: PanelContainer
 var boss_name: Label
 var boss_bar: ProgressBar
+var boss_banner: PanelContainer
+var boss_banner_title: Label
+var boss_banner_sub: Label
+var boss_banner_timer := 0.0
+var boss_announced_id := -1
+var fullscreen_button: Button
 var prior_damage := 0.0
 var prior_kills := 0
 var final_clock_msec := 0
@@ -53,6 +59,7 @@ func _ready() -> void:
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(_relayout_overlay)
 	get_window().focus_exited.connect(_focus_exited)
 	_title()
 	for argument in OS.get_cmdline_user_args():
@@ -68,14 +75,68 @@ func _ready() -> void:
 func _clear(screen_name: String) -> void:
 	screen = screen_name
 	tracking_pointer = false
+	fullscreen_button = null
+	boss_banner = null
 	for child in overlay.get_children():
 		overlay.remove_child(child)
 		child.queue_free()
 
-func _place(node: Control, rect: Rect2) -> void:
+func _place(node: Control, rect: Rect2, mode := "center") -> void:
 	overlay.add_child(node)
-	node.position = rect.position
-	node.size = rect.size
+	node.set_meta("_base_rect", rect)
+	node.set_meta("_place_mode", mode)
+	_apply_place(node)
+
+func _apply_place(node: Control) -> void:
+	if not node.has_meta("_base_rect"):
+		return
+	var rect: Rect2 = node.get_meta("_base_rect")
+	var mode: String = str(node.get_meta("_place_mode"))
+	var view := size if size.x > 0 and size.y > 0 else Vector2(1440, 900)
+	var offset := (view - Vector2(1440, 900)) * 0.5
+	match mode:
+		"top_wide":
+			var margin := rect.position.x
+			node.position = Vector2(margin, rect.position.y)
+			node.size = Vector2(maxf(640.0, view.x - margin * 2.0), rect.size.y)
+		"top_center":
+			node.position = Vector2((view.x - rect.size.x) * 0.5, rect.position.y)
+			node.size = rect.size
+		"bottom_center":
+			node.position = Vector2((view.x - rect.size.x) * 0.5, view.y - (900.0 - rect.position.y))
+			node.size = rect.size
+		"bottom_left":
+			node.position = Vector2(rect.position.x, view.y - (900.0 - rect.position.y))
+			node.size = rect.size
+		"bottom_right":
+			node.position = Vector2(view.x - (1440.0 - rect.position.x), view.y - (900.0 - rect.position.y))
+			node.size = rect.size
+		_:
+			node.position = rect.position + offset
+			node.size = rect.size
+
+func _relayout_overlay() -> void:
+	for child in overlay.get_children():
+		if child is Control:
+			_apply_place(child)
+
+func _is_fullscreen() -> bool:
+	var mode := DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+
+func _toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _is_fullscreen():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if fullscreen_button and is_instance_valid(fullscreen_button):
+		fullscreen_button.text = ("窗口" if _is_fullscreen() else "全屏") + "  [F11]"
+	elif screen == "pause":
+		_pause()
+	elif screen == "title":
+		_title()
 
 func _heading(text_value: String, pixels: int) -> Label:
 	var item := UI.label(text_value, pixels, UI.GOLD)
@@ -99,6 +160,7 @@ func _title() -> void:
 	stack.add_child(play)
 	play.grab_focus()
 	stack.add_child(UI.button("阶段练习", _practice_menu))
+	stack.add_child(UI.button("显示 · " + ("全屏 [F11]" if _is_fullscreen() else "窗口 [F11]"), _toggle_fullscreen))
 	stack.add_child(UI.button("操作指南", _guide))
 	stack.add_child(UI.button("退出游戏", func(): get_tree().quit()))
 
@@ -110,7 +172,7 @@ func _guide() -> void:
 	panel.add_child(stack)
 	stack.add_child(_heading("守境要诀", 42))
 	stack.add_child(UI.label("神通自动攻击。走位聚怪，择机冲刺脱围。"))
-	for line in ["WASD  /  方向键      移动", "鼠标左键点按或拖动      前往目标", "空格  /  E      冲刺", "R      爆发", "F      切换战斗倍速", "Esc  /  P      暂停战斗", "Enter      备战完成后开战"]:
+	for line in ["WASD  /  方向键      移动", "鼠标左键点按或拖动      前往目标", "空格  /  E      冲刺", "R      爆发", "F      切换战斗倍速", "F11  /  Alt+Enter      切换全屏 / 窗口", "Esc  /  P      暂停战斗", "Enter      备战完成后开战"]:
 		stack.add_child(UI.label(line, 19, UI.PALE))
 	stack.add_child(UI.button("返回", _title))
 
@@ -299,6 +361,8 @@ func _enter_battle() -> void:
 	arena.battle = battle
 	prior_damage = 0
 	prior_kills = 0
+	boss_announced_id = -1
+	boss_banner_timer = 0.0
 	suspended = false
 	sound.play_cue("boss" if campaign.wave % 5 == 0 else "start")
 	if campaign.choice != "":
@@ -308,12 +372,12 @@ func _enter_battle() -> void:
 
 func _battle_hud() -> void:
 	_clear("battle")
-	var panel := UI.panel(10)
-	_place(panel, Rect2(36, 18, 1368, 68))
-	var bar := UI.row(18)
+	var panel := UI.panel(8)
+	_place(panel, Rect2(24, 12, 1392, 58), "top_wide")
+	var bar := UI.row(16)
 	panel.add_child(bar)
-	bar.add_child(_heading("第 %02d 关" % campaign.wave, 26))
-	health_text = UI.label("", 18)
+	bar.add_child(_heading("第 %02d 关" % campaign.wave, 25))
+	health_text = UI.label("", 17)
 	bar.add_child(health_text)
 	var vitals := UI.column(0)
 	vitals.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -321,30 +385,60 @@ func _battle_hud() -> void:
 	health_bar.custom_minimum_size.x = 150
 	vitals.add_child(health_bar)
 	bar.add_child(vitals)
-	clock_text = UI.label("", 18, UI.PALE)
+	clock_text = UI.label("", 17, UI.PALE)
 	bar.add_child(UI.expand(clock_text))
 	speed_button = UI.button("%d×  [F]" % speed, _speed)
+	speed_button.custom_minimum_size = Vector2(96, 38)
 	bar.add_child(speed_button)
-	bar.add_child(UI.button("暂停  [Esc]", _pause))
-	boss_box = UI.column(2)
-	_place(boss_box, Rect2(540, 92, 360, 50))
+	fullscreen_button = UI.button(("窗口" if _is_fullscreen() else "全屏") + "  [F11]", _toggle_fullscreen)
+	fullscreen_button.custom_minimum_size = Vector2(118, 38)
+	bar.add_child(fullscreen_button)
+	var pause_btn := UI.button("暂停  [Esc]", _pause)
+	pause_btn.custom_minimum_size = Vector2(118, 38)
+	bar.add_child(pause_btn)
+	boss_box = PanelContainer.new()
+	var boss_style := UI.box(Color("#190910dd"), Color("#e0b164"), 8)
+	boss_style.set_border_width_all(2)
+	boss_box.add_theme_stylebox_override("panel", boss_style)
+	_place(boss_box, Rect2(440, 78, 560, 62), "top_center")
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	boss_name = UI.label("", 19, UI.IVORY)
+	var boss_stack := UI.column(4)
+	boss_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_box.add_child(boss_stack)
+	boss_name = UI.label("", 20, Color("#ffe4a8"))
+	boss_name.add_theme_font_override("font", serif)
 	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	boss_box.add_child(boss_name)
-	boss_bar = UI.meter(UI.WINE, 9)
-	boss_box.add_child(boss_bar)
+	boss_stack.add_child(boss_name)
+	boss_bar = UI.boss_meter(16)
+	boss_stack.add_child(boss_bar)
+	boss_banner = PanelContainer.new()
+	var banner_style := UI.box(Color("#120509b8"), Color("#e6b25c"), 10)
+	banner_style.set_border_width_all(1)
+	boss_banner.add_theme_stylebox_override("panel", banner_style)
+	_place(boss_banner, Rect2(410, 146, 620, 86), "top_center")
+	boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_banner.visible = false
+	var banner_stack := UI.column(2)
+	banner_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_banner.add_child(banner_stack)
+	boss_banner_sub = UI.label("—  强 敌 降 临  —", 15, Color("#f28b7d"))
+	boss_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_stack.add_child(boss_banner_sub)
+	boss_banner_title = UI.label("", 34, Color("#ffe39e"))
+	boss_banner_title.add_theme_font_override("font", serif)
+	boss_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_stack.add_child(boss_banner_title)
 	var skills := UI.row(14)
-	_place(skills, Rect2(510, 824, 420, 56))
+	_place(skills, Rect2(510, 834, 420, 50), "bottom_center")
 	dash_button = UI.button("", _dash)
 	ult_button = UI.button("", _ult)
 	skills.add_child(UI.expand(dash_button))
 	skills.add_child(UI.expand(ult_button))
-	build_hud = UI.label("", 18, UI.PALE)
-	_place(build_hud, Rect2(48, 812, 405, 70))
-	objective = UI.label("", 18, UI.GOLD)
+	build_hud = UI.label("", 17, UI.PALE)
+	_place(build_hud, Rect2(28, 824, 420, 66), "bottom_left")
+	objective = UI.label("", 17, UI.GOLD)
 	objective.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	_place(objective, Rect2(970, 812, 420, 70))
+	_place(objective, Rect2(990, 824, 420, 66), "bottom_right")
 	_update_hud()
 
 func _update_hud() -> void:
@@ -369,10 +463,24 @@ func _update_hud() -> void:
 	for enemy in battle.enemies:
 		if enemy.boss and enemy.hp > 0:
 			boss_box.visible = true
-			boss_name.text = "%s   ·   %d%%" % [Training.Data.ENEMY_SPECS[enemy.kind].name, ceili(100 * enemy.hp / enemy.max_hp)]
+			var bname: String = Training.Data.ENEMY_SPECS[enemy.kind].name
+			boss_name.text = "❖  %s  ·  %d%%  ❖" % [bname, ceili(100 * enemy.hp / enemy.max_hp)]
 			boss_bar.max_value = enemy.max_hp
 			boss_bar.value = enemy.hp
+			if boss_announced_id != int(enemy.id):
+				boss_announced_id = int(enemy.id)
+				boss_banner_timer = 2.1
+				if boss_banner_title:
+					boss_banner_title.text = bname
+				if arena.has_method("trigger_boss_entrance"):
+					arena.trigger_boss_entrance()
 			break
+	if boss_banner and is_instance_valid(boss_banner):
+		if boss_banner_timer > 0.0:
+			boss_banner.visible = true
+			boss_banner.modulate.a = clampf(minf(boss_banner_timer * 1.6, (2.1 - boss_banner_timer) * 4.5 + 0.15), 0.0, 1.0)
+		else:
+			boss_banner.visible = false
 	if battle.kills > prior_kills:
 		sound.play_cue("kill")
 	elif battle.damage_taken > prior_damage:
@@ -384,12 +492,13 @@ func _pause() -> void:
 	suspended = true
 	_clear("pause")
 	var panel := UI.panel(30)
-	_place(panel, Rect2(505, 240, 430, 390))
+	_place(panel, Rect2(505, 210, 430, 450))
 	var stack := UI.column(14)
 	panel.add_child(stack)
 	stack.add_child(_heading("暂歇", 44))
 	stack.add_child(UI.label("第 %d 波    ·    已击退 %d" % [campaign.wave, battle.kills]))
 	stack.add_child(UI.button("继续战斗", _resume, true))
+	stack.add_child(UI.button("显示 · " + ("全屏 [F11]" if _is_fullscreen() else "窗口 [F11]"), _toggle_fullscreen))
 	stack.add_child(UI.button("音效 · " + ("关" if muted else "开"), _toggle_audio))
 	stack.add_child(UI.button("特效 · " + ("精简" if arena.reduced_effects else "完整"), _toggle_effects))
 	stack.add_child(UI.button("放弃本局并结算", _retire))
@@ -522,6 +631,11 @@ func _physics_process(dt: float) -> void:
 			if pending:
 				_prep()
 				return
+	if boss_banner_timer > 0.0:
+		boss_banner_timer = maxf(0.0, boss_banner_timer - dt)
+		if boss_banner and is_instance_valid(boss_banner):
+			boss_banner.visible = boss_banner_timer > 0.0
+			boss_banner.modulate.a = clampf(minf(boss_banner_timer * 1.6, (2.1 - boss_banner_timer) * 4.5 + 0.15), 0.0, 1.0)
 	hud_timer -= dt
 	if hud_timer <= 0:
 		hud_timer = 0.1
@@ -531,6 +645,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and not event.pressed:
 		tracking_pointer = false
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
+			_toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+			return
 		match screen:
 			"battle":
 				match event.keycode:

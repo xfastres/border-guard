@@ -69,6 +69,20 @@ static func meter(color: Color, height := 10) -> ProgressBar:
 	bar.add_theme_stylebox_override("fill", box(color, color, 0))
 	return bar
 
+static func boss_meter(height := 16) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, height)
+	var bg := box(Color("#1a0c12e8"), Color("#c99d58"), 0)
+	bg.set_border_width_all(2)
+	bg.set_corner_radius_all(3)
+	var fill := box(Color("#d93244"), Color("#ff9e6d"), 0)
+	fill.set_border_width_all(1)
+	fill.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
+
 static func expand(control: Control) -> Control:
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return control
