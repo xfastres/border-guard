@@ -9,13 +9,17 @@ const PassCamera := preload("res://art/pass_projection.gd")
 const SpaceCamera := preload("res://art/space_projection.gd")
 const SpaceGraybox := preload("res://art/space_graybox.gd")
 const FortressGraybox := preload("res://art/fortress/fortress_graybox.gd")
+const FortressArt := preload("res://art/fortress/fortress_art.gd")
 const NightPass := preload("res://art/night_pass.tscn")
+const MANAGED_PROJECTION := "res://managed/FortressProjection.cs"
 
 var art := ArtAssets.new()
 var pass_art := PassArt.new()
 var night_pass = NightPass.instantiate()
 var visual_slice := false
 var graybox_ratio := 0
+var painted_fortress := false
+var _managed_projection: Node
 var space_stage: SpaceGraybox
 var graybox_hero_occluded := false
 var pass_projection = PassCamera
@@ -107,14 +111,24 @@ func _build_glow_texture() -> void:
 	glow_texture = ImageTexture.create_from_image(img)
 
 func set_visual_slice(enabled: bool, review_ratio := 0, pitch := 0,
-		framing := SpaceCamera.DEFAULT_FRAMING, fortress := false) -> void:
+		framing := SpaceCamera.DEFAULT_FRAMING, fortress := false, painted := false) -> void:
 	visual_slice = enabled
 	graybox_ratio = review_ratio if enabled and review_ratio in SpaceGraybox.RATIOS else 0
+	painted_fortress = graybox_ratio > 0 and fortress and painted
+	texture_repeat = TEXTURE_REPEAT_ENABLED if painted_fortress else TEXTURE_REPEAT_PARENT_NODE
 	space_stage = null
+	if is_instance_valid(_managed_projection):
+		_managed_projection.queue_free()
+		_managed_projection = null
 	if graybox_ratio > 0:
 		var guides := "--space-grid" in OS.get_cmdline_user_args()
-		space_stage = FortressGraybox.new(guides) if fortress else SpaceGraybox.new(pitch, guides, framing)
+		if painted_fortress:
+			space_stage = FortressArt.new(guides)
+		else:
+			space_stage = FortressGraybox.new(guides) if fortress else SpaceGraybox.new(pitch, guides, framing)
 	pass_projection = space_stage.camera if space_stage != null else PassCamera
+	if painted_fortress and "--managed-projection" in OS.get_cmdline_user_args():
+		_connect_managed_projection()
 	graybox_hero_occluded = false
 	night_pass.hide()
 	landscape_display.show()
@@ -122,6 +136,21 @@ func set_visual_slice(enabled: bool, review_ratio := 0, pitch := 0,
 	pass_art.reset()
 	_layout()
 	queue_redraw()
+
+func _connect_managed_projection() -> void:
+	if not ClassDB.class_exists("CSharpScript"):
+		push_error("The managed projection requires the Godot .NET editor.")
+		return
+	var script: Script = load(MANAGED_PROJECTION)
+	if script == null or not script.can_instantiate():
+		push_error("Build BorderGuard.csproj to enable the managed projection.")
+		return
+	_managed_projection = Node.new()
+	_managed_projection.set_script(script)
+	add_child(_managed_projection)
+	var camera := space_stage.camera
+	_managed_projection.call("Configure", camera.lens_center, camera.pitch_sin, camera.pitch_cos)
+	camera.managed_projection = _managed_projection
 
 func _layout() -> void:
 	if size.x <= 0 or size.y <= 0:
@@ -439,13 +468,13 @@ func _draw() -> void:
 	if visual_slice and pass_art.swing_left > 0.0 and pass_art.dash_left <= 0.0:
 		facing = pass_art.sword_direction
 	var side := -1.0 if facing.x < -0.12 else 1.0
-	var hero_frame := {} if graybox else _hero_frame(side)
+	var hero_frame := {} if graybox and not painted_fortress else _hero_frame(side)
 
 	# 4. Collect sprite-backed enemies and draw windup telegraphs + Boss ground auras
 	var enemy_frames := {}
 	var art_enemies: Array[Dictionary] = []
 	for enemy: Dictionary in battle.enemies:
-		var frame := {} if graybox else _enemy_frame(enemy)
+		var frame := {} if graybox and not painted_fortress else _enemy_frame(enemy)
 		if graybox or not frame.is_empty():
 			enemy_frames[enemy.id] = frame
 			art_enemies.append(enemy)
@@ -456,11 +485,16 @@ func _draw() -> void:
 			BossArt.draw_ground_aura(self, _origin() + enemy.pos * field_scale, field_scale, _visual_radius(enemy), rim, clock, is_w, glow_texture)
 
 	# 5. Unified contact shadows BEFORE bodies
-	if graybox:
+	if graybox and not painted_fortress:
 		_world_transform()
 		for enemy in art_enemies:
 			space_stage.draw_contact(self, enemy.pos, enemy.radius, SpaceGraybox.BOSS if _major(enemy) else SpaceGraybox.ENEMY)
 		space_stage.draw_contact(self, p, SpaceGraybox.HERO_CONTACT, SpaceGraybox.HERO)
+	elif painted_fortress:
+		var fortress := space_stage as FortressArt
+		for enemy in art_enemies:
+			fortress.draw_actor_shadow(self, enemy.pos, _visual_radius(enemy), _major(enemy), glow_texture)
+		fortress.draw_actor_shadow(self, p, 23.0, false, glow_texture)
 	else:
 		for enemy in art_enemies:
 			var shadow_r := _visual_radius(enemy) * (2.1 if _major(enemy) else 1.25)
@@ -497,7 +531,12 @@ func _draw() -> void:
 		if graybox:
 			var world: Vector2 = p if item.is_hero else item.enemy.pos
 			var major: bool = not item.is_hero and _major(item.enemy)
-			space_stage.draw_actor(self, world, graybox_ratio if item.is_hero else 0, major)
+			var ratio := graybox_ratio if item.is_hero else 0
+			if painted_fortress:
+				_draw_fortress_actor(world, ratio, major, hero_frame if item.is_hero else enemy_frames[item.enemy.id],
+					item.enemy if not item.is_hero else {}, pace)
+			else:
+				space_stage.draw_actor(self, world, ratio, major)
 			if not graybox_hero_occluded and world.y > p.y:
 				graybox_hero_occluded = space_stage.occludes(hero_core, world, major)
 		elif item.is_hero:
@@ -1111,3 +1150,22 @@ func _effect(e: Dictionary) -> void:
 			if not reduced_effects:
 				_draw_glow(p, r * 1.2, Color(color.r, color.g, color.b, 0.22 * remain))
 			draw_arc(p, r, 0.0, TAU, 36, Color(color.lightened(0.3), remain), 2.2, true)
+func _draw_fortress_actor(world: Vector2, ratio: int, major: bool, frame: Dictionary,
+		enemy: Dictionary, pace: float) -> void:
+	var height := space_stage.actor_height(world, ratio, major) * field_scale
+	var tint: Color = frame.get("tint", Color.WHITE)
+	var moving: bool = still_time < 0.16 if ratio > 0 else enemy.get("mode", "chase") == "chase"
+	var stride := pace if ratio > 0 else sin(clock * 10.0 + int(enemy.id) * 0.39)
+	var lean := stride * 0.027 if moving else 0.0
+	var breath := 1.0 + sin(clock * 3.2) * 0.007
+	if ratio > 0:
+		tint = Color("#e3edeb").lerp(Color("#ff9e83"), clampf(pass_art.hit_left / 0.16, 0.0, 1.0) * 0.55)
+	elif enemy.kind in ["wolf", "runner", "hound"]:
+		height *= 0.64
+	elif major and frame.get("bracing", false):
+		tint = Color("#ffd5b0")
+	if float(enemy.get("flash", 0.0)) > 0.0:
+		tint = tint.lightened(0.25)
+	var scale_factor := height * float(frame.density) / maxf(1.0, frame.anchor.y)
+	_draw_tinted_frame(frame, _screen_foot(world), scale_factor, Vector2(breath, 1.0 - absf(lean) * 0.45), lean, tint)
+	_world_transform()

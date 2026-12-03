@@ -7,26 +7,32 @@
 [sub_resource type="StandardMaterial3D" id="Gray_Ledge"]
 albedo_color = Color(0.46667, 0.49412, 0.48627, 1)
 roughness = 1.0
+metadata/fortress_paint = "#586e64"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Cliff"]
 albedo_color = Color(0.45490, 0.48235, 0.48627, 1)
 roughness = 1.0
+metadata/fortress_paint = "#47585a"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Rubble"]
 albedo_color = Color(0.40000, 0.43137, 0.44314, 1)
 roughness = 1.0
+metadata/fortress_paint = "#435154"
 
 [sub_resource type="StandardMaterial3D" id="Gray_PineTrunk"]
 albedo_color = Color(0.31373, 0.33725, 0.33333, 1)
 roughness = 1.0
+metadata/fortress_paint = "#3d3432"
 
 [sub_resource type="StandardMaterial3D" id="Gray_FarPine"]
 albedo_color = Color(0.32549, 0.37255, 0.38039, 1)
 roughness = 1.0
+metadata/fortress_paint = "#3f5650"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Pine"]
 albedo_color = Color(0.27451, 0.33333, 0.33725, 1)
 roughness = 1.0
+metadata/fortress_paint = "#29483e"
 
 [sub_resource type="BoxMesh" id="Block"]
 size = Vector3(1, 1, 1)

@@ -6,10 +6,10 @@ const ProjectedScenery := preload("res://art/fortress/projected_scenery.gd")
 
 var _scenery: ProjectedScenery
 
-func _init(show_guides := false) -> void:
+func _init(show_guides := false, painted := false) -> void:
 	super(0, show_guides, Camera.DEFAULT_FRAMING)
 	var layout := Layout.instantiate() as Node3D
-	_scenery = ProjectedScenery.new(layout, camera)
+	_scenery = ProjectedScenery.new(layout, camera, painted)
 	layout.free()
 
 func draw_stage(canvas: CanvasItem) -> void:

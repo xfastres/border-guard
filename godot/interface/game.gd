@@ -70,6 +70,9 @@ func _ready() -> void:
 	_title()
 	var args := OS.get_cmdline_user_args()
 	for argument in args:
+		if argument == "--fortress-art":
+			_start_fortress_art()
+			break
 		if argument == "--fortress-graybox":
 			_start_visual_slice(SpaceGraybox.DEFAULT_RATIO, 0, SpaceCamera.DEFAULT_FRAMING, true)
 			break
@@ -185,7 +188,7 @@ func _title() -> void:
 	var play := UI.button("开 启 守 境", func(): begin_run(randi()), true)
 	stack.add_child(play)
 	play.grab_focus()
-	stack.add_child(UI.button("关隘试战 · 视觉样板", _start_visual_slice, true))
+	stack.add_child(UI.button("关隘试战 · 视觉样板", _start_fortress_art, true))
 	stack.add_child(UI.button("阶段练习", _practice_menu))
 	stack.add_child(UI.button("显示 · " + ("全屏 [F11]" if _is_fullscreen() else "窗口 [F11]"), _toggle_fullscreen))
 	stack.add_child(UI.button("操作指南", _guide))
@@ -249,15 +252,18 @@ func _space_framing(args: PackedStringArray, fallback: int) -> int:
 			break
 	return fallback
 
+func _start_fortress_art() -> void:
+	_start_visual_slice(SpaceGraybox.DEFAULT_RATIO, 0, SpaceCamera.DEFAULT_FRAMING, true, true)
+
 func _start_visual_slice(graybox_ratio := 0, pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING,
-		fortress := false) -> void:
-	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio, pitch, framing, fortress)
+		fortress := false, painted := false) -> void:
+	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio, pitch, framing, fortress, painted)
 
 func begin_run(value: int, practice: Array = [], as_visual_slice := false, graybox_ratio := 0,
-		pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING, fortress := false) -> void:
+		pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING, fortress := false, painted := false) -> void:
 	seed_value = value
 	visual_slice = as_visual_slice
-	arena.set_visual_slice(visual_slice, graybox_ratio, pitch, framing, fortress)
+	arena.set_visual_slice(visual_slice, graybox_ratio, pitch, framing, fortress, painted)
 	if not practice.is_empty() or campaign.practice:
 		campaign = Campaign.new()
 	if not practice.is_empty():
@@ -415,10 +421,15 @@ func _start_wave() -> void:
 		_enter_battle()
 
 func _enter_battle() -> void:
+	if not visual_slice:
+		var paint_first_region: bool = campaign.stage() == 1
+		if arena.painted_fortress != paint_first_region:
+			arena.set_visual_slice(paint_first_region, SpaceGraybox.DEFAULT_RATIO, 0,
+				SpaceCamera.DEFAULT_FRAMING, paint_first_region, paint_first_region)
 	battle = Battle.new()
 	battle.visual_slice = visual_slice
 	var stats: Dictionary = campaign.stats()
-	if arena.graybox_ratio > 0:
+	if visual_slice and arena.graybox_ratio > 0:
 		stats["hero_pos"] = arena.space_stage.camera.hero_start
 	battle.begin(campaign.wave, stats, campaign.rng_state)
 	arena.battle = battle
@@ -650,7 +661,8 @@ func _show_slice_result(won: bool) -> void:
 	var pitch: int = arena.space_stage.camera.angle if arena.graybox_ratio > 0 else 0
 	var framing: int = arena.space_stage.camera.framing if arena.graybox_ratio > 0 else SpaceCamera.DEFAULT_FRAMING
 	var fortress: bool = arena.space_stage is FortressGraybox
-	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio, pitch, framing, fortress), true))
+	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio, pitch, framing,
+		fortress, arena.painted_fortress), true))
 	stack.add_child(UI.button("返回主菜单", _title))
 
 func _ending() -> void:

@@ -6,10 +6,12 @@
 [sub_resource type="StandardMaterial3D" id="Gray_BackRidge"]
 albedo_color = Color(0.41176, 0.46667, 0.50196, 1)
 roughness = 1.0
+metadata/fortress_paint = "#637778"
 
 [sub_resource type="StandardMaterial3D" id="Gray_FrontRidge"]
 albedo_color = Color(0.36863, 0.40392, 0.43529, 1)
 roughness = 1.0
+metadata/fortress_paint = "#3a565c"
 
 [node name="MountainSkyline" type="Node3D"]
 

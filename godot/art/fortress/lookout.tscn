@@ -5,14 +5,19 @@
 [sub_resource type="StandardMaterial3D" id="Gray_DistantWall"]
 albedo_color = Color(0.45098, 0.47843, 0.49020, 1)
 roughness = 1.0
+metadata/fortress_paint = "#687477"
+metadata/fortress_surface = "stone"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Recess"]
 albedo_color = Color(0.27451, 0.29804, 0.30196, 1)
 roughness = 1.0
+metadata/fortress_paint = "#151e25"
 
 [sub_resource type="StandardMaterial3D" id="Gray_DistantRoof"]
 albedo_color = Color(0.35294, 0.39216, 0.41569, 1)
 roughness = 1.0
+metadata/fortress_paint = "#435e63"
+metadata/fortress_surface = "roof"
 
 [sub_resource type="BoxMesh" id="Block"]
 size = Vector3(1, 1, 1)

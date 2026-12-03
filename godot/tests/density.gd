@@ -19,6 +19,9 @@ func _run() -> void:
 	var arena = Arena.new()
 	root.add_child(arena)
 	arena.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var args := OS.get_cmdline_user_args()
+	if "--fortress" in args or "--fortress-art" in args:
+		arena.set_visual_slice(true, 22, 0, 65, true, "--fortress-art" in args)
 	arena.battle = battle
 	var steps := PackedFloat64Array()
 	var frames := PackedFloat64Array()

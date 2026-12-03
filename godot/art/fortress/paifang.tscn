@@ -5,26 +5,35 @@
 [sub_resource type="StandardMaterial3D" id="Gray_Plinth"]
 albedo_color = Color(0.44314, 0.46275, 0.45490, 1)
 roughness = 1.0
+metadata/fortress_paint = "#484e4a"
+metadata/fortress_surface = "stone"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Stone"]
 albedo_color = Color(0.52549, 0.53725, 0.52157, 1)
 roughness = 1.0
+metadata/fortress_paint = "#848071"
+metadata/fortress_surface = "stone"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Post"]
 albedo_color = Color(0.41176, 0.41569, 0.39608, 1)
 roughness = 1.0
+metadata/fortress_paint = "#644138"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Beam"]
 albedo_color = Color(0.47451, 0.47843, 0.44706, 1)
 roughness = 1.0
+metadata/fortress_paint = "#795041"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Roof"]
 albedo_color = Color(0.36863, 0.39216, 0.40392, 1)
 roughness = 1.0
+metadata/fortress_paint = "#35575c"
+metadata/fortress_surface = "roof"
 
 [sub_resource type="StandardMaterial3D" id="Gray_Verge"]
 albedo_color = Color(0.45882, 0.47451, 0.45882, 1)
 roughness = 1.0
+metadata/fortress_paint = "#78928d"
 
 [sub_resource type="BoxMesh" id="Block"]
 size = Vector3(1, 1, 1)
