@@ -18,7 +18,9 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 
 ## 关隘试战
 
-主菜单选「关隘试战 · 视觉样板」，或运行 `.\scripts\godot.cmd --path godot -- --visual-slice`。新检出可先在 Godot 编辑器打开工程导入贴图。WASD 或方向键走位，E / 空格冲刺，R 爆发，剑气自动出手。试战从第 5 波开始并在这一波结算，支持重试。试战成绩不进入传承。
+主菜单的「关隘试战 · 视觉样板」进入新版要塞，也可运行 `-- --fortress-art`。普通战役第一区域使用同一套场景。W10 与 W20 的奖励和备战完成后，用 WASD 或方向键穿过安全通道进入下一个战区。[当前 Windows 预览、实测和 C# 迁移记录](../docs/godot/csharp-visual-overhaul.md)
+
+第一版视觉试战可用 `.\scripts\godot.cmd --path godot -- --visual-slice` 进入。新检出可先在 Godot 编辑器打开工程导入贴图。WASD 或方向键走位，E / 空格冲刺，R 爆发，剑气自动出手。两套试战都从第 5 波开始并在这一波结算，支持重试。试战成绩不进入传承。
 
 [本轮美术资源、接入情况与验证](../docs/godot/visual-slice/night-pass-art.md) · [第一轮样板记录](../docs/godot/visual-slice/README.md)
 

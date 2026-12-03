@@ -50,8 +50,11 @@ func _capture_art() -> void:
 		battle.spawn("wolf" if i % 3 == 1 else "slime", "east", 5.0, camera.unproject(foot * Camera.VIEW))
 	for enemy: Dictionary in battle.enemies:
 		if enemy.kind == "boss1":
-			enemy.mode = "windup"
-			enemy.mode_time = 0.35
+			enemy.special = 0.01
+	for _frame in range(8):
+		_tick_frame()
+	_check(battle.effects.any(func(effect: Dictionary) -> bool: return effect.kind == "warn"),
+		"Boss AI produced a live warning before the capture")
 	game._update_hud()
 	game.arena._process(0.0)
 	var fight := await _framebuffer()
