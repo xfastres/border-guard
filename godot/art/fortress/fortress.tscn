@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://art/fortress/mountain_skyline.tscn" id="1_mountain_skyline"]
+[ext_resource type="PackedScene" path="res://art/fortress/lookout.tscn" id="2_lookout"]
+[ext_resource type="PackedScene" path="res://art/fortress/hall.tscn" id="3_hall"]
+[ext_resource type="PackedScene" path="res://art/fortress/east_cliff_grove.tscn" id="4_east_cliff_grove"]
+[ext_resource type="PackedScene" path="res://art/fortress/ramparts.tscn" id="5_ramparts"]
+[ext_resource type="PackedScene" path="res://art/fortress/paifang.tscn" id="6_paifang"]
+[ext_resource type="PackedScene" path="res://art/fortress/court_approach.tscn" id="7_court_approach"]
+
+[node name="Fortress" type="Node3D"]
+
+[node name="MountainSkyline" parent="." instance=ExtResource("1_mountain_skyline")]
+
+[node name="FarRidgeLookout" parent="." instance=ExtResource("2_lookout")]
+position = Vector3(68, 0, -936)
+rotation = Vector3(0, 0.22689, 0)
+scale = Vector3(0.82, 0.89, 0.78)
+
+[node name="EastWatchtower" parent="." instance=ExtResource("2_lookout")]
+position = Vector3(963, 0, -876)
+rotation = Vector3(0, -0.2618, 0)
+scale = Vector3(1.24, 1, 1.02)
+
+[node name="FarEastHall" parent="." instance=ExtResource("3_hall")]
+position = Vector3(1418, 0, -1005)
+rotation = Vector3(0, 0.31416, 0)
+scale = Vector3(0.96, 0.96, 0.9)
+
+[node name="WestAnnex" parent="." instance=ExtResource("3_hall")]
+position = Vector3(-382, 0, -473)
+rotation = Vector3(0, -0.24435, 0)
+scale = Vector3(1.25, 1.09, 1)
+
+[node name="EastAnnex" parent="." instance=ExtResource("3_hall")]
+position = Vector3(1144, 0, -531)
+rotation = Vector3(0, 0.36652, 0)
+scale = Vector3(0.79, 0.78, 0.88)
+
+[node name="EastCliffGrove" parent="." instance=ExtResource("4_east_cliff_grove")]
+
+[node name="Ramparts" parent="." instance=ExtResource("5_ramparts")]
+
+[node name="Paifang" parent="." instance=ExtResource("6_paifang")]
+position = Vector3(-63, 0, -195)
+rotation = Vector3(0, -0.15708, 0)
+
+[node name="CourtApproach" parent="." instance=ExtResource("7_court_approach")]
+position = Vector3(430, 0, -40)

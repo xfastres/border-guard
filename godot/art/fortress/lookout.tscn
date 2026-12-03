@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="Mesh" path="res://art/fortress/swept_eaves.obj" id="1_swept_eaves"]
+
+[sub_resource type="StandardMaterial3D" id="Gray_DistantWall"]
+albedo_color = Color(0.45098, 0.47843, 0.49020, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Recess"]
+albedo_color = Color(0.27451, 0.29804, 0.30196, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_DistantRoof"]
+albedo_color = Color(0.35294, 0.39216, 0.41569, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Block"]
+size = Vector3(1, 1, 1)
+
+[node name="Lookout" type="Node3D"]
+
+[node name="RaisedStoneFoot" type="MeshInstance3D" parent="."]
+position = Vector3(0, 14.5, 0)
+scale = Vector3(151, 29, 132)
+material_override = SubResource("Gray_DistantWall")
+mesh = SubResource("Block")
+
+[node name="LowerStorey" type="MeshInstance3D" parent="."]
+position = Vector3(0, 57.5, 0)
+scale = Vector3(126, 59, 100)
+material_override = SubResource("Gray_DistantWall")
+mesh = SubResource("Block")
+
+[node name="LowerFrontOpening" type="MeshInstance3D" parent="."]
+position = Vector3(0, 60.5, 49)
+scale = Vector3(39, 41, 4)
+material_override = SubResource("Gray_Recess")
+mesh = SubResource("Block")
+
+[node name="LowerEaves" type="MeshInstance3D" parent="."]
+position = Vector3(0, 86, 0)
+scale = Vector3(91, 38, 69)
+material_override = SubResource("Gray_DistantRoof")
+mesh = ExtResource("1_swept_eaves")
+
+[node name="LowerEavesRidge" type="MeshInstance3D" parent="."]
+position = Vector3(0, 125.8, 0)
+scale = Vector3(92.82, 4.8, 6)
+material_override = SubResource("Gray_DistantRoof")
+mesh = SubResource("Block")
+
+[node name="UpperStorey" type="MeshInstance3D" parent="."]
+position = Vector3(0, 133, 0)
+scale = Vector3(88, 46, 71)
+material_override = SubResource("Gray_DistantWall")
+mesh = SubResource("Block")
+
+[node name="LeftOpening" type="MeshInstance3D" parent="."]
+position = Vector3(-18, 135.5, 34)
+scale = Vector3(18, 27, 4)
+material_override = SubResource("Gray_Recess")
+mesh = SubResource("Block")
+
+[node name="RightOpening" type="MeshInstance3D" parent="."]
+position = Vector3(18, 135.5, 34)
+scale = Vector3(18, 27, 4)
+material_override = SubResource("Gray_Recess")
+mesh = SubResource("Block")
+
+[node name="UpperEaves" type="MeshInstance3D" parent="."]
+position = Vector3(0, 156, 0)
+scale = Vector3(72, 42, 54)
+material_override = SubResource("Gray_DistantRoof")
+mesh = ExtResource("1_swept_eaves")
+
+[node name="UpperEavesRidge" type="MeshInstance3D" parent="."]
+position = Vector3(0, 199.8, 0)
+scale = Vector3(73.44, 4.8, 6)
+material_override = SubResource("Gray_DistantRoof")
+mesh = SubResource("Block")

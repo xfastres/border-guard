@@ -1,0 +1,291 @@
+[gd_scene format=3]
+
+[ext_resource type="Mesh" path="res://art/fortress/swept_eaves.obj" id="1_swept_eaves"]
+
+[sub_resource type="StandardMaterial3D" id="Gray_Stone"]
+albedo_color = Color(0.52549, 0.53725, 0.52157, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Plinth"]
+albedo_color = Color(0.44314, 0.46275, 0.45490, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Coping"]
+albedo_color = Color(0.58431, 0.59608, 0.56863, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Wall"]
+albedo_color = Color(0.46667, 0.48627, 0.48235, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Recess"]
+albedo_color = Color(0.27451, 0.29804, 0.30196, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Beam"]
+albedo_color = Color(0.47451, 0.47843, 0.44706, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Roof"]
+albedo_color = Color(0.36863, 0.39216, 0.40392, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Verge"]
+albedo_color = Color(0.45882, 0.47451, 0.45882, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Block"]
+size = Vector3(1, 1, 1)
+
+[node name="CourtApproach" type="Node3D"]
+
+[node name="Flights" type="Node3D" parent="."]
+
+[node name="Tread01" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 4.5, -13)
+scale = Vector3(228, 9, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread02" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 9.5, -38)
+scale = Vector3(226.2, 19, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread03" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 14.5, -63)
+scale = Vector3(224.4, 29, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread04" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 19.5, -88)
+scale = Vector3(222.6, 39, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread05" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 24.5, -113)
+scale = Vector3(220.8, 49, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread06" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 29.5, -138)
+scale = Vector3(219, 59, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread07" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 34.5, -163)
+scale = Vector3(217.2, 69, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread08" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 39.5, -188)
+scale = Vector3(215.4, 79, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread09" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 44.5, -213)
+scale = Vector3(213.6, 89, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="Tread10" type="MeshInstance3D" parent="Flights"]
+position = Vector3(0, 49.5, -238)
+scale = Vector3(211.8, 99, 26)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="WestCheek" type="Node3D" parent="."]
+position = Vector3(-118, 0, 0)
+
+[node name="RetainingBlock1" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 12.5, -29)
+scale = Vector3(29, 25, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap1" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 27.5, -29)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock2" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 22.5, -79)
+scale = Vector3(29, 45, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap2" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 47.5, -79)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock3" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 32.5, -129)
+scale = Vector3(29, 65, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap3" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 67.5, -129)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock4" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 42.5, -179)
+scale = Vector3(29, 85, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap4" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 87.5, -179)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock5" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 52.5, -229)
+scale = Vector3(29, 105, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap5" type="MeshInstance3D" parent="WestCheek"]
+position = Vector3(0, 107.5, -229)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="EastCheek" type="Node3D" parent="."]
+position = Vector3(118, 0, 0)
+
+[node name="RetainingBlock1" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 12.5, -29)
+scale = Vector3(29, 25, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap1" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 27.5, -29)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock2" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 22.5, -79)
+scale = Vector3(29, 45, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap2" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 47.5, -79)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock3" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 32.5, -129)
+scale = Vector3(29, 65, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap3" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 67.5, -129)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock4" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 42.5, -179)
+scale = Vector3(29, 85, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap4" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 87.5, -179)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="RetainingBlock5" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 52.5, -229)
+scale = Vector3(29, 105, 51)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="Cap5" type="MeshInstance3D" parent="EastCheek"]
+position = Vector3(0, 107.5, -229)
+scale = Vector3(33, 5, 51)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="UpperLanding" type="MeshInstance3D" parent="."]
+position = Vector3(0, 49.5, -326)
+scale = Vector3(270, 99, 152)
+material_override = SubResource("Gray_Stone")
+mesh = SubResource("Block")
+
+[node name="UpperGate" type="Node3D" parent="."]
+position = Vector3(0, 99, -343)
+
+[node name="WestJamb" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(-93, 44.5, 2)
+scale = Vector3(54, 89, 106)
+material_override = SubResource("Gray_Wall")
+mesh = SubResource("Block")
+
+[node name="WestPierCap" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(-93, 91.5, 2)
+scale = Vector3(64, 9, 112)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="EastJamb" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(93, 44.5, 2)
+scale = Vector3(54, 89, 106)
+material_override = SubResource("Gray_Wall")
+mesh = SubResource("Block")
+
+[node name="EastPierCap" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(93, 91.5, 2)
+scale = Vector3(64, 9, 112)
+material_override = SubResource("Gray_Coping")
+mesh = SubResource("Block")
+
+[node name="Interior" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(0, 45, -46)
+scale = Vector3(136, 90, 9)
+material_override = SubResource("Gray_Recess")
+mesh = SubResource("Block")
+
+[node name="Lintel" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(0, 100, 3)
+scale = Vector3(249, 24, 103)
+material_override = SubResource("Gray_Wall")
+mesh = SubResource("Block")
+
+[node name="UpperBeam" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(0, 116, 5)
+scale = Vector3(265, 8, 108)
+material_override = SubResource("Gray_Beam")
+mesh = SubResource("Block")
+
+[node name="GatehouseEaves" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(0, 118, 1)
+scale = Vector3(146, 29, 68)
+material_override = SubResource("Gray_Roof")
+mesh = ExtResource("1_swept_eaves")
+
+[node name="GatehouseEavesRidge" type="MeshInstance3D" parent="UpperGate"]
+position = Vector3(0, 148.8, 1)
+scale = Vector3(148.92, 4.8, 6)
+material_override = SubResource("Gray_Verge")
+mesh = SubResource("Block")

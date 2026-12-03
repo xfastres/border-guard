@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="Mesh" path="res://art/fortress/swept_eaves.obj" id="1_swept_eaves"]
+
+[sub_resource type="StandardMaterial3D" id="Gray_Plinth"]
+albedo_color = Color(0.44314, 0.46275, 0.45490, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Wall"]
+albedo_color = Color(0.46667, 0.48627, 0.48235, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Recess"]
+albedo_color = Color(0.27451, 0.29804, 0.30196, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Beam"]
+albedo_color = Color(0.47451, 0.47843, 0.44706, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Roof"]
+albedo_color = Color(0.36863, 0.39216, 0.40392, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Verge"]
+albedo_color = Color(0.45882, 0.47451, 0.45882, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Block"]
+size = Vector3(1, 1, 1)
+
+[node name="Hall" type="Node3D"]
+
+[node name="StoneBase" type="MeshInstance3D" parent="."]
+position = Vector3(0, 13.5, 0)
+scale = Vector3(217, 27, 136)
+material_override = SubResource("Gray_Plinth")
+mesh = SubResource("Block")
+
+[node name="MainVolume" type="MeshInstance3D" parent="."]
+position = Vector3(0, 66.5, 0)
+scale = Vector3(181, 79, 115)
+material_override = SubResource("Gray_Wall")
+mesh = SubResource("Block")
+
+[node name="FrontRecess" type="MeshInstance3D" parent="."]
+position = Vector3(0, 57.5, 58)
+scale = Vector3(99, 57, 5)
+material_override = SubResource("Gray_Recess")
+mesh = SubResource("Block")
+
+[node name="WestDoorJamb" type="MeshInstance3D" parent="."]
+position = Vector3(-49, 67, 60)
+scale = Vector3(11, 76, 15)
+material_override = SubResource("Gray_Beam")
+mesh = SubResource("Block")
+
+[node name="EastDoorJamb" type="MeshInstance3D" parent="."]
+position = Vector3(49, 67, 60)
+scale = Vector3(11, 76, 15)
+material_override = SubResource("Gray_Beam")
+mesh = SubResource("Block")
+
+[node name="Crossbeam" type="MeshInstance3D" parent="."]
+position = Vector3(0, 108.5, 0)
+scale = Vector3(194, 9, 126)
+material_override = SubResource("Gray_Beam")
+mesh = SubResource("Block")
+
+[node name="HallEaves" type="MeshInstance3D" parent="."]
+position = Vector3(0, 113, 0)
+scale = Vector3(121, 51, 80)
+material_override = SubResource("Gray_Roof")
+mesh = ExtResource("1_swept_eaves")
+
+[node name="HallEavesRidge" type="MeshInstance3D" parent="."]
+position = Vector3(0, 165.8, 0)
+scale = Vector3(123.42, 4.8, 6)
+material_override = SubResource("Gray_Verge")
+mesh = SubResource("Block")

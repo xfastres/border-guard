@@ -1,0 +1,204 @@
+[gd_scene format=3]
+
+[ext_resource type="Mesh" path="res://art/fortress/split_crag.obj" id="1_split_crag"]
+[ext_resource type="Mesh" path="res://art/fortress/folded_ridge.obj" id="2_folded_ridge"]
+[ext_resource type="Mesh" path="res://art/fortress/pine_canopy.obj" id="3_pine_canopy"]
+
+[sub_resource type="StandardMaterial3D" id="Gray_Ledge"]
+albedo_color = Color(0.46667, 0.49412, 0.48627, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Cliff"]
+albedo_color = Color(0.45490, 0.48235, 0.48627, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Rubble"]
+albedo_color = Color(0.40000, 0.43137, 0.44314, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_PineTrunk"]
+albedo_color = Color(0.31373, 0.33725, 0.33333, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_FarPine"]
+albedo_color = Color(0.32549, 0.37255, 0.38039, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_Pine"]
+albedo_color = Color(0.27451, 0.33333, 0.33725, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Block"]
+size = Vector3(1, 1, 1)
+
+[node name="EastCliffAndGrove" type="Node3D"]
+
+[node name="FarLedge" type="MeshInstance3D" parent="."]
+position = Vector3(1510, 0, -596)
+rotation = Vector3(0, 0.40143, 0)
+scale = Vector3(153, 150, 135)
+material_override = SubResource("Gray_Ledge")
+mesh = ExtResource("1_split_crag")
+
+[node name="HighButtress" type="MeshInstance3D" parent="."]
+position = Vector3(1505, 0, -354)
+rotation = Vector3(0, -0.2618, 0)
+scale = Vector3(176, 236, 160)
+material_override = SubResource("Gray_Cliff")
+mesh = ExtResource("1_split_crag")
+
+[node name="SplitFace" type="MeshInstance3D" parent="."]
+position = Vector3(1380, 0, -312)
+rotation = Vector3(0, 0.20944, 0)
+scale = Vector3(142, 184, 104)
+material_override = SubResource("Gray_Cliff")
+mesh = ExtResource("1_split_crag")
+
+[node name="Talus" type="MeshInstance3D" parent="."]
+position = Vector3(1360, 0, -177)
+rotation = Vector3(0, -0.31416, 0)
+scale = Vector3(238, 66, 82)
+material_override = SubResource("Gray_Rubble")
+mesh = ExtResource("2_folded_ridge")
+
+[node name="LowerShelf" type="MeshInstance3D" parent="."]
+position = Vector3(1462, 0, -122)
+rotation = Vector3(0, 0.33161, 0)
+scale = Vector3(151, 49, 73)
+material_override = SubResource("Gray_Ledge")
+mesh = ExtResource("1_split_crag")
+
+[node name="FootBoulder" type="MeshInstance3D" parent="."]
+position = Vector3(1218, 0, -118)
+rotation = Vector3(0, -0.2618, 0)
+scale = Vector3(46, 22, 25)
+material_override = SubResource("Gray_Rubble")
+mesh = ExtResource("1_split_crag")
+
+[node name="FarPine01" type="Node3D" parent="."]
+position = Vector3(1192, 0, -549)
+rotation = Vector3(0, 0.17453, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FarPine01"]
+position = Vector3(0, 22.56, 0)
+scale = Vector3(5, 45.12, 4.5)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FarPine01"]
+position = Vector3(0, 27.26, 0)
+scale = Vector3(25, 66.74, 18)
+material_override = SubResource("Gray_FarPine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="FarPine02" type="Node3D" parent="."]
+position = Vector3(1236, 0, -541)
+rotation = Vector3(0, -0.24435, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FarPine02"]
+position = Vector3(0, 30.72, 0)
+scale = Vector3(5.6, 61.44, 5.04)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FarPine02"]
+position = Vector3(0, 37.12, 0)
+scale = Vector3(28, 90.88, 20.16)
+material_override = SubResource("Gray_FarPine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="FarPine03" type="Node3D" parent="."]
+position = Vector3(1310, 0, -616)
+rotation = Vector3(0, 0.50615, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FarPine03"]
+position = Vector3(0, 27.36, 0)
+scale = Vector3(4.2, 54.72, 3.78)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FarPine03"]
+position = Vector3(0, 33.06, 0)
+scale = Vector3(21, 80.94, 15.12)
+material_override = SubResource("Gray_FarPine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="TerracePine" type="Node3D" parent="."]
+position = Vector3(1266, 0, -459)
+rotation = Vector3(0, -0.069813, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="TerracePine"]
+position = Vector3(0, 29.76, 0)
+scale = Vector3(5.2, 59.52, 4.68)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="TerracePine"]
+position = Vector3(0, 35.96, 0)
+scale = Vector3(26, 88.04, 18.72)
+material_override = SubResource("Gray_FarPine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="FootPine01" type="Node3D" parent="."]
+position = Vector3(1111, 0, -101)
+rotation = Vector3(0, 0.10472, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FootPine01"]
+position = Vector3(0, 18.72, 0)
+scale = Vector3(5, 37.44, 4.5)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FootPine01"]
+position = Vector3(0, 22.62, 0)
+scale = Vector3(25, 55.38, 18)
+material_override = SubResource("Gray_Pine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="FootPine02" type="Node3D" parent="."]
+position = Vector3(1174, 0, -58)
+rotation = Vector3(0, -0.41888, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FootPine02"]
+position = Vector3(0, 26.88, 0)
+scale = Vector3(5.8, 53.76, 5.22)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FootPine02"]
+position = Vector3(0, 32.48, 0)
+scale = Vector3(29, 79.52, 20.88)
+material_override = SubResource("Gray_Pine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="FootPine03" type="Node3D" parent="."]
+position = Vector3(1231, 0, -79)
+rotation = Vector3(0, 0.36652, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FootPine03"]
+position = Vector3(0, 32.4, 0)
+scale = Vector3(7.2, 64.8, 6.48)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FootPine03"]
+position = Vector3(0, 39.15, 0)
+scale = Vector3(36, 95.85, 25.92)
+material_override = SubResource("Gray_Pine")
+mesh = ExtResource("3_pine_canopy")
+
+[node name="FootPine04" type="Node3D" parent="."]
+position = Vector3(1296, 0, -45)
+rotation = Vector3(0, 0.034907, 0)
+
+[node name="Trunk" type="MeshInstance3D" parent="FootPine04"]
+position = Vector3(0, 22.08, 0)
+scale = Vector3(5.2, 44.16, 4.68)
+material_override = SubResource("Gray_PineTrunk")
+mesh = SubResource("Block")
+
+[node name="Canopy" type="MeshInstance3D" parent="FootPine04"]
+position = Vector3(0, 26.68, 0)
+scale = Vector3(26, 65.32, 18.72)
+material_override = SubResource("Gray_Pine")
+mesh = ExtResource("3_pine_canopy")

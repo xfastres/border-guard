@@ -6,6 +6,7 @@ const Battle := preload("res://combat/battle.gd")
 const Arena := preload("res://art/arena.gd")
 const SpaceCamera := preload("res://art/space_projection.gd")
 const SpaceGraybox := preload("res://art/space_graybox.gd")
+const FortressGraybox := preload("res://art/fortress/fortress_graybox.gd")
 const Audio := preload("res://art/sfx.gd")
 const Training := preload("res://practice/training.gd")
 const SliceHUD := preload("res://interface/visual_slice_hud.gd")
@@ -69,6 +70,9 @@ func _ready() -> void:
 	_title()
 	var args := OS.get_cmdline_user_args()
 	for argument in args:
+		if argument == "--fortress-graybox":
+			_start_visual_slice(SpaceGraybox.DEFAULT_RATIO, 0, SpaceCamera.DEFAULT_FRAMING, true)
+			break
 		if argument == "--space-graybox" or argument.begins_with("--space-graybox="):
 			var value := argument.trim_prefix("--space-graybox=")
 			var ratio := SpaceGraybox.DEFAULT_RATIO if argument == "--space-graybox" else value.to_int()
@@ -245,14 +249,15 @@ func _space_framing(args: PackedStringArray, fallback: int) -> int:
 			break
 	return fallback
 
-func _start_visual_slice(graybox_ratio := 0, pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING) -> void:
-	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio, pitch, framing)
+func _start_visual_slice(graybox_ratio := 0, pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING,
+		fortress := false) -> void:
+	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio, pitch, framing, fortress)
 
 func begin_run(value: int, practice: Array = [], as_visual_slice := false, graybox_ratio := 0,
-		pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING) -> void:
+		pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING, fortress := false) -> void:
 	seed_value = value
 	visual_slice = as_visual_slice
-	arena.set_visual_slice(visual_slice, graybox_ratio, pitch, framing)
+	arena.set_visual_slice(visual_slice, graybox_ratio, pitch, framing, fortress)
 	if not practice.is_empty() or campaign.practice:
 		campaign = Campaign.new()
 	if not practice.is_empty():
@@ -644,7 +649,8 @@ func _show_slice_result(won: bool) -> void:
 	stack.add_child(UI.expand(Control.new()))
 	var pitch: int = arena.space_stage.camera.angle if arena.graybox_ratio > 0 else 0
 	var framing: int = arena.space_stage.camera.framing if arena.graybox_ratio > 0 else SpaceCamera.DEFAULT_FRAMING
-	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio, pitch, framing), true))
+	var fortress: bool = arena.space_stage is FortressGraybox
+	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio, pitch, framing, fortress), true))
 	stack.add_child(UI.button("返回主菜单", _title))
 
 func _ending() -> void:

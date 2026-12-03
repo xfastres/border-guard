@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Mesh" path="res://art/fortress/folded_ridge.obj" id="1_folded_ridge"]
+[ext_resource type="Mesh" path="res://art/fortress/split_crag.obj" id="2_split_crag"]
+
+[sub_resource type="StandardMaterial3D" id="Gray_BackRidge"]
+albedo_color = Color(0.41176, 0.46667, 0.50196, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Gray_FrontRidge"]
+albedo_color = Color(0.36863, 0.40392, 0.43529, 1)
+roughness = 1.0
+
+[node name="MountainSkyline" type="Node3D"]
+
+[node name="WestRidge" type="MeshInstance3D" parent="."]
+position = Vector3(-1101, 0, -1290)
+rotation = Vector3(0, 0.12217, 0)
+scale = Vector3(604, 158, 192)
+material_override = SubResource("Gray_BackRidge")
+mesh = ExtResource("1_folded_ridge")
+
+[node name="WestNotch" type="MeshInstance3D" parent="."]
+position = Vector3(-402, 0, -1445)
+rotation = Vector3(0, -0.20944, 0)
+scale = Vector3(487, 65, 181)
+material_override = SubResource("Gray_BackRidge")
+mesh = ExtResource("2_split_crag")
+
+[node name="HighCenter" type="MeshInstance3D" parent="."]
+position = Vector3(474, 0, -1200)
+rotation = Vector3(0, 0.24435, 0)
+scale = Vector3(381, 164, 153)
+material_override = SubResource("Gray_BackRidge")
+mesh = ExtResource("1_folded_ridge")
+
+[node name="EastShoulder" type="MeshInstance3D" parent="."]
+position = Vector3(1107, 0, -1564)
+rotation = Vector3(0, -0.19199, 0)
+scale = Vector3(428, 67, 182)
+material_override = SubResource("Gray_BackRidge")
+mesh = ExtResource("1_folded_ridge")
+
+[node name="FarEastRim" type="MeshInstance3D" parent="."]
+position = Vector3(1710, 0, -1500)
+rotation = Vector3(0, 0.087266, 0)
+scale = Vector3(487, 174, 188)
+material_override = SubResource("Gray_BackRidge")
+mesh = ExtResource("2_split_crag")
+
+[node name="WesternFoothill" type="MeshInstance3D" parent="."]
+position = Vector3(-677, 0, -861)
+rotation = Vector3(0, 0.27925, 0)
+scale = Vector3(367, 124, 149)
+material_override = SubResource("Gray_FrontRidge")
+mesh = ExtResource("2_split_crag")
+
+[node name="Saddle" type="MeshInstance3D" parent="."]
+position = Vector3(-39, 0, -1170)
+rotation = Vector3(0, -0.22689, 0)
+scale = Vector3(394, 72, 109)
+material_override = SubResource("Gray_FrontRidge")
+mesh = ExtResource("1_folded_ridge")
+
+[node name="EastFoothill" type="MeshInstance3D" parent="."]
+position = Vector3(1901, 0, -1257)
+rotation = Vector3(0, 0.19199, 0)
+scale = Vector3(361, 137, 133)
+material_override = SubResource("Gray_FrontRidge")
+mesh = ExtResource("1_folded_ridge")

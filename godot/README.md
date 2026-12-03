@@ -37,6 +37,18 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 
 第四条命令在 W5 正常刷出 Boss 后设置一次测试站位，随后开放全部战斗操作。同一脚本的 `-- --walk` 录制由远到近的方向键走位，`-- --occlude` 录制与原生 W5 Boss 的前后交错。两段可配合 Godot Movie Maker 以 1600×900、30 FPS 录制，每帧推进两个 60 Hz 战斗步。Boss 和敌人仍按脚底深度排序。当前方角色挡住主角上半身时，灰盒补绘主角细轮廓和脚底短线。
 
+## 阶段二 · 边境要塞灰盒
+
+```powershell
+.\scripts\godot.cmd --path godot --resolution 1600x900 -- --fortress-graybox
+.\scripts\godot.cmd --headless --path godot --script res://tests/fortress_graybox_test.gd
+.\scripts\godot.cmd --path godot --resolution 1600x900 --script res://tests/fortress_graybox_test.gd -- --capture
+```
+
+要塞预览沿用 R3 的默认 30° 斜俯视和 W5 试战。WASD、方向键和鼠标左键可移动。首次检出先在编辑器导入资源，或运行 `--headless --path godot --editor --import --quit`。R3 保留原来的 `--space-graybox=22 --space-framing=65` 入口。
+
+在编辑器中打开 `res://art/fortress/fortress.tscn` 可以调整各组建筑体块。[阶段二修改、测试与实机画面](../docs/godot/fortress-graybox.md)
+
 ## 从玩法找到实现
 
 | 维护内容 | 网页对照 | 原生入口 |

@@ -8,6 +8,7 @@ const PassArt := preload("res://art/visual_slice_art.gd")
 const PassCamera := preload("res://art/pass_projection.gd")
 const SpaceCamera := preload("res://art/space_projection.gd")
 const SpaceGraybox := preload("res://art/space_graybox.gd")
+const FortressGraybox := preload("res://art/fortress/fortress_graybox.gd")
 const NightPass := preload("res://art/night_pass.tscn")
 
 var art := ArtAssets.new()
@@ -105,10 +106,14 @@ func _build_glow_texture() -> void:
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
 	glow_texture = ImageTexture.create_from_image(img)
 
-func set_visual_slice(enabled: bool, review_ratio := 0, pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING) -> void:
+func set_visual_slice(enabled: bool, review_ratio := 0, pitch := 0,
+		framing := SpaceCamera.DEFAULT_FRAMING, fortress := false) -> void:
 	visual_slice = enabled
 	graybox_ratio = review_ratio if enabled and review_ratio in SpaceGraybox.RATIOS else 0
-	space_stage = SpaceGraybox.new(pitch, "--space-grid" in OS.get_cmdline_user_args(), framing) if graybox_ratio > 0 else null
+	space_stage = null
+	if graybox_ratio > 0:
+		var guides := "--space-grid" in OS.get_cmdline_user_args()
+		space_stage = FortressGraybox.new(guides) if fortress else SpaceGraybox.new(pitch, guides, framing)
 	pass_projection = space_stage.camera if space_stage != null else PassCamera
 	graybox_hero_occluded = false
 	night_pass.hide()
