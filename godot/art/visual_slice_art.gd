@@ -123,14 +123,14 @@ static func draw_ground_effect(arena, fx: Dictionary) -> bool:
 	if kind == "wave":
 		radius *= maxf(0.01, 1.0 - remain)
 	var tint: Color = fx.color
-	var edge := Camera.fan(fx.pos, radius, 0.0, TAU, 42)
+	var edge: PackedVector2Array = arena.pass_projection.fan(fx.pos, radius, 0.0, TAU, 42)
 	if kind != "ring":
 		arena.draw_colored_polygon(_without_duplicate_end(edge), Color(tint, 0.09 + remain * 0.06))
 	arena.draw_polyline(edge, Color(tint.lightened(0.22), 0.28 + remain * 0.55), 1.5 if kind == "ring" else 2.4, true)
 	if not arena.reduced_effects and kind != "ring":
 		for i in 5:
 			var start: float = i * TAU / 5.0 + arena.clock * 0.38
-			var accent := Camera.fan(fx.pos, radius * 0.90, start, 0.42, 6)
+			var accent: PackedVector2Array = arena.pass_projection.fan(fx.pos, radius * 0.90, start, 0.42, 6)
 			arena.draw_polyline(accent, Color(tint.lightened(0.53), 0.58), 1.2, true)
 	return true
 
@@ -150,23 +150,24 @@ static func _sector(center: Vector2, curve: PackedVector2Array, circular: bool) 
 
 static func _draw_warning(arena, fx: Dictionary, start: float, span: float) -> void:
 	var circular := span >= TAU - 0.001
-	var center := Camera.point(fx.pos)
+	var center: Vector2 = arena.pass_projection.point(fx.pos)
 	var radius: float = fx.radius
 	var progress := 1.0 - _remaining(fx)
 	var impact: bool = fx.kind == "ring"
 	var count := 56 if circular else 30
-	var arc := Camera.fan(fx.pos, radius, start, span, count)
+	var arc: PackedVector2Array = arena.pass_projection.fan(fx.pos, radius, start, span, count)
 	var fill := _sector(center, arc, circular)
 	var strength := 1.0 - progress if impact else 1.0
 	arena.draw_colored_polygon(fill, Color(0.48, 0.018, 0.055, 0.40 * strength))
 	if not impact:
-		var progress_arc := Camera.fan(fx.pos, radius * lerpf(0.10, 1.0, progress), start, span, count)
+		var progress_arc: PackedVector2Array = arena.pass_projection.fan(
+			fx.pos, radius * lerpf(0.10, 1.0, progress), start, span, count)
 		arena.draw_colored_polygon(_sector(center, progress_arc, circular), Color(0.97, 0.052, 0.109, 0.22 + progress * 0.21))
 		arena.draw_polyline(progress_arc, Color("#ffba92", 0.54 + progress * 0.29), 1.6, true)
 		for i in (12 if circular else 7):
 			var direction := Vector2.from_angle(start + float(i) / (12.0 if circular else 6.0) * span)
-			var notch := Camera.point(Vector2(fx.pos) + direction * (radius - 7.0))
-			var tip := Camera.point(Vector2(fx.pos) + direction * radius)
+			var notch: Vector2 = arena.pass_projection.point(Vector2(fx.pos) + direction * (radius - 7.0))
+			var tip: Vector2 = arena.pass_projection.point(Vector2(fx.pos) + direction * radius)
 			arena.draw_line(notch, tip, Color("#ffd4b7", 0.77), 1.35, true)
 	var edge := arc
 	if not circular:
@@ -178,10 +179,10 @@ static func _draw_warning(arena, fx: Dictionary, start: float, span: float) -> v
 	arena.draw_polyline(edge, Color(CARMINE.lightened(progress * 0.28), strength * 0.98), 2.5 if not impact else 3.8, true)
 
 static func draw_sword(arena, world: Vector2, heading: Vector2, radius: float, remain: float) -> void:
-	var zoom := Camera.size_at(world)
-	var ground := Camera.point(world)
+	var zoom: float = arena.pass_projection.size_at(world)
+	var ground: Vector2 = arena.pass_projection.point(world)
 	var point := ground - Vector2(0.0, 27.0 * zoom)
-	var forward := Camera.direction(world, heading)
+	var forward: Vector2 = arena.pass_projection.direction(world, heading)
 	var across := forward.orthogonal()
 	var edge := PackedVector2Array()
 	var wake := PackedVector2Array()
@@ -211,9 +212,9 @@ static func draw_sword(arena, world: Vector2, heading: Vector2, radius: float, r
 	arena.draw_polyline(edge, Color(SWORD_WHITE, fade), 3.1 * zoom, true)
 
 static func draw_flying_blade(arena, world: Vector2, heading: Vector2, radius: float, remain: float) -> void:
-	var zoom := Camera.size_at(world)
-	var point := Camera.point(world) - Vector2(0.0, 23.0 * zoom)
-	var forward := Camera.direction(world, heading)
+	var zoom: float = arena.pass_projection.size_at(world)
+	var point: Vector2 = arena.pass_projection.point(world) - Vector2(0.0, 23.0 * zoom)
+	var forward: Vector2 = arena.pass_projection.direction(world, heading)
 	var across := forward.orthogonal()
 	var length := (14.0 + radius) * zoom
 	var tip := point + forward * length
@@ -232,9 +233,9 @@ func draw_swing(arena, world: Vector2) -> void:
 	if swing_left <= 0.0 or dash_left > 0.0:
 		return
 	var fade := swing_left / SWING_TIME
-	var s := Camera.size_at(world)
-	var direction := Camera.direction(world, sword_direction)
-	var center := Camera.point(world) - Vector2(0.0, 39.0 * s) + direction * 6.0
+	var s: float = arena.pass_projection.size_at(world)
+	var direction: Vector2 = arena.pass_projection.direction(world, sword_direction)
+	var center: Vector2 = arena.pass_projection.point(world) - Vector2(0.0, 39.0 * s) + direction * 6.0
 	var angle := direction.angle()
 	var edge := PackedVector2Array()
 	var wake := PackedVector2Array()

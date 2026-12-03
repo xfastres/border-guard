@@ -22,6 +22,18 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 
 [本轮美术资源、接入情况与验证](../docs/godot/visual-slice/night-pass-art.md) · [第一轮样板记录](../docs/godot/visual-slice/README.md)
 
+## 阶段一 · 镜头与空间灰盒
+
+```powershell
+.\scripts\godot.cmd --path godot --resolution 1600x900 -- --space-graybox=22
+.\scripts\godot.cmd --headless --path godot --script res://tests/space_graybox_test.gd
+.\scripts\godot.cmd --path godot --resolution 1600x900 --script res://tests/space_graybox_test.gd -- --capture
+```
+
+首条命令进入可操作的 W5 试战，参数可选 `20`、`22`、`25`，对应主角起始时占画面高度的比例。三档共用 30° 视觉俯角和 16:9 战场。脚下圆盘按原战斗接触半径投影，角色仍使用 WASD、方向键或左键移动。
+
+第三条命令把三档截图写入 `godot/build/evidence/`。截图使用同一组测试站位，主角脚底在画面 36% / 75% 处，Boss 在右侧且占画面高度 40%。试玩沿用真实 W5 刷怪和结算。回放模式为同一测试脚本的 `-- --walk` 参数，每张录制帧推进两个 60 Hz 战斗步，配合 Godot Movie Maker 的 30 FPS 录制。
+
 ## 从玩法找到实现
 
 | 维护内容 | 网页对照 | 原生入口 |

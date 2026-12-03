@@ -30,10 +30,13 @@ static func size_at(world: Vector2) -> float:
 static func direction(world: Vector2, heading: Vector2) -> Vector2:
 	return (point(world + heading) - point(world)).normalized()
 
-static func fan(center: Vector2, radius: float, start: float, span: float, sides: int) -> PackedVector2Array:
+static func fan(center: Vector2, radius: float, start: float, span: float, sides: int,
+		project := Callable()) -> PackedVector2Array:
 	var arc := PackedVector2Array()
 	arc.resize(sides + 1)
+	if not project.is_valid():
+		project = point
 	for i in range(sides + 1):
 		var angle := start + span * float(i) / sides
-		arc[i] = point(center + Vector2.from_angle(angle) * radius)
+		arc[i] = project.call(center + Vector2.from_angle(angle) * radius)
 	return arc

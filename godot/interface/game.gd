@@ -4,6 +4,7 @@ const UI := preload("res://interface/atelier.gd")
 const Campaign := preload("res://domain/campaign.gd")
 const Battle := preload("res://combat/battle.gd")
 const Arena := preload("res://art/arena.gd")
+const SpaceGraybox := preload("res://art/space_graybox.gd")
 const Audio := preload("res://art/sfx.gd")
 const Training := preload("res://practice/training.gd")
 const SliceHUD := preload("res://interface/visual_slice_hud.gd")
@@ -66,6 +67,16 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_focus_exited)
 	_title()
 	for argument in OS.get_cmdline_user_args():
+		if argument == "--space-graybox":
+			_start_visual_slice(22)
+			break
+		if argument.begins_with("--space-graybox="):
+			var ratio := argument.trim_prefix("--space-graybox=")
+			if ratio in ["20", "22", "25"]:
+				_start_visual_slice(int(ratio))
+			else:
+				push_error("--space-graybox expects 20, 22, or 25")
+			break
 		if argument == "--visual-slice":
 			_start_visual_slice()
 			break
@@ -212,13 +223,13 @@ func _select(parent: Container, caption: String, items: Array) -> OptionButton:
 	line.add_child(UI.expand(picker))
 	return picker
 
-func _start_visual_slice() -> void:
-	begin_run(2026, [7, "wind", "standard"], true)
+func _start_visual_slice(graybox_ratio := 0) -> void:
+	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio)
 
-func begin_run(value: int, practice: Array = [], as_visual_slice := false) -> void:
+func begin_run(value: int, practice: Array = [], as_visual_slice := false, graybox_ratio := 0) -> void:
 	seed_value = value
 	visual_slice = as_visual_slice
-	arena.set_visual_slice(visual_slice)
+	arena.set_visual_slice(visual_slice, graybox_ratio)
 	if not practice.is_empty() or campaign.practice:
 		campaign = Campaign.new()
 	if not practice.is_empty():
@@ -378,7 +389,10 @@ func _start_wave() -> void:
 func _enter_battle() -> void:
 	battle = Battle.new()
 	battle.visual_slice = visual_slice
-	battle.begin(campaign.wave, campaign.stats(), campaign.rng_state)
+	var stats: Dictionary = campaign.stats()
+	if arena.graybox_ratio > 0:
+		stats["hero_pos"] = SpaceGraybox.hero_start()
+	battle.begin(campaign.wave, stats, campaign.rng_state)
 	arena.battle = battle
 	prior_damage = 0
 	prior_kills = 0
@@ -605,7 +619,7 @@ func _show_slice_result(won: bool) -> void:
 	stack.add_child(_heading("关隘已守住" if won else "剑修力竭", 42))
 	stack.add_child(UI.label("用时 %.1f 秒    击退 %d" % [battle.elapsed, battle.kills], 20, UI.PALE))
 	stack.add_child(UI.expand(Control.new()))
-	stack.add_child(UI.button("重试关隘", _start_visual_slice, true))
+	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio), true))
 	stack.add_child(UI.button("返回主菜单", _title))
 
 func _ending() -> void:

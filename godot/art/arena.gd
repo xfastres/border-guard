@@ -6,12 +6,16 @@ const ArtAssets := preload("res://art/art_assets.gd")
 const BossArt := preload("res://art/boss_art.gd")
 const PassArt := preload("res://art/visual_slice_art.gd")
 const PassCamera := preload("res://art/pass_projection.gd")
+const SpaceCamera := preload("res://art/space_projection.gd")
+const SpaceGraybox := preload("res://art/space_graybox.gd")
 const NightPass := preload("res://art/night_pass.tscn")
 
 var art := ArtAssets.new()
 var pass_art := PassArt.new()
 var night_pass = NightPass.instantiate()
 var visual_slice := false
+var graybox_ratio := 0
+var pass_projection = PassCamera
 var foe_texture: ViewportTexture
 var glow_texture: ImageTexture
 
@@ -99,8 +103,10 @@ func _build_glow_texture() -> void:
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
 	glow_texture = ImageTexture.create_from_image(img)
 
-func set_visual_slice(enabled: bool) -> void:
+func set_visual_slice(enabled: bool, review_ratio := 0) -> void:
 	visual_slice = enabled
+	graybox_ratio = review_ratio if enabled and review_ratio in [20, 22, 25] else 0
+	pass_projection = SpaceCamera if graybox_ratio > 0 else PassCamera
 	night_pass.hide()
 	landscape_display.show()
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if enabled else TEXTURE_FILTER_PARENT_NODE
@@ -119,23 +125,27 @@ func _layout() -> void:
 	var sky_scale := minf(size.x / REFERENCE.x, size.y / REFERENCE.y)
 	field_scale = minf((size.x - 16.0) / REFERENCE.x, (size.y - 60.0 * sky_scale) / REFERENCE.y)
 	field_origin = (size - REFERENCE * field_scale) * 0.5
-	if visual_slice:
+	if graybox_ratio > 0:
+		field_scale = minf(size.x / SpaceCamera.VIEW.x, size.y / SpaceCamera.VIEW.y)
+		field_origin = (size - SpaceCamera.VIEW * field_scale) * 0.5
+	elif visual_slice:
 		field_scale = minf(size.x / PassCamera.VIEW.x, size.y / PassCamera.VIEW.y)
 		field_origin = size * 0.5 - PassCamera.CENTER * field_scale
 
 func arena_point(local_point: Vector2) -> Vector2:
 	if visual_slice:
-		return PassCamera.unproject((local_point - _origin()) / maxf(0.001, field_scale)).clamp(Vector2.ZERO, REFERENCE)
+		var world: Vector2 = pass_projection.unproject((local_point - _origin()) / maxf(0.001, field_scale))
+		return world.clamp(Vector2.ZERO, REFERENCE)
 	return ((local_point - field_origin) / maxf(0.001, field_scale)).clamp(Vector2.ZERO, REFERENCE)
 
 func _stage_point(world: Vector2) -> Vector2:
-	return PassCamera.point(world) if visual_slice else world
+	return pass_projection.point(world) if visual_slice else world
 
 func _screen_foot(world: Vector2) -> Vector2:
 	return _origin() + _stage_point(world) * field_scale
 
 func _body_scale(world: Vector2) -> float:
-	return field_scale * PassCamera.size_at(world) if visual_slice else field_scale
+	return field_scale * pass_projection.size_at(world) if visual_slice else field_scale
 
 func trigger_boss_entrance() -> void:
 	if reduced_effects:
@@ -205,9 +215,9 @@ func _process(delta: float) -> void:
 			scenery.queue_redraw()
 			landscape.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var show_pass := visual_slice and battle != null
-	night_pass.visible = show_pass
+	night_pass.visible = show_pass and graybox_ratio == 0
 	landscape_display.visible = not show_pass
-	if show_pass and size.x > 0.0 and size.y > 0.0:
+	if night_pass.visible and size.x > 0.0 and size.y > 0.0:
 		var subjects := PackedVector2Array([PassCamera.point(battle.hero_pos)])
 		for enemy: Dictionary in battle.enemies:
 			if _major(enemy):
@@ -257,7 +267,7 @@ func _update_feedback(delta: float) -> void:
 
 	# Ambient rising fire sparks from the 4 corner braziers
 	ember_timer -= delta
-	if ember_timer <= 0.0 and not reduced_effects:
+	if ember_timer <= 0.0 and not reduced_effects and graybox_ratio == 0:
 		ember_timer = 0.09 if boss_mood > 0.3 else 0.16
 		var b_pos: Vector2 = BRAZIERS[_vis_rng.randi() % BRAZIERS.size()]
 		if visual_slice:
@@ -350,6 +360,17 @@ func _origin() -> Vector2:
 func _world_transform() -> void:
 	draw_set_transform(_origin(), 0.0, Vector2.ONE * field_scale)
 
+func _draw_graybox_matte() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var pad := field_origin
+	var matte := Color("#21262b")
+	if pad.x > 0.0:
+		draw_rect(Rect2(0, 0, pad.x, size.y), matte)
+		draw_rect(Rect2(size.x - pad.x, 0, pad.x, size.y), matte)
+	if pad.y > 0.0:
+		draw_rect(Rect2(0, 0, size.x, pad.y), matte)
+		draw_rect(Rect2(0, size.y - pad.y, size.x, pad.y), matte)
+
 func _draw() -> void:
 	if size.x <= 0 or size.y <= 0:
 		return
@@ -364,8 +385,11 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 
+	var graybox := graybox_ratio > 0
 	_world_transform()
-	if not visual_slice:
+	if graybox:
+		SpaceGraybox.draw_stage(self)
+	elif not visual_slice:
 		var floor_texture := art.still("env_floor")
 		if floor_texture != null:
 			_draw_courtyard_depth()
@@ -406,14 +430,14 @@ func _draw() -> void:
 	if visual_slice and pass_art.swing_left > 0.0 and pass_art.dash_left <= 0.0:
 		facing = pass_art.sword_direction
 	var side := -1.0 if facing.x < -0.12 else 1.0
-	var hero_frame := _hero_frame(side)
+	var hero_frame := {} if graybox else _hero_frame(side)
 
 	# 4. Collect sprite-backed enemies and draw windup telegraphs + Boss ground auras
 	var enemy_frames := {}
 	var art_enemies: Array[Dictionary] = []
 	for enemy: Dictionary in battle.enemies:
-		var frame := _enemy_frame(enemy)
-		if not frame.is_empty():
+		var frame := {} if graybox else _enemy_frame(enemy)
+		if graybox or not frame.is_empty():
 			enemy_frames[enemy.id] = frame
 			art_enemies.append(enemy)
 			_enemy_windup(enemy)
@@ -423,11 +447,17 @@ func _draw() -> void:
 			BossArt.draw_ground_aura(self, _origin() + enemy.pos * field_scale, field_scale, _visual_radius(enemy), rim, clock, is_w, glow_texture)
 
 	# 5. Unified contact shadows BEFORE bodies
-	for enemy in art_enemies:
-		var shadow_r := _visual_radius(enemy) * (2.1 if _major(enemy) else 1.25)
-		_contact_shadow(_screen_foot(enemy.pos), _body_scale(enemy.pos), shadow_r)
-	if not hero_frame.is_empty():
-		_contact_shadow(_screen_foot(p), _body_scale(p), 18.0)
+	if graybox:
+		_world_transform()
+		for enemy in art_enemies:
+			SpaceGraybox.draw_contact(self, enemy.pos, enemy.radius, SpaceGraybox.BOSS if _major(enemy) else SpaceGraybox.ENEMY)
+		SpaceGraybox.draw_contact(self, p, SpaceGraybox.HERO_CONTACT, SpaceGraybox.HERO)
+	else:
+		for enemy in art_enemies:
+			var shadow_r := _visual_radius(enemy) * (2.1 if _major(enemy) else 1.25)
+			_contact_shadow(_screen_foot(enemy.pos), _body_scale(enemy.pos), shadow_r)
+		if not hero_frame.is_empty():
+			_contact_shadow(_screen_foot(p), _body_scale(p), 18.0)
 
 	# 6. Dash afterimages
 	if not reduced_effects and not hero_frame.is_empty():
@@ -438,7 +468,7 @@ func _draw() -> void:
 				var tint := PassArt.SWORD_BLUE if visual_slice else JADE
 				_draw_tinted_frame(f, _screen_foot(img.pos), _body_scale(img.pos), Vector2.ONE, 0.0, Color(tint, a))
 
-	if visual_slice:
+	if visual_slice and not graybox:
 		pass_art.draw_fallen(self)
 
 	# 7. Y-sorted entity drawing (hero + enemies sorted by ground Y for natural 2.5D occlusion)
@@ -453,7 +483,11 @@ func _draw() -> void:
 
 	var pace := sin(travel * 0.12) if still_time < 0.16 else 0.0
 	for item in draw_list:
-		if item.is_hero:
+		if graybox:
+			var world: Vector2 = p if item.is_hero else item.enemy.pos
+			SpaceGraybox.draw_actor(self, world, graybox_ratio if item.is_hero else 0,
+				not item.is_hero and _major(item.enemy))
+		elif item.is_hero:
 			_hero(_screen_foot(p), _body_scale(p), side, pace, battle.shield > 0, hero_frame)
 		else:
 			var e: Dictionary = item.enemy
@@ -463,7 +497,7 @@ func _draw() -> void:
 	_world_transform()
 	if visual_slice:
 		pass_art.draw_swing(self, p)
-	if hero_frame.is_empty():
+	if hero_frame.is_empty() and not graybox:
 		_bar(p + Vector2(0, 21), 38, battle.hp / maxf(1.0, battle.max_hp), JADE)
 	for fx: Dictionary in battle.effects:
 		if str(fx.kind) not in ["warn", "wave", "safe", "pool", "shrine", "gem", "orb", "chest", "ring"]:
@@ -480,7 +514,7 @@ func _draw() -> void:
 	# 9. Status overlays (HP bars, shields, freeze/burn) cleanly on top
 	for enemy in art_enemies:
 		_enemy_art_status(enemy)
-	if not hero_frame.is_empty():
+	if graybox or not hero_frame.is_empty():
 		if battle.shield > 0:
 			draw_set_transform(_screen_foot(p), 0.0, Vector2(side, 1.0) * _body_scale(p))
 			_hero_shield()
@@ -500,9 +534,14 @@ func _draw() -> void:
 		draw_string_outline(ThemeDB.fallback_font, loc + Vector2(-24, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 48, font_sz, 3, Color(0.03, 0.06, 0.09, col.a))
 		draw_string(ThemeDB.fallback_font, loc + Vector2(-24, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 48, font_sz, col)
 
-	# 11. Screen-space atmospheric vignette & Boss dramatic rim glow
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_draw_screen_vignette()
+	if graybox:
+		_world_transform()
+		SpaceGraybox.draw_foreground(self)
+		_draw_graybox_matte()
+	else:
+		# Screen-space atmospheric vignette & Boss dramatic rim glow.
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_draw_screen_vignette()
 
 func _draw_courtyard_depth() -> void:
 	# Drop shadow and carved 2.5D cliff plinth beneath the ancient stone platform
@@ -864,7 +903,7 @@ func _enemy_status(e: Dictionary, radius: float, rim: Color, big: bool, elite: b
 		var bar_w := maxf(68.0, radius * 3.8) if big else (maxf(34.0, radius * 2.4) if elite else maxf(24.0, radius * 2.0))
 		var bar_h := 5.0 if big else 2.8
 		if visual_slice:
-			top_y = (54.0 if e.kind in ["wolf", "runner", "hound"] else 83.0) * PassCamera.size_at(e.pos)
+			top_y = (54.0 if e.kind in ["wolf", "runner", "hound"] else 83.0) * pass_projection.size_at(e.pos)
 		_bar(_stage_point(e.pos) + Vector2(0, -top_y), bar_w, float(e.hp) / maxf(1.0, e.max_hp), rim, bar_h)
 
 func _draw_thunder(p: Vector2, to: Vector2, remain: float) -> bool:
@@ -930,11 +969,11 @@ func _effect(e: Dictionary) -> void:
 			else:
 				PassArt.draw_flying_blade(self, p, heading, r, remain)
 			return
-		r *= PassCamera.size_at(p)
+		r *= pass_projection.size_at(p)
 		if kind == "shot":
 			to = p + Vector2(e.get("velocity", to - p))
-		p = PassCamera.point(p)
-		to = PassCamera.point(to)
+		p = _stage_point(p)
+		to = _stage_point(to)
 		if kind in ["gem", "orb", "chest"]:
 			p.y -= 5.0
 	match kind:
