@@ -15,6 +15,8 @@ var pass_art := PassArt.new()
 var night_pass = NightPass.instantiate()
 var visual_slice := false
 var graybox_ratio := 0
+var space_stage: SpaceGraybox
+var graybox_hero_occluded := false
 var pass_projection = PassCamera
 var foe_texture: ViewportTexture
 var glow_texture: ImageTexture
@@ -103,10 +105,12 @@ func _build_glow_texture() -> void:
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
 	glow_texture = ImageTexture.create_from_image(img)
 
-func set_visual_slice(enabled: bool, review_ratio := 0) -> void:
+func set_visual_slice(enabled: bool, review_ratio := 0, pitch := SpaceCamera.DEFAULT_ANGLE) -> void:
 	visual_slice = enabled
-	graybox_ratio = review_ratio if enabled and review_ratio in [20, 22, 25] else 0
-	pass_projection = SpaceCamera if graybox_ratio > 0 else PassCamera
+	graybox_ratio = review_ratio if enabled and review_ratio in SpaceGraybox.RATIOS else 0
+	space_stage = SpaceGraybox.new(pitch, "--space-grid" in OS.get_cmdline_user_args()) if graybox_ratio > 0 else null
+	pass_projection = space_stage.camera if space_stage != null else PassCamera
+	graybox_hero_occluded = false
 	night_pass.hide()
 	landscape_display.show()
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if enabled else TEXTURE_FILTER_PARENT_NODE
@@ -388,7 +392,7 @@ func _draw() -> void:
 	var graybox := graybox_ratio > 0
 	_world_transform()
 	if graybox:
-		SpaceGraybox.draw_stage(self)
+		space_stage.draw_stage(self)
 	elif not visual_slice:
 		var floor_texture := art.still("env_floor")
 		if floor_texture != null:
@@ -450,8 +454,8 @@ func _draw() -> void:
 	if graybox:
 		_world_transform()
 		for enemy in art_enemies:
-			SpaceGraybox.draw_contact(self, enemy.pos, enemy.radius, SpaceGraybox.BOSS if _major(enemy) else SpaceGraybox.ENEMY)
-		SpaceGraybox.draw_contact(self, p, SpaceGraybox.HERO_CONTACT, SpaceGraybox.HERO)
+			space_stage.draw_contact(self, enemy.pos, enemy.radius, SpaceGraybox.BOSS if _major(enemy) else SpaceGraybox.ENEMY)
+		space_stage.draw_contact(self, p, SpaceGraybox.HERO_CONTACT, SpaceGraybox.HERO)
 	else:
 		for enemy in art_enemies:
 			var shadow_r := _visual_radius(enemy) * (2.1 if _major(enemy) else 1.25)
@@ -482,11 +486,15 @@ func _draw() -> void:
 		return a.y < b.y)
 
 	var pace := sin(travel * 0.12) if still_time < 0.16 else 0.0
+	var hero_core := space_stage.hero_core(p, graybox_ratio) if graybox else Rect2()
+	graybox_hero_occluded = false
 	for item in draw_list:
 		if graybox:
 			var world: Vector2 = p if item.is_hero else item.enemy.pos
-			SpaceGraybox.draw_actor(self, world, graybox_ratio if item.is_hero else 0,
-				not item.is_hero and _major(item.enemy))
+			var major: bool = not item.is_hero and _major(item.enemy)
+			space_stage.draw_actor(self, world, graybox_ratio if item.is_hero else 0, major)
+			if not graybox_hero_occluded and world.y > p.y:
+				graybox_hero_occluded = space_stage.occludes(hero_core, world, major)
 		elif item.is_hero:
 			_hero(_screen_foot(p), _body_scale(p), side, pace, battle.shield > 0, hero_frame)
 		else:
@@ -536,7 +544,9 @@ func _draw() -> void:
 
 	if graybox:
 		_world_transform()
-		SpaceGraybox.draw_foreground(self)
+		space_stage.draw_foreground(self)
+		if graybox_hero_occluded:
+			space_stage.draw_occluded_hero(self, p, graybox_ratio)
 		_draw_graybox_matte()
 	else:
 		# Screen-space atmospheric vignette & Boss dramatic rim glow.

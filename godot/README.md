@@ -25,14 +25,17 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 ## 阶段一 · 镜头与空间灰盒
 
 ```powershell
-.\scripts\godot.cmd --path godot --resolution 1600x900 -- --space-graybox=22
+.\scripts\godot.cmd --path godot --resolution 1600x900 -- --space-graybox=22 --space-pitch=25
 .\scripts\godot.cmd --headless --path godot --script res://tests/space_graybox_test.gd
 .\scripts\godot.cmd --path godot --resolution 1600x900 --script res://tests/space_graybox_test.gd -- --capture
+.\scripts\godot.cmd --path godot --resolution 1600x900 --script res://tests/space_graybox_test.gd -- --play-layout
 ```
 
-首条命令进入可操作的 W5 试战，参数可选 `20`、`22`、`25`，对应主角起始时占画面高度的比例。三档共用 30° 视觉俯角和 16:9 战场。脚下圆盘按原战斗接触半径投影，角色仍使用 WASD、方向键或左键移动。
+首条命令进入可操作的 W5 试战。镜头可选相对地面的 25°、30°、35° 俯角，默认 25°。主角起始画面高度可选 20%、22% 或 25%，默认 22%。所有角度均使用 16:9 战场，并按原战斗接触半径投影到地面。加 `--space-grid` 可显示原战区网格和接触圆。正常走位使用 WASD、方向键或左键。
 
-第三条命令把三档截图写入 `godot/build/evidence/`。截图使用同一组测试站位，主角脚底在画面 36% / 75% 处，Boss 在右侧且占画面高度 40%。试玩沿用真实 W5 刷怪和结算。回放模式为同一测试脚本的 `-- --walk` 参数，每张录制帧推进两个 60 Hz 战斗步，配合 Godot Movie Maker 的 30 FPS 录制。
+第三条命令把第二轮截图写入 `godot/build/evidence/space-r2/`，并在控制台输出实际帧缓冲像素测量。三种镜头使用同一组战斗坐标。默认镜头下主角脚底在画面 35% / 75% 处，Boss 脚底在 78% / 67% 处。角度比较帧隐藏 HUD，Boss 标准构图保留游戏原有 HUD。
+
+第四条命令在 W5 正常刷出 Boss 后设置一次测试站位，随后开放全部战斗操作。同一脚本的 `-- --walk` 录制由远到近的方向键走位，`-- --occlude` 录制与原生 W5 Boss 的前后交错。两段可配合 Godot Movie Maker 以 1600×900、30 FPS 录制，每帧推进两个 60 Hz 战斗步。Boss 和敌人仍按脚底深度排序。当前方角色挡住主角上半身时，灰盒补绘主角细轮廓和脚底短线。
 
 ## 从玩法找到实现
 

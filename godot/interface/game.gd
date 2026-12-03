@@ -4,6 +4,7 @@ const UI := preload("res://interface/atelier.gd")
 const Campaign := preload("res://domain/campaign.gd")
 const Battle := preload("res://combat/battle.gd")
 const Arena := preload("res://art/arena.gd")
+const SpaceCamera := preload("res://art/space_projection.gd")
 const SpaceGraybox := preload("res://art/space_graybox.gd")
 const Audio := preload("res://art/sfx.gd")
 const Training := preload("res://practice/training.gd")
@@ -66,14 +67,13 @@ func _ready() -> void:
 	resized.connect(_relayout_overlay)
 	get_window().focus_exited.connect(_focus_exited)
 	_title()
-	for argument in OS.get_cmdline_user_args():
-		if argument == "--space-graybox":
-			_start_visual_slice(22)
-			break
-		if argument.begins_with("--space-graybox="):
-			var ratio := argument.trim_prefix("--space-graybox=")
-			if ratio in ["20", "22", "25"]:
-				_start_visual_slice(int(ratio))
+	var args := OS.get_cmdline_user_args()
+	for argument in args:
+		if argument == "--space-graybox" or argument.begins_with("--space-graybox="):
+			var value := argument.trim_prefix("--space-graybox=")
+			var ratio := SpaceGraybox.DEFAULT_RATIO if argument == "--space-graybox" else value.to_int()
+			if (argument == "--space-graybox" or value.is_valid_int()) and ratio in SpaceGraybox.RATIOS:
+				_start_visual_slice(ratio, _space_pitch(args))
 			else:
 				push_error("--space-graybox expects 20, 22, or 25")
 			break
@@ -223,13 +223,24 @@ func _select(parent: Container, caption: String, items: Array) -> OptionButton:
 	line.add_child(UI.expand(picker))
 	return picker
 
-func _start_visual_slice(graybox_ratio := 0) -> void:
-	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio)
+func _space_pitch(args: PackedStringArray) -> int:
+	for argument in args:
+		if argument.begins_with("--space-pitch="):
+			var value := argument.trim_prefix("--space-pitch=")
+			if value.is_valid_int() and value.to_int() in SpaceCamera.ANGLES:
+				return value.to_int()
+			push_error("--space-pitch expects 25, 30, or 35")
+			break
+	return SpaceCamera.DEFAULT_ANGLE
 
-func begin_run(value: int, practice: Array = [], as_visual_slice := false, graybox_ratio := 0) -> void:
+func _start_visual_slice(graybox_ratio := 0, pitch := SpaceCamera.DEFAULT_ANGLE) -> void:
+	begin_run(2026, [7, "wind", "standard"], true, graybox_ratio, pitch)
+
+func begin_run(value: int, practice: Array = [], as_visual_slice := false, graybox_ratio := 0,
+		pitch := SpaceCamera.DEFAULT_ANGLE) -> void:
 	seed_value = value
 	visual_slice = as_visual_slice
-	arena.set_visual_slice(visual_slice, graybox_ratio)
+	arena.set_visual_slice(visual_slice, graybox_ratio, pitch)
 	if not practice.is_empty() or campaign.practice:
 		campaign = Campaign.new()
 	if not practice.is_empty():
@@ -391,7 +402,7 @@ func _enter_battle() -> void:
 	battle.visual_slice = visual_slice
 	var stats: Dictionary = campaign.stats()
 	if arena.graybox_ratio > 0:
-		stats["hero_pos"] = SpaceGraybox.hero_start()
+		stats["hero_pos"] = arena.space_stage.camera.hero_start
 	battle.begin(campaign.wave, stats, campaign.rng_state)
 	arena.battle = battle
 	prior_damage = 0
@@ -619,7 +630,8 @@ func _show_slice_result(won: bool) -> void:
 	stack.add_child(_heading("关隘已守住" if won else "剑修力竭", 42))
 	stack.add_child(UI.label("用时 %.1f 秒    击退 %d" % [battle.elapsed, battle.kills], 20, UI.PALE))
 	stack.add_child(UI.expand(Control.new()))
-	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio), true))
+	var pitch: int = arena.space_stage.camera.angle if arena.graybox_ratio > 0 else SpaceCamera.DEFAULT_ANGLE
+	stack.add_child(UI.button("重试关隘", _start_visual_slice.bind(arena.graybox_ratio, pitch), true))
 	stack.add_child(UI.button("返回主菜单", _title))
 
 func _ending() -> void:
