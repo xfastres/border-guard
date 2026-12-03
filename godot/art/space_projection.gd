@@ -30,6 +30,7 @@ var hero_start: Vector2
 var boss_start: Vector2
 var hero_anchor_scale: float
 var boss_anchor_scale: float
+var managed_projection: Node
 
 func _init(degrees := 0, ground_share := DEFAULT_FRAMING) -> void:
 	framing = ground_share if FRAMING_PITCH.has(ground_share) else DEFAULT_FRAMING
@@ -49,12 +50,16 @@ func _init(degrees := 0, ground_share := DEFAULT_FRAMING) -> void:
 	boss_anchor_scale = FOCAL_LENGTH / (DISTANCE - (boss_reference.y - LOOK_AT.y) * R2_PITCH_COS)
 
 func point(world: Vector2, elevation := 0.0) -> Vector2:
+	if managed_projection != null:
+		return managed_projection.call("Project", world, elevation)
 	var offset := world - LOOK_AT
 	var depth := DISTANCE - offset.y * pitch_cos - elevation * pitch_sin
 	var camera_plane := Vector2(offset.x, offset.y * pitch_sin - elevation * pitch_cos)
 	return lens_center + camera_plane * (FOCAL_LENGTH / maxf(depth, DISTANCE * 0.1))
 
 func unproject(view: Vector2) -> Vector2:
+	if managed_projection != null:
+		return managed_projection.call("Unproject", view)
 	return _ground_from_ray((view - lens_center) / FOCAL_LENGTH, pitch_sin, pitch_cos)
 
 static func _ground_from_ray(ray: Vector2, down: float, forward: float) -> Vector2:
@@ -62,6 +67,8 @@ static func _ground_from_ray(ray: Vector2, down: float, forward: float) -> Vecto
 	return LOOK_AT + Vector2(ray.x * (DISTANCE - y * forward), y)
 
 func size_at(world: Vector2) -> float:
+	if managed_projection != null:
+		return managed_projection.call("ScaleAt", world)
 	return FOCAL_LENGTH / (DISTANCE - (world.y - LOOK_AT.y) * pitch_cos)
 
 func direction(world: Vector2, heading: Vector2) -> Vector2:

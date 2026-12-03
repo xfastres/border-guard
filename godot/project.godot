@@ -16,6 +16,10 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="BorderGuardNative"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[dotnet]
+
+project/assembly_name="BorderGuard"
+
 [display]
 
 window/size/viewport_width=1440
