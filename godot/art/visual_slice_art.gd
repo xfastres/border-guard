@@ -1,61 +1,74 @@
 extends RefCounted
-## Painted textures and presentation-only timing for the W5 visual sample.
+## Pose selection, hit feedback and spatial VFX driven by the live W5 Battle.
 
-const BACKDROP := preload("res://assets/visual_slice/moonpass.png")
-const ACTORS := preload("res://assets/visual_slice/actors.png")
-const PORTRAIT := Rect2(108, 90, 123, 123)
-const SWORD_BLUE := Color("#68c7ff")
-const SWORD_WHITE := Color("#e9faff")
-const CARMINE := Color("#ff4e54")
-const SHADOW := Color("#160d16")
-# Rectangles and foot anchors are measured on the original 1536 x 1024 atlas.
-# Paired boots share a central ground point even when the stance changes.
+const Camera := preload("res://art/pass_projection.gd")
+const WOLF_ATLAS := preload("res://assets/visual_slice/actors.png")
+const PORTRAIT := preload("res://assets/night_pass/hero_portrait.png")
+const SWORD_BLUE := Color("#62b8fc")
+const SWORD_WHITE := Color("#edfbff")
+const CARMINE := Color("#ff575d")
+const SWING_TIME := 0.19
+const DEATH_TIME := 0.32
 const POSES := {
-	"idle": [Rect2(60, 80, 194, 368), Vector2(168, 417), 4.05],
-	"move": [Rect2(362, 109, 299, 313), Vector2(512, 388), 4.05],
-	"swing": [Rect2(749, 109, 409, 321), Vector2(922, 407), 4.05],
-	"dash": [Rect2(1165, 140, 324, 259), Vector2(1310, 369), 4.05],
-	"soldier": [Rect2(17, 567, 244, 385), Vector2(151, 916), 4.85],
-	"wolf": [Rect2(326, 641, 352, 267), Vector2(538, 877), 5.35],
-	"general": [Rect2(716, 532, 362, 426), Vector2(863, 931), 2.80],
-	"windup": [Rect2(1084, 568, 439, 371), Vector2(1327, 920), 2.80],
+	"idle": [preload("res://assets/night_pass/hero_idle.png"), Vector2(141, 430), 4.57],
+	"move": [preload("res://assets/night_pass/hero_run.png"), Vector2(138, 341), 4.53],
+	"swing": [preload("res://assets/night_pass/hero_slash.png"), Vector2(170, 326), 4.33],
+	"dash": [preload("res://assets/night_pass/hero_dash.png"), Vector2(173, 299), 4.45],
+	"soldier": [preload("res://assets/night_pass/soldier.png"), Vector2(113, 368), 4.74],
+	"strike": [preload("res://assets/night_pass/soldier_strike.png"), Vector2(173, 314), 4.63],
+	"general": [preload("res://assets/night_pass/general.png"), Vector2(174, 434), 2.93],
+	"windup": [preload("res://assets/night_pass/general_windup.png"), Vector2(260, 387), 2.93],
 }
-const LAMPS := [Vector2(0.106, 0.147), Vector2(0.882, 0.148),
-	Vector2(0.037, 0.274), Vector2(0.982, 0.362)]
 
 var dash_left := 0.0
 var swing_left := 0.0
+var hit_left := 0.0
+var burst_left := 0.0
 var sword_direction := Vector2.RIGHT
 var hit_pause_left := 0.0
 var hit_pause_gap := 0.0
+var fallen: Array[Dictionary] = []
 var _last_cast := -1.0
 
 func reset() -> void:
 	dash_left = 0.0
 	swing_left = 0.0
+	hit_left = 0.0
+	burst_left = 0.0
 	sword_direction = Vector2.RIGHT
 	hit_pause_left = 0.0
 	hit_pause_gap = 0.0
 	_last_cast = -1.0
+	fallen.clear()
 
 func observe(arena, delta: float) -> void:
 	dash_left = maxf(0.0, dash_left - delta)
 	swing_left = maxf(0.0, swing_left - delta)
+	hit_left = maxf(0.0, hit_left - delta)
+	burst_left = maxf(0.0, burst_left - delta)
 	hit_pause_left = maxf(0.0, hit_pause_left - delta)
 	hit_pause_gap = maxf(0.0, hit_pause_gap - delta)
+	for i in range(fallen.size() - 1, -1, -1):
+		fallen[i].time -= delta
+		if fallen[i].time <= 0.0:
+			fallen.remove_at(i)
 	var battle = arena.battle
 	if float(battle.dash_cd) > arena.last_dash_cd + 0.2:
 		dash_left = 0.15
+	if float(battle.ult_cd) > arena.last_ult_cd + 0.5:
+		burst_left = 0.23
+	if float(battle.hp) < float(arena.previous_hp.get(-1, battle.hp)) - 0.5:
+		hit_left = 0.16
 	for fx: Dictionary in battle.effects:
 		if fx.kind != "shot" or fx.get("source", "") != "swordlance":
 			continue
 		var age: float = fx.max_life - fx.life
 		var cast_time: float = battle.elapsed - age
-		if age > 0.17 or cast_time <= _last_cast + 0.025:
+		if age > SWING_TIME or cast_time <= _last_cast + 0.025:
 			continue
 		_last_cast = cast_time
 		sword_direction = Vector2(fx.velocity).normalized()
-		swing_left = maxf(0.0, 0.17 - age)
+		swing_left = maxf(0.0, SWING_TIME - age)
 
 func mark_heavy_hit(arena) -> void:
 	if hit_pause_gap > 0.0 or arena.reduced_effects:
@@ -67,113 +80,174 @@ func mark_heavy_hit(arena) -> void:
 func hero_pose(moving: bool) -> String:
 	if dash_left > 0.0:
 		return "dash"
-	if swing_left > 0.0:
+	if swing_left > 0.0 or burst_left > 0.0:
 		return "swing"
 	return "move" if moving else "idle"
 
 static func frame(pose: String, left: bool) -> Dictionary:
+	if pose == "wolf":
+		return {"texture": WOLF_ATLAS, "rect": Rect2(326, 641, 352, 267),
+			"anchor": Vector2(212, 236), "density": 5.35, "mirror": left}
 	var entry: Array = POSES[pose]
-	var rect: Rect2 = entry[0]
-	var foot: Vector2 = entry[1]
-	return {"texture": ACTORS, "rect": rect, "anchor": foot - rect.position,
-		"density": entry[2], "mirror": left}
+	var texture: Texture2D = entry[0]
+	return {"texture": texture, "rect": Rect2(Vector2.ZERO, texture.get_size()),
+		"anchor": entry[1], "density": entry[2], "mirror": left}
 
-static func portrait() -> AtlasTexture:
-	var texture := AtlasTexture.new()
-	texture.atlas = ACTORS
-	texture.region = PORTRAIT
-	texture.filter_clip = true
-	return texture
+func remember_death(enemy: Dictionary, left: bool) -> void:
+	if fallen.size() >= 16:
+		fallen.pop_front()
+	var pose := "general" if enemy.boss else ("wolf" if enemy.kind in ["wolf", "runner", "hound"] else "soldier")
+	fallen.append({"frame": frame(pose, left), "pos": enemy.pos, "time": DEATH_TIME, "left": left})
 
-static func draw_backdrop(arena) -> void:
-	var size: Vector2 = arena.size
-	var offset: Vector2 = arena.shake_offset
-	arena.draw_set_transform(offset)
-	arena.draw_texture_rect(BACKDROP, Rect2(Vector2.ZERO, size).grow(12.0), false)
-	if not arena.reduced_effects:
-		for i in LAMPS.size():
-			var flame: Vector2 = LAMPS[i] * size
-			var flicker := 0.75 + 0.25 * sin(arena.clock * 10.0 + i * 2.0)
-			arena._draw_glow(flame, 54.0, Color(1.0, 0.48, 0.18, 0.34 * flicker))
-			arena._draw_glow(flame - Vector2(0.0, 2.0), 12.0,
-				Color(1.0, 0.76, 0.39, 0.56 * flicker))
-		for i in 4:
-			var x := fposmod(i * 0.29 + arena.clock * 0.008, 1.2) - 0.1
-			var fog_pos := Vector2(x * size.x, size.y * (0.13 if i % 2 == 0 else 0.92))
-			var fog_size := Vector2(size.x * 0.52, size.y * 0.17)
-			arena.draw_texture_rect(arena.glow_texture, Rect2(fog_pos - fog_size * 0.5, fog_size),
-				false, Color(0.43, 0.59, 0.73, 0.24))
-	arena._world_transform()
-	# Dim bronze corners mark the same 1.2-unit inset as the player's movement clamp.
-	var margin := 38.4
-	var boundary: Vector2 = arena.REFERENCE - Vector2.ONE * margin * 2.0
-	for axis in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
-		var point: Vector2 = arena.REFERENCE * 0.5 - boundary * axis * 0.5
-		arena.draw_polyline(PackedVector2Array([point + Vector2(axis.x * 19.0, 0), point,
-			point + Vector2(0, axis.y * 19.0)]), Color(0.76, 0.62, 0.46, 0.42), 1.4, true)
+func draw_fallen(arena) -> void:
+	for entry in fallen:
+		var progress := 1.0 - float(entry.time) / DEATH_TIME
+		var angle := progress * 0.86 * (1.0 if entry.left else -1.0)
+		var foot: Vector2 = arena._screen_foot(entry.pos)
+		var base: Color = arena.night_pass.light_at(Camera.point(entry.pos))
+		arena._draw_tinted_frame(entry.frame, foot, arena._body_scale(entry.pos),
+			Vector2(1.0, 1.0 - progress * 0.58), angle, Color(base.darkened(progress * 0.42), 0.80 * (1.0 - progress)))
 
-static func draw_sweep(arena, fx: Dictionary) -> void:
-	var center: Vector2 = fx.pos
-	var aim: Vector2 = fx.sweep_direction
-	var half: float = fx.sweep_half_angle
+static func draw_ground_effect(arena, fx: Dictionary) -> bool:
+	var kind: String = fx.kind
+	if fx.has("sweep_direction"):
+		_draw_warning(arena, fx, fx.sweep_direction.angle() - fx.sweep_half_angle, fx.sweep_half_angle * 2.0)
+		return true
+	if kind == "warn":
+		_draw_warning(arena, fx, 0.0, TAU)
+		return true
+	if kind not in ["ring", "wave", "safe", "pool"]:
+		return false
+	var remain := _remaining(fx)
+	var radius := maxf(2.0, float(fx.radius))
+	if kind == "wave":
+		radius *= maxf(0.01, 1.0 - remain)
+	var tint: Color = fx.color
+	var edge := Camera.fan(fx.pos, radius, 0.0, TAU, 42)
+	if kind != "ring":
+		arena.draw_colored_polygon(_without_duplicate_end(edge), Color(tint, 0.09 + remain * 0.06))
+	arena.draw_polyline(edge, Color(tint.lightened(0.22), 0.28 + remain * 0.55), 1.5 if kind == "ring" else 2.4, true)
+	if not arena.reduced_effects and kind != "ring":
+		for i in 5:
+			var start: float = i * TAU / 5.0 + arena.clock * 0.38
+			var accent := Camera.fan(fx.pos, radius * 0.90, start, 0.42, 6)
+			arena.draw_polyline(accent, Color(tint.lightened(0.53), 0.58), 1.2, true)
+	return true
+
+static func _remaining(fx: Dictionary) -> float:
+	var total := maxf(0.01, float(fx.max_life))
+	return clampf(float(fx.life) / total, 0.0, 1.0) if is_finite(total) else 1.0
+
+static func _without_duplicate_end(curve: PackedVector2Array) -> PackedVector2Array:
+	return curve.slice(0, curve.size() - 1)
+
+static func _sector(center: Vector2, curve: PackedVector2Array, circular: bool) -> PackedVector2Array:
+	if circular:
+		return _without_duplicate_end(curve)
+	var polygon := PackedVector2Array([center])
+	polygon.append_array(curve)
+	return polygon
+
+static func _draw_warning(arena, fx: Dictionary, start: float, span: float) -> void:
+	var circular := span >= TAU - 0.001
+	var center := Camera.point(fx.pos)
 	var radius: float = fx.radius
-	var progress := clampf(1.0 - float(fx.life) / float(fx.max_life), 0.0, 1.0)
-	var is_impact: bool = fx.kind == "ring"
-	var points := PackedVector2Array([center])
-	var interior := PackedVector2Array([center])
-	for i in 37:
-		var offset := aim.rotated(lerpf(-half, half, float(i) / 36.0)) * radius
-		points.append(center + offset)
-		interior.append(center + offset * (0.13 + progress * 0.87))
-	arena.draw_colored_polygon(points, Color(0.69, 0.043, 0.078, 0.39 if not is_impact else 0.47 * (1.0 - progress)))
-	if not is_impact:
-		arena.draw_colored_polygon(interior, Color(1.0, 0.13, 0.19, 0.15 + progress * 0.18))
-		arena.draw_line(center, center + aim * radius, Color(CARMINE, 0.39), 1.2, true)
-		for i in 7:
-			var d := aim.rotated(lerpf(-half, half, float(i) / 6.0))
-			arena.draw_line(center + d * (radius - 6.0), center + d * radius,
-				Color("#ffd2b8", 0.83), 1.4, true)
-	points.append(center)
-	arena.draw_polyline(points, Color(SHADOW, 0.87), 5.0, true)
-	arena.draw_polyline(points, Color(CARMINE, 0.92 if not is_impact else 1.0 - progress),
-		2.5 if not is_impact else 4.5, true)
+	var progress := 1.0 - _remaining(fx)
+	var impact: bool = fx.kind == "ring"
+	var count := 56 if circular else 30
+	var arc := Camera.fan(fx.pos, radius, start, span, count)
+	var fill := _sector(center, arc, circular)
+	var strength := 1.0 - progress if impact else 1.0
+	arena.draw_colored_polygon(fill, Color(0.48, 0.018, 0.055, 0.40 * strength))
+	if not impact:
+		var progress_arc := Camera.fan(fx.pos, radius * lerpf(0.10, 1.0, progress), start, span, count)
+		arena.draw_colored_polygon(_sector(center, progress_arc, circular), Color(0.97, 0.052, 0.109, 0.22 + progress * 0.21))
+		arena.draw_polyline(progress_arc, Color("#ffba92", 0.54 + progress * 0.29), 1.6, true)
+		for i in (12 if circular else 7):
+			var direction := Vector2.from_angle(start + float(i) / (12.0 if circular else 6.0) * span)
+			var notch := Camera.point(Vector2(fx.pos) + direction * (radius - 7.0))
+			var tip := Camera.point(Vector2(fx.pos) + direction * radius)
+			arena.draw_line(notch, tip, Color("#ffd4b7", 0.77), 1.35, true)
+	var edge := arc
+	if not circular:
+		edge = fill.duplicate()
+		edge.append(center)
+	arena.draw_polyline(edge, Color("#270e19", strength * 0.93), 5.8, true)
+	if not arena.reduced_effects:
+		arena.draw_polyline(edge, Color(CARMINE, strength * 0.26), 8.4, true)
+	arena.draw_polyline(edge, Color(CARMINE.lightened(progress * 0.28), strength * 0.98), 2.5 if not impact else 3.8, true)
 
-static func draw_sword(arena, point: Vector2, forward: Vector2, radius: float) -> void:
+static func draw_sword(arena, world: Vector2, heading: Vector2, radius: float, remain: float) -> void:
+	var zoom := Camera.size_at(world)
+	var ground := Camera.point(world)
+	var point := ground - Vector2(0.0, 27.0 * zoom)
+	var forward := Camera.direction(world, heading)
 	var across := forward.orthogonal()
 	var edge := PackedVector2Array()
-	var inner := PackedVector2Array()
-	var arc_width := radius * 1.65
-	for i in 23:
-		var along := float(i) / 11.0 - 1.0
-		var curve := 1.0 - along * along
-		var p := point + across * (along * arc_width) + forward * (curve * 23.0 - 21.0)
-		edge.append(p)
-		inner.append(p - forward * (curve * 15.0))
-	var body := edge.duplicate()
-	inner.reverse()
-	body.append_array(inner)
+	var wake := PackedVector2Array()
+	var width := radius * 2.08 * zoom
+	var length := (26.0 + radius * 1.35) * zoom
+	var fade := 0.64 + remain * 0.36
+	for i in 25:
+		var t := float(i) / 12.0 - 1.0
+		var curve := 1.0 - t * t
+		var leading := point + across * (t * width) + forward * ((curve * 25.0 - 9.0) * zoom)
+		edge.append(leading)
+		wake.append(leading - forward * (curve * length))
 	if not arena.reduced_effects:
-		arena._draw_glow(point, arc_width * 2.25, Color(SWORD_BLUE, 0.57))
+		var extent := Vector2(width * 3.25, width * 1.14)
+		arena.draw_texture_rect(arena.glow_texture, Rect2(ground - extent * 0.5, extent), false, Color(SWORD_BLUE, 0.24 * fade))
+		arena._draw_glow(point, width * 2.25, Color(SWORD_BLUE, 0.39 * fade))
 		for i in 4:
-			var tail := float(i) / 3.0 - 0.5
-			var tip := point + across * (tail * arc_width * 1.75) - forward * (6.0 + i * 4.0)
-			arena.draw_line(tip - forward * (22.0 + (i % 2) * 20.0), tip,
-				Color(SWORD_BLUE, 0.34), 1.1 + float(i % 2), true)
-	arena.draw_polyline(edge, Color(SWORD_BLUE, 0.58), 7.0, true)
-	arena.draw_colored_polygon(body, Color("#5bc2ff", 0.73))
-	arena.draw_polyline(edge, SWORD_WHITE, 2.6, true)
+			var t := float(i) / 3.0 - 0.5
+			var start := point + across * (t * width * 1.75) - forward * length
+			var trail := start - forward * (21.0 + (i % 2) * 16.0) * zoom
+			arena.draw_line(start, trail, Color(SWORD_BLUE, 0.38 * fade), 1.4, true)
+	wake.reverse()
+	var ribbon := edge.duplicate()
+	ribbon.append_array(wake.slice(1, wake.size() - 1))
+	arena.draw_colored_polygon(ribbon, Color("#2679c4", 0.58 * fade))
+	arena.draw_polyline(edge, Color(SWORD_BLUE, fade * 0.70), 6.5 * zoom, true)
+	arena.draw_polyline(edge, Color(SWORD_WHITE, fade), 3.1 * zoom, true)
 
-func draw_swing(arena, foot: Vector2) -> void:
+static func draw_flying_blade(arena, world: Vector2, heading: Vector2, radius: float, remain: float) -> void:
+	var zoom := Camera.size_at(world)
+	var point := Camera.point(world) - Vector2(0.0, 23.0 * zoom)
+	var forward := Camera.direction(world, heading)
+	var across := forward.orthogonal()
+	var length := (14.0 + radius) * zoom
+	var tip := point + forward * length
+	var guard := point - forward * length * 0.45
+	var edge := across * (3.2 * zoom)
+	var strength := 0.65 + 0.35 * remain
+	if not arena.reduced_effects:
+		arena.draw_polygon(PackedVector2Array([guard - edge, guard + edge, guard - forward * length * 1.7]),
+			PackedColorArray([Color(SWORD_BLUE, 0.58), Color(SWORD_BLUE, 0.58), Color(SWORD_BLUE, 0.0)]))
+	arena.draw_colored_polygon(PackedVector2Array([tip, guard + edge, guard - forward * 3.0, guard - edge]),
+		Color(SWORD_BLUE, strength))
+	arena.draw_line(guard, tip, Color(SWORD_WHITE, strength), 1.4 * zoom, true)
+	arena.draw_line(guard - edge * 1.46, guard + edge * 1.46, Color("#a5d6fa", strength), 1.7 * zoom, true)
+
+func draw_swing(arena, world: Vector2) -> void:
 	if swing_left <= 0.0 or dash_left > 0.0:
 		return
-	var fade := clampf(swing_left / 0.17, 0.0, 1.0)
-	var center := foot + Vector2(0.0, -38.0) + sword_direction * 7.0
-	var angle := sword_direction.angle()
-	var sweep := PackedVector2Array()
+	var fade := swing_left / SWING_TIME
+	var s := Camera.size_at(world)
+	var direction := Camera.direction(world, sword_direction)
+	var center := Camera.point(world) - Vector2(0.0, 39.0 * s) + direction * 6.0
+	var angle := direction.angle()
+	var edge := PackedVector2Array()
+	var wake := PackedVector2Array()
 	for i in 24:
 		var t := float(i) / 23.0
-		var dir := Vector2.from_angle(angle - 1.46 + t * 2.25 + (1.0 - fade) * 0.48)
-		sweep.append(center + dir * (30.0 + t * 19.0 * (1.0 - fade * 0.3)))
+		var blade := Vector2.from_angle(angle - 1.43 + t * 2.31 + (1.0 - fade) * 0.54)
+		var radius := (31.0 + 43.0 * t) * s
+		edge.append(center + blade * radius)
+		wake.append(center + blade * (radius - sin(t * PI) * 14.0 * s))
+	wake.reverse()
+	var ribbon := edge.duplicate()
+	ribbon.append_array(wake.slice(1, wake.size() - 1))
+	arena.draw_colored_polygon(ribbon, Color(SWORD_BLUE, 0.43 * fade))
 	if not arena.reduced_effects:
-		arena.draw_polyline(sweep, Color(SWORD_BLUE, 0.36 * fade), 8.0, true)
-	arena.draw_polyline(sweep, Color(SWORD_WHITE, fade * 0.92), 2.1, true)
+		arena.draw_polyline(edge, Color(SWORD_BLUE, 0.35 * fade), 9.0 * s, true)
+	arena.draw_polyline(edge, Color(SWORD_WHITE, 0.96 * fade), 2.3 * s, true)

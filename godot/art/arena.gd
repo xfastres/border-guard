@@ -5,9 +5,12 @@ const FoeAtlas := preload("res://art/foe_atlas.gd")
 const ArtAssets := preload("res://art/art_assets.gd")
 const BossArt := preload("res://art/boss_art.gd")
 const PassArt := preload("res://art/visual_slice_art.gd")
+const PassCamera := preload("res://art/pass_projection.gd")
+const NightPass := preload("res://art/night_pass.tscn")
 
 var art := ArtAssets.new()
 var pass_art := PassArt.new()
+var night_pass = NightPass.instantiate()
 var visual_slice := false
 var foe_texture: ViewportTexture
 var glow_texture: ImageTexture
@@ -79,6 +82,9 @@ func _ready() -> void:
 	landscape_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	landscape_display.show_behind_parent = true
 	add_child(landscape_display)
+	night_pass.glow = glow_texture
+	night_pass.hide()
+	add_child(night_pass)
 	resized.connect(_layout)
 	_layout()
 
@@ -95,6 +101,8 @@ func _build_glow_texture() -> void:
 
 func set_visual_slice(enabled: bool) -> void:
 	visual_slice = enabled
+	night_pass.hide()
+	landscape_display.show()
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if enabled else TEXTURE_FILTER_PARENT_NODE
 	pass_art.reset()
 	_layout()
@@ -110,14 +118,24 @@ func _layout() -> void:
 	# Maximize playable stone courtyard footprint while leaving compact HUD breathing room.
 	var sky_scale := minf(size.x / REFERENCE.x, size.y / REFERENCE.y)
 	field_scale = minf((size.x - 16.0) / REFERENCE.x, (size.y - 60.0 * sky_scale) / REFERENCE.y)
-	if visual_slice:
-		field_scale = minf(size.x * 0.87 / REFERENCE.x, size.y * 0.69 / REFERENCE.y)
 	field_origin = (size - REFERENCE * field_scale) * 0.5
 	if visual_slice:
-		field_origin.y += size.y * 0.016
+		field_scale = minf(size.x / PassCamera.VIEW.x, size.y / PassCamera.VIEW.y)
+		field_origin = size * 0.5 - PassCamera.CENTER * field_scale
 
 func arena_point(local_point: Vector2) -> Vector2:
+	if visual_slice:
+		return PassCamera.unproject((local_point - _origin()) / maxf(0.001, field_scale)).clamp(Vector2.ZERO, REFERENCE)
 	return ((local_point - field_origin) / maxf(0.001, field_scale)).clamp(Vector2.ZERO, REFERENCE)
+
+func _stage_point(world: Vector2) -> Vector2:
+	return PassCamera.point(world) if visual_slice else world
+
+func _screen_foot(world: Vector2) -> Vector2:
+	return _origin() + _stage_point(world) * field_scale
+
+func _body_scale(world: Vector2) -> float:
+	return field_scale * PassCamera.size_at(world) if visual_slice else field_scale
 
 func trigger_boss_entrance() -> void:
 	if reduced_effects:
@@ -148,6 +166,8 @@ func _process(delta: float) -> void:
 			last_hero = battle.hero_pos
 			last_dash_cd = float(battle.dash_cd)
 			last_ult_cd = float(battle.ult_cd)
+			if visual_slice:
+				still_time = 0.16
 		scenery.in_battle = battle != null
 		scenery.queue_redraw()
 		landscape.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -184,6 +204,15 @@ func _process(delta: float) -> void:
 			scenery.late_wave = false
 			scenery.queue_redraw()
 			landscape.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var show_pass := visual_slice and battle != null
+	night_pass.visible = show_pass
+	landscape_display.visible = not show_pass
+	if show_pass and size.x > 0.0 and size.y > 0.0:
+		var subjects := PackedVector2Array([PassCamera.point(battle.hero_pos)])
+		for enemy: Dictionary in battle.enemies:
+			if _major(enemy):
+				subjects.append(PassCamera.point(enemy.pos))
+		night_pass.present(size, _origin(), field_scale, subjects, clock, delta, reduced_effects)
 	queue_redraw()
 
 func _major(enemy: Dictionary) -> bool:
@@ -232,8 +261,7 @@ func _update_feedback(delta: float) -> void:
 		ember_timer = 0.09 if boss_mood > 0.3 else 0.16
 		var b_pos: Vector2 = BRAZIERS[_vis_rng.randi() % BRAZIERS.size()]
 		if visual_slice:
-			var lamp: Vector2 = PassArt.LAMPS[_vis_rng.randi() % PassArt.LAMPS.size()]
-			b_pos = (lamp * size - field_origin) / field_scale
+			b_pos = PassCamera.unproject(night_pass.lamp(_vis_rng.randi() % 3))
 		var ember_col := Color("#ff6b42").lerp(Color("#ff3a66"), boss_mood * 0.5)
 		_spawn_particle(b_pos + Vector2(_vis_rng.randf_range(-8, 8), _vis_rng.randf_range(-6, 4)),
 			Vector2(_vis_rng.randf_range(-12, 12), _vis_rng.randf_range(-34, -14)),
@@ -262,6 +290,8 @@ func _update_feedback(delta: float) -> void:
 	for prev_id in previous_enemies:
 		if not next_enemies.has(prev_id) and not reduced_effects:
 			var info: Dictionary = previous_enemies[prev_id]
+			if visual_slice:
+				pass_art.remember_death(info, current.x < info.pos.x)
 			var rim := _enemy_rim(info.kind, info.boss, info.elite)
 			var burst := 24 if info.boss else (12 if info.elite else 5)
 			if info.boss:
@@ -335,9 +365,7 @@ func _draw() -> void:
 		return
 
 	_world_transform()
-	if visual_slice:
-		PassArt.draw_backdrop(self)
-	else:
+	if not visual_slice:
 		var floor_texture := art.still("env_floor")
 		if floor_texture != null:
 			_draw_courtyard_depth()
@@ -370,10 +398,12 @@ func _draw() -> void:
 		for i in range(1, trails.size()):
 			if trails[i].distance_to(trails[i - 1]) < 95.0:
 				var alpha := 0.04 + float(i) * 0.028
-				draw_line(trails[i - 1], trails[i], Color(JADE, alpha), 1.6 + float(i) * 1.0, true)
+				var tint := PassArt.SWORD_BLUE if visual_slice else JADE
+				draw_line(_stage_point(trails[i - 1]), _stage_point(trails[i]),
+					Color(tint, alpha), 1.6 + float(i) * 1.0, true)
 
 	var facing: Vector2 = battle.facing
-	if visual_slice and pass_art.hero_pose(false) == "swing":
+	if visual_slice and pass_art.swing_left > 0.0 and pass_art.dash_left <= 0.0:
 		facing = pass_art.sword_direction
 	var side := -1.0 if facing.x < -0.12 else 1.0
 	var hero_frame := _hero_frame(side)
@@ -395,9 +425,9 @@ func _draw() -> void:
 	# 5. Unified contact shadows BEFORE bodies
 	for enemy in art_enemies:
 		var shadow_r := _visual_radius(enemy) * (2.1 if _major(enemy) else 1.25)
-		_contact_shadow(_origin() + enemy.pos * field_scale, field_scale, shadow_r)
+		_contact_shadow(_screen_foot(enemy.pos), _body_scale(enemy.pos), shadow_r)
 	if not hero_frame.is_empty():
-		_contact_shadow(_origin() + p * field_scale, field_scale, 18.0)
+		_contact_shadow(_screen_foot(p), _body_scale(p), 18.0)
 
 	# 6. Dash afterimages
 	if not reduced_effects and not hero_frame.is_empty():
@@ -405,7 +435,11 @@ func _draw() -> void:
 			var a: float = clampf(img.life / img.max_life, 0.0, 1.0) * 0.42
 			var f := PassArt.frame("dash", img.side < 0) if visual_slice else _hero_frame(img.side)
 			if not f.is_empty():
-				_draw_tinted_frame(f, _origin() + img.pos * field_scale, field_scale, Vector2.ONE, 0.0, Color(JADE.r, JADE.g, JADE.b, a))
+				var tint := PassArt.SWORD_BLUE if visual_slice else JADE
+				_draw_tinted_frame(f, _screen_foot(img.pos), _body_scale(img.pos), Vector2.ONE, 0.0, Color(tint, a))
+
+	if visual_slice:
+		pass_art.draw_fallen(self)
 
 	# 7. Y-sorted entity drawing (hero + enemies sorted by ground Y for natural 2.5D occlusion)
 	var draw_list: Array[Dictionary] = []
@@ -420,7 +454,7 @@ func _draw() -> void:
 	var pace := sin(travel * 0.12) if still_time < 0.16 else 0.0
 	for item in draw_list:
 		if item.is_hero:
-			_hero(_origin() + p * field_scale, field_scale, side, pace, battle.shield > 0, hero_frame)
+			_hero(_screen_foot(p), _body_scale(p), side, pace, battle.shield > 0, hero_frame)
 		else:
 			var e: Dictionary = item.enemy
 			_enemy(e, enemy_frames.get(e.id, {}))
@@ -439,25 +473,26 @@ func _draw() -> void:
 			var ratio: float = clampf(pt.life / pt.max_life, 0.0, 1.0)
 			var col: Color = pt.color
 			var sz: float = pt.size * (0.45 + 0.55 * ratio)
-			_draw_glow(pt.pos, sz * 2.6, Color(col.r, col.g, col.b, ratio * 0.48))
-			draw_circle(pt.pos, sz * 0.72, Color(col.lightened(0.45), ratio * 0.95), true, -1, true)
+			var spark := _stage_point(pt.pos)
+			_draw_glow(spark, sz * 2.6, Color(col.r, col.g, col.b, ratio * 0.48))
+			draw_circle(spark, sz * 0.72, Color(col.lightened(0.45), ratio * 0.95), true, -1, true)
 
 	# 9. Status overlays (HP bars, shields, freeze/burn) cleanly on top
 	for enemy in art_enemies:
 		_enemy_art_status(enemy)
 	if not hero_frame.is_empty():
 		if battle.shield > 0:
-			draw_set_transform(_origin() + p * field_scale, 0.0, Vector2(side, 1.0) * field_scale)
+			draw_set_transform(_screen_foot(p), 0.0, Vector2(side, 1.0) * _body_scale(p))
 			_hero_shield()
 		_world_transform()
-		_bar(p + Vector2(0, 20), 40, battle.hp / maxf(1.0, battle.max_hp), JADE)
+		_bar(_stage_point(p) + Vector2(0, 17.0 if visual_slice else 20.0), 40, battle.hp / maxf(1.0, battle.max_hp), JADE)
 	elif not art_enemies.is_empty():
 		_world_transform()
 
 	# 10. Floating damage numbers
 	for f in feedback:
 		var t: float = 1.0 - f.life / 0.68
-		var loc: Vector2 = f.pos + Vector2(0, -t * 28.0)
+		var loc: Vector2 = _stage_point(f.pos) + Vector2(0, -t * 28.0)
 		var col: Color = f.color
 		col.a = minf(1.0, f.life * 4.5)
 		var font_sz := 17 if f.get("big", false) else 14
@@ -516,6 +551,8 @@ func _draw_screen_vignette() -> void:
 	if boss_mood <= 0.01 and boss_flash <= 0.01:
 		return
 	var edge_a := boss_mood * (0.24 + 0.08 * sin(clock * 3.0)) + boss_flash * 0.28
+	if visual_slice:
+		edge_a *= 0.43
 	var vcol := Color(0.55, 0.06, 0.14, clampf(edge_a, 0.0, 0.48))
 	var strip := minf(size.x, size.y) * 0.14
 	# Soft gradient borders on all 4 viewport edges
@@ -569,18 +606,24 @@ func _slice_enemy_frame(e: Dictionary) -> Dictionary:
 	var left: bool = battle.hero_pos.x < p.x
 	if _major(e):
 		var bracing: bool = e.mode == "windup"
+		var striking: bool = e.mode == "charge"
 		for warning: Dictionary in battle.effects:
 			if warning.kind == "warn" and warning.has("sweep_direction"):
 				bracing = true
 				left = warning.sweep_direction.x < 0.0
 				break
-		var boss := PassArt.frame("windup" if bracing else "general", left)
+			if warning.kind == "ring" and warning.has("sweep_direction") and warning.max_life - warning.life < 0.14:
+				striking = true
+				left = warning.sweep_direction.x < 0.0
+		var boss := PassArt.frame("windup" if bracing or striking else "general", left)
 		boss.bracing = bracing
+		boss.striking = striking
 		return boss
 	if e.kind in ["wolf", "runner", "hound"]:
 		return PassArt.frame("wolf", left)
-	var soldier := PassArt.frame("soldier", left)
-	soldier.tint = Color(1.19, 1.12, 1.10)
+	var attacking := float(e.cd) > (1.32 if e.kind in ["mage", "shaman"] else 0.77)
+	var soldier := PassArt.frame("strike" if attacking else "soldier", left)
+	soldier.tint = Color(1.10, 1.05, 1.01)
 	match str(e.kind):
 		"brute":
 			soldier.density *= 0.83
@@ -595,7 +638,10 @@ func _slice_enemy_frame(e: Dictionary) -> Dictionary:
 func _contact_shadow(p: Vector2, scale_val: float, radius: float) -> void:
 	draw_set_transform(p, 0.0, Vector2(1.0, 0.45) * scale_val)
 	if visual_slice:
-		_draw_glow(Vector2(0, -1), radius * 2.7, Color(0.01, 0.02, 0.04, 0.83))
+		draw_set_transform(p, 0.21, Vector2(1.45, 0.39) * scale_val)
+		_draw_glow(Vector2(radius * 0.53, radius * 0.28), radius * 2.35, Color(0.007, 0.011, 0.022, 0.65))
+		draw_set_transform(p, 0.0, Vector2(1.0, 0.47) * scale_val)
+		_draw_glow(Vector2.ZERO, radius * 1.64, Color(0.007, 0.011, 0.022, 0.92))
 	else:
 		draw_circle(Vector2.ZERO, radius, Color(0.01, 0.04, 0.07, 0.68), true, -1, true)
 
@@ -612,14 +658,23 @@ func _hero(p: Vector2, s: float, side: float, pace: float, shielded: bool, frame
 		draw_circle(Vector2(0, 9), 17, Color("#031014b9"), true, -1, true)
 	# Subtle luminous hero locator ring under boots
 	_draw_glow(Vector2(0, 4), 28.0, Color(JADE.r, JADE.g, JADE.b, 0.24))
-	draw_arc(Vector2(0, 5), 22, 0.12 + clock * 0.4, 2.8 + clock * 0.4, 32, Color(JADE, 0.65), 1.4, true)
-	draw_arc(Vector2(0, 5), 22, 3.25 + clock * 0.4, 5.8 + clock * 0.4, 32, Color(GOLD, 0.62), 1.4, true)
+	if visual_slice:
+		draw_arc(Vector2(0, 5), 21, 0.13, 2.98, 28, Color("#b6dfff", 0.65), 1.5, true)
+	else:
+		draw_arc(Vector2(0, 5), 22, 0.12 + clock * 0.4, 2.8 + clock * 0.4, 32, Color(JADE, 0.65), 1.4, true)
+		draw_arc(Vector2(0, 5), 22, 3.25 + clock * 0.4, 5.8 + clock * 0.4, 32, Color(GOLD, 0.62), 1.4, true)
 	if not frame.is_empty():
 		var moving := battle != null and still_time < 0.16
 		var bounce := -absf(pace) * 3.2 * s if moving else sin(clock * 2.6) * 0.9 * s
 		var squash := Vector2(1.0 + absf(pace) * 0.04, 1.0 - absf(pace) * 0.03) if moving else Vector2(1.0 - sin(clock * 2.6) * 0.015, 1.0 + sin(clock * 2.6) * 0.02)
 		var tilt := pace * 0.06 * side if moving else 0.0
 		var tint := Color(1.55, 1.55, 1.55, 1.0) if (battle and float(battle.invuln) > 0.1 and int(clock * 24.0) % 2 == 0) else Color.WHITE
+		if visual_slice and battle:
+			if pass_art.hit_left > 0.0:
+				tint = tint.lerp(Color(1.46, 0.85, 0.75), pass_art.hit_left / 0.16)
+				tilt -= side * 0.13 * pass_art.hit_left / 0.16
+			tint *= night_pass.light_at((p - _origin()) / field_scale)
+			bounce *= 0.57
 		_draw_tinted_frame(frame, p + Vector2(0, bounce), s, squash, tilt, tint)
 		return
 	draw_set_transform(p + Vector2(0, (sin(clock * 2.4) * 0.6 - absf(pace) * 1.3) * s), 0.0, Vector2(side * s, s))
@@ -649,6 +704,9 @@ func _hero(p: Vector2, s: float, side: float, pace: float, shielded: bool, frame
 	draw_line(Vector2(-1, -25), Vector2(7, -19), Color("#fff1cd"), 0.8, true)
 
 func _hero_shield() -> void:
+	if visual_slice:
+		draw_arc(Vector2(0, -25), 29.0, 0.34, 2.81, 38, Color("#96dcff", 0.68), 1.45, true)
+		return
 	_draw_glow(Vector2(0, -16), 34.0, Color(JADE.r, JADE.g, JADE.b, 0.20))
 	draw_arc(Vector2(0, -16), 27.0, clock * 0.7, clock * 0.7 + TAU - 0.16, 54, Color(JADE, 0.85), 1.8, true)
 	draw_arc(Vector2(0, -16), 23.0, -clock * 0.9, -clock * 0.9 + TAU - 0.35, 42, Color(GOLD, 0.50), 1.0, true)
@@ -660,7 +718,8 @@ func _bar(p: Vector2, w: float, ratio: float, col: Color, h := 3.0) -> void:
 
 func _enemy(e: Dictionary, frame: Dictionary = {}) -> void:
 	var p: Vector2 = e.pos
-	var base := _origin() + p * field_scale
+	var base := _screen_foot(p)
+	var draw_scale := _body_scale(p)
 	var kind: String = str(e.kind)
 	var big := _major(e)
 	var elite := bool(e.get("elite", false))
@@ -677,28 +736,31 @@ func _enemy(e: Dictionary, frame: Dictionary = {}) -> void:
 		var tilt := 0.0
 		var tint: Color = frame.get("tint", Color.WHITE)
 		if mode == "windup" or frame.get("bracing", false):
-			var trem := sin(clock * 46.0) * 1.6 * field_scale
+			var trem := sin(clock * 46.0) * 1.6 * draw_scale
 			base.x += trem
 			anim_scale = Vector2(1.09, 0.90)
 			tint = Color(1.38, 0.88, 0.72, 1.0)
-		elif mode in ["charge", "leap"]:
+		elif mode in ["charge", "leap"] or frame.get("striking", false):
 			anim_scale = Vector2(1.12, 0.92)
-			bounce = -6.0 * field_scale
+			bounce = -6.0 * draw_scale
 			tilt = (-0.12 if battle.hero_pos.x < p.x else 0.12)
 		else:
-			bounce = -absf(step) * (4.2 if big else 3.0) * field_scale
+			bounce = -absf(step) * (4.2 if big else 3.0) * draw_scale
 			anim_scale = Vector2(1.0 + step * 0.035, 1.0 - step * 0.035)
 			tilt = step * (0.045 if big else 0.07)
 		if frozen:
 			tint = tint.lerp(Color(0.62, 0.92, 1.25, 1.0), 0.65)
 		if hit_flash:
 			tint = Color(1.9, 1.85, 1.75, 1.0)
+		if visual_slice:
+			tint *= night_pass.light_at(PassCamera.point(p))
+			tilt += 0.09 * signf(battle.hero_pos.x - p.x) if hit_flash else 0.0
 		# Extra magma glow behind boss1 sprite for towering presence
 		if big and not reduced_effects:
-			draw_set_transform(base + Vector2(0, -56.0 * field_scale), 0.0, Vector2.ONE * field_scale)
+			draw_set_transform(base + Vector2(0, -56.0 * draw_scale), 0.0, Vector2.ONE * draw_scale)
 			var pulse := 0.75 + 0.25 * sin(clock * 5.0)
 			_draw_glow(Vector2.ZERO, 84.0 * pulse, Color(1.0, 0.34, 0.14, 0.28 if mode != "windup" else 0.52))
-		_draw_tinted_frame(frame, base + Vector2(0, bounce), field_scale, anim_scale, tilt, tint)
+		_draw_tinted_frame(frame, base + Vector2(0, bounce), draw_scale, anim_scale, tilt, tint)
 		return
 
 	var s := radius / 12.0
@@ -762,7 +824,11 @@ func _enemy_windup(e: Dictionary) -> void:
 	var col := Color("#ff5544") if big else GOLD
 	var w := 12.0 if big else 6.0
 	var ortho := charge_dir.orthogonal() * w
-	draw_colored_polygon(PackedVector2Array([p - ortho, end - ortho, end + ortho, p + ortho]), Color(col, 0.22))
+	draw_colored_polygon(PackedVector2Array([_stage_point(p - ortho), _stage_point(end - ortho),
+		_stage_point(end + ortho), _stage_point(p + ortho)]), Color(col, 0.22))
+	p = _stage_point(p)
+	end = _stage_point(end)
+	charge_dir = p.direction_to(end)
 	draw_dashed_line(p, end, Color(col.lightened(0.25), 0.94), 2.4 if big else 1.8, 5.0, true, true)
 	draw_line(end, end - charge_dir.rotated(0.48) * 11.0, col.lightened(0.35), 2.0, true)
 	draw_line(end, end - charge_dir.rotated(-0.48) * 11.0, col.lightened(0.35), 2.0, true)
@@ -777,7 +843,7 @@ func _enemy_art_status(e: Dictionary) -> void:
 	var rim := _enemy_rim(e.kind, big, elite)
 	var s := radius / 12.0
 	var side := 1.0 if battle.hero_pos.x >= e.pos.x else -1.0
-	draw_set_transform(_origin() + e.pos * field_scale, 0.0, Vector2(side * s, s) * field_scale)
+	draw_set_transform(_screen_foot(e.pos), 0.0, Vector2(side * s, s) * _body_scale(e.pos))
 	_enemy_status(e, radius, rim, big, elite, true)
 
 func _enemy_status(e: Dictionary, radius: float, rim: Color, big: bool, elite: bool, has_art := false) -> void:
@@ -797,7 +863,9 @@ func _enemy_status(e: Dictionary, radius: float, rim: Color, big: bool, elite: b
 		var top_y := _sprite_top_offset(e, has_art)
 		var bar_w := maxf(68.0, radius * 3.8) if big else (maxf(34.0, radius * 2.4) if elite else maxf(24.0, radius * 2.0))
 		var bar_h := 5.0 if big else 2.8
-		_bar(e.pos + Vector2(0, -top_y), bar_w, float(e.hp) / maxf(1.0, e.max_hp), rim, bar_h)
+		if visual_slice:
+			top_y = (54.0 if e.kind in ["wolf", "runner", "hound"] else 83.0) * PassCamera.size_at(e.pos)
+		_bar(_stage_point(e.pos) + Vector2(0, -top_y), bar_w, float(e.hp) / maxf(1.0, e.max_hp), rim, bar_h)
 
 func _draw_thunder(p: Vector2, to: Vector2, remain: float) -> bool:
 	if reduced_effects:
@@ -844,8 +912,7 @@ func _draw_thunder(p: Vector2, to: Vector2, remain: float) -> bool:
 	return true
 
 func _effect(e: Dictionary) -> void:
-	if visual_slice and e.has("sweep_direction"):
-		PassArt.draw_sweep(self, e)
+	if visual_slice and PassArt.draw_ground_effect(self, e):
 		return
 	var p: Vector2 = e.get("pos", Vector2.ZERO)
 	var to: Vector2 = e.get("to", p)
@@ -855,6 +922,21 @@ func _effect(e: Dictionary) -> void:
 	var life := float(e.get("life", 1.0))
 	var max_life := maxf(0.01, float(e.get("max_life", 1.0)))
 	var remain := clampf(life / max_life, 0.0, 1.0) if is_finite(max_life) else 1.0
+	if visual_slice:
+		if kind == "shot" and e.get("source", "") in ["swordlance", "spirit", "blades"]:
+			var heading := Vector2(e.velocity).normalized()
+			if e.source == "swordlance":
+				PassArt.draw_sword(self, p, heading, r, remain)
+			else:
+				PassArt.draw_flying_blade(self, p, heading, r, remain)
+			return
+		r *= PassCamera.size_at(p)
+		if kind == "shot":
+			to = p + Vector2(e.get("velocity", to - p))
+		p = PassCamera.point(p)
+		to = PassCamera.point(to)
+		if kind in ["gem", "orb", "chest"]:
+			p.y -= 5.0
 	match kind:
 		"line":
 			if e.get("visual", "") == "thunder" and _draw_thunder(p, to, remain):
@@ -961,13 +1043,10 @@ func _effect(e: Dictionary) -> void:
 				if kind != "gem":
 					draw_arc(middle, h + 5.0, clock * 1.4, clock * 1.4 + TAU - 0.6, 40, Color(color.lightened(0.4), 0.85), 1.6, true)
 		"shot":
-			var dir: Vector2 = e.get("velocity", to - p)
+			var dir: Vector2 = (to - p) if visual_slice else e.get("velocity", to - p)
 			dir = dir.normalized()
 			if dir == Vector2.ZERO:
 				dir = Vector2.RIGHT
-			if visual_slice and e.get("source", "") == "swordlance":
-				PassArt.draw_sword(self, p, dir, r)
-				return
 			if visual_slice and e.get("friendly", false):
 				color = color.lerp(PassArt.SWORD_BLUE, 0.62)
 			var tail := p - dir * (r * 2.4 + 10.0)

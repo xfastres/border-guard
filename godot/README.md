@@ -20,7 +20,7 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 
 主菜单选「关隘试战 · 视觉样板」，或运行 `.\scripts\godot.cmd --path godot -- --visual-slice`。新检出可先在 Godot 编辑器打开工程导入贴图。WASD 或方向键走位，E / 空格冲刺，R 爆发，剑气自动出手。试战从第 5 波开始并在这一波结算，支持重试。试战成绩不进入传承。
 
-[资源、取舍与验证记录](../docs/godot/visual-slice/README.md)
+[本轮美术资源、接入情况与验证](../docs/godot/visual-slice/night-pass-art.md) · [第一轮样板记录](../docs/godot/visual-slice/README.md)
 
 ## 从玩法找到实现
 

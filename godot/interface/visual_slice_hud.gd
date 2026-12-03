@@ -7,6 +7,7 @@ const GOLD := Color("#d6b483")
 const MUTED := Color("#a9b8bd")
 const PAPER := Color("#f3e5cd")
 const BLUE := Color("#80c9eb")
+const LIFE := Color("#5dbda8")
 const RED := Color("#e14e50")
 
 var game
@@ -14,10 +15,12 @@ var sword: Button
 var dash: Button
 var burst: Button
 var pause: Button
-var portrait := Art.portrait()
+var portrait := Art.PORTRAIT
 var hint: Label
 var hint_left := 0.0
-var plate := UI.box(Color("#0d131de9"), Color("#615442"), 0)
+var plate := UI.box(Color("#0b101bf2"), Color("#6e5d47"), 3)
+var cooldowns: Array[float] = [0.0, 0.0, 0.0]
+var cooldown_peak: Array[float] = [0.0, 0.0, 0.0]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -43,6 +46,7 @@ func _button(value: String, action: Callable, icon_index := -1) -> Button:
 	button.add_theme_stylebox_override("hover", UI.box(Color("#213443"), GOLD, 9))
 	button.add_theme_stylebox_override("pressed", UI.box(Color("#294358"), BLUE, 9))
 	button.add_theme_stylebox_override("disabled", UI.box(Color("#151a22f0"), Color("#554b43"), 9))
+	button.add_theme_color_override("font_disabled_color", Color("#a7aaa9"))
 	if icon_index >= 0:
 		var icon := AtlasTexture.new()
 		icon.atlas = ICONS
@@ -55,11 +59,11 @@ func _button(value: String, action: Callable, icon_index := -1) -> Button:
 
 func _layout() -> void:
 	var mid := size.x * 0.5
-	var bottom := size.y - 76.0
+	var bottom := size.y - 78.0
 	for i in 3:
 		var button: Button = [sword, dash, burst][i]
 		button.position = Vector2(mid - 204.0 + i * 138.0, bottom)
-		button.size = Vector2(130.0, 50.0)
+		button.size = Vector2(130.0, 47.0)
 	pause.position = Vector2(size.x - 130.0, 27.0)
 	pause.size = Vector2(106.0, 40.0)
 	game.speed_button.position = Vector2(size.x - 219.0, 27.0)
@@ -78,7 +82,13 @@ func _process(delta: float) -> void:
 
 func refresh() -> void:
 	var battle = game.battle
-	sword.text = "剑气  自动"
+	var rate: float = battle.stats.get("aspd", 1.0) + (0.8 if battle.ult_timer > 0.0 else 0.0)
+	cooldowns[0] = maxf(0.0, float(battle.attacks.timers.get("swordlance", 0.0)) / maxf(0.01, rate))
+	cooldowns[1] = battle.dash_cd
+	cooldowns[2] = battle.ult_cd
+	for i in cooldowns.size():
+		cooldown_peak[i] = 0.0 if cooldowns[i] <= 0.0 else maxf(cooldown_peak[i], cooldowns[i])
+	sword.text = "剑气  自动" if cooldowns[0] <= 0.0 else "剑气 %.1f" % cooldowns[0]
 	dash.text = "冲刺  E" if battle.dash_cd <= 0.0 else "冲刺 %.1f" % battle.dash_cd
 	burst.text = "爆发  R" if battle.ult_cd <= 0.0 else "爆发 %.1f" % battle.ult_cd
 	dash.disabled = battle.dash_cd > 0.0
@@ -91,31 +101,35 @@ func _draw() -> void:
 	var battle = game.battle
 	var top := Vector2(24.0, 22.0)
 	var clock := "%02d:%02d" % [floori(battle.elapsed / 60.0), int(battle.elapsed) % 60]
-	_panel(Rect2(top, Vector2(247.0, 69.0)))
-	_text(top + Vector2(15.0, 26.0), "残关 · 夜守", 17, GOLD, game.serif)
-	_text(top + Vector2(15.0, 54.0), "第 %02d / 30 波" % battle.wave, 19, PAPER)
-	_text(top + Vector2(148.0, 26.0), clock, 17, MUTED)
-	_text(top + Vector2(148.0, 53.0), "击退 %d" % battle.kills, 15, MUTED)
+	_panel(Rect2(top, Vector2(236.0, 92.0)))
+	_text(top + Vector2(15.0, 25.0), "残关 · 夜守", 18, GOLD, game.serif)
+	_text(top + Vector2(154.0, 25.0), clock, 17, MUTED)
+	_text(top + Vector2(15.0, 53.0), "第 %02d / 30 波" % battle.wave, 20, PAPER)
+	_text(top + Vector2(154.0, 52.0), "击退 %d" % battle.kills, 15, MUTED)
+	draw_line(top + Vector2(14.0, 62.0), top + Vector2(221.0, 62.0), Color(GOLD, 0.22))
+	_text(top + Vector2(15.0, 82.0), "金币   %d" % game.campaign.gold, 15, GOLD)
+	_text(top + Vector2(147.0, 82.0), "修为 Lv.%d" % game.campaign.level, 14, MUTED)
 	_draw_vitals(battle)
 	_draw_boss(battle)
+	_draw_cooldowns()
 	_text(Vector2(size.x - 220.0, size.y - 56.0), "WASD / 方向键移动", 16, PAPER)
 	_text(Vector2(size.x - 220.0, size.y - 31.0), "左键指路  ·  F11 全屏", 15, MUTED)
 
 func _draw_vitals(battle) -> void:
-	var pos := Vector2(24.0, size.y - 102.0)
-	_panel(Rect2(pos, Vector2(307.0, 79.0)))
-	var portrait_box := Rect2(pos + Vector2(7.0, 7.0), Vector2(65.0, 65.0))
-	draw_rect(portrait_box, Color("#252934"))
+	var pos := Vector2(24.0, size.y - 112.0)
+	_panel(Rect2(pos, Vector2(316.0, 88.0)))
+	var portrait_box := Rect2(pos + Vector2(8.0, 8.0), Vector2(72.0, 72.0))
+	draw_rect(portrait_box, Color("#202f40"))
 	draw_texture_rect(portrait, portrait_box, false)
 	draw_rect(portrait_box, Color("#ae8d60"), false, 1.0)
-	_text(pos + Vector2(84.0, 23.0), "关隘剑修", 18, GOLD, game.serif)
+	_text(pos + Vector2(96.0, 25.0), "关隘剑修", 18, GOLD, game.serif)
 	var fill := clampf(float(battle.hp) / maxf(1.0, battle.max_hp), 0.0, 1.0)
-	var bar := Rect2(pos + Vector2(84.0, 33.0), Vector2(208.0, 12.0))
-	_meter(bar, fill, Color("#68a8bb") if fill > 0.25 else RED)
+	_meter(Rect2(pos + Vector2(96.0, 34.0), Vector2(205.0, 11.0)), fill, LIFE if fill > 0.25 else RED)
+	var ward_ratio := clampf(float(battle.shield) / maxf(1.0, battle.max_hp), 0.0, 1.0)
+	_meter(Rect2(pos + Vector2(96.0, 50.0), Vector2(205.0, 6.0)), ward_ratio, BLUE)
 	var life := "气血  %d / %d" % [ceili(battle.hp), ceili(battle.max_hp)]
-	_text(pos + Vector2(84.0, 65.0), life, 16, PAPER)
-	if battle.shield > 0.0:
-		_text(pos + Vector2(230.0, 65.0), "+%d 盾" % ceili(battle.shield), 15, BLUE)
+	_text(pos + Vector2(96.0, 76.0), life, 16, PAPER)
+	_text(pos + Vector2(236.0, 76.0), "护盾 %d" % ceili(battle.shield), 14, BLUE if battle.shield > 0.0 else MUTED)
 
 func _draw_boss(battle) -> void:
 	for enemy: Dictionary in battle.enemies:
@@ -124,13 +138,22 @@ func _draw_boss(battle) -> void:
 		var pos := Vector2(size.x * 0.5 - 237.0, 21.0)
 		_panel(Rect2(pos, Vector2(474.0, 64.0)))
 		_text(pos + Vector2(17.0, 27.0), "镇关妖将", 21, PAPER, game.serif)
+		if enemy.get("frenzied", false):
+			_text(pos + Vector2(129.0, 26.0), "狂暴", 16, RED.lightened(0.32))
 		var fill := clampf(float(enemy.hp) / maxf(1.0, enemy.max_hp), 0.0, 1.0)
 		_text(pos + Vector2(412.0, 26.0), "%d%%" % ceili(fill * 100.0), 16, GOLD)
 		_meter(Rect2(pos + Vector2(17.0, 39.0), Vector2(440.0, 11.0)), fill, RED)
-		for i in range(1, 4):
-			var marker := pos + Vector2(17.0 + i * 110.0, 39.0)
-			draw_line(marker, marker + Vector2(0.0, 11.0), Color("#0b101bba"), 2.0)
+		var marker := pos + Vector2(237.0, 38.0)
+		draw_line(marker, marker + Vector2(0.0, 13.0), Color("#e6b59a"), 1.5)
 		break
+
+func _draw_cooldowns() -> void:
+	var buttons := [sword, dash, burst]
+	for i in buttons.size():
+		var button: Button = buttons[i]
+		var fill := 1.0 - clampf(cooldowns[i] / maxf(0.01, cooldown_peak[i]), 0.0, 1.0)
+		_meter(Rect2(button.position + Vector2(1.0, 51.0), Vector2(button.size.x - 2.0, 4.0)),
+			fill, GOLD if i == 2 else BLUE)
 
 func _text(pos: Vector2, value: String, pixels: int, color: Color, font: Font = null) -> void:
 	var face := font if font != null else get_theme_default_font()

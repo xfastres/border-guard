@@ -2,6 +2,7 @@ extends SceneTree
 
 const Battle := preload("res://combat/battle.gd")
 const Main := preload("res://main.tscn")
+const Camera := preload("res://art/pass_projection.gd")
 const STEP := 1.0 / 60.0
 
 var game
@@ -20,6 +21,7 @@ func _run() -> void:
 	capture = "--capture" in OS.get_cmdline_user_args()
 	game = Main.instantiate()
 	root.add_child(game)
+	game.sound.muted = true
 	game.set_physics_process(false)
 	game.arena.set_process(false)
 	game._start_visual_slice()
@@ -29,7 +31,9 @@ func _run() -> void:
 	_check(game.battle.stats.get("skills", {}).has("swordlance"), "practice uses the wind build")
 	_check(game.slice_hud.sword.is_inside_tree() and game.slice_hud.dash.is_inside_tree()
 		and game.slice_hud.burst.is_inside_tree(), "three skill controls are visible")
-	_check(game.arena._hero_frame(1.0).texture != null, "the hero atlas is imported")
+	_check(game.arena.night_pass.visible, "the W5 arena uses the modular scene")
+	_check(game.arena._hero_frame(1.0).texture.resource_path.ends_with("/hero_idle.png"), "the new swordsman is imported")
+	_check_projection_and_movement()
 	game.slice_hud.dash.pressed.emit()
 	game.arena._process(STEP)
 	_check(game.battle.dash_cd > 0.0 and game.arena.pass_art.hero_pose(false) == "dash", "dash uses the dash pose")
@@ -39,16 +43,40 @@ func _run() -> void:
 	game._start_visual_slice()
 	game.arena._process(0.0)
 	await _play_wave()
+	_check(game.screen == "ending" and not game.battle.result.is_empty(), "W5 reaches the real settlement screen")
+	if game.screen == "ending":
+		print("W5 practice settled: %s at %.2fs with %d kills" % [game.battle.result, game.battle.elapsed, game.battle.kills])
 	game._title()
 	game.begin_run(2026)
 	_check(not game.visual_slice and game.campaign.wave == 1 and game.campaign.choice == "starter",
 		"ordinary campaign enters W1 and uses ordinary visuals")
 	if failures == 0:
-		print("Visual slice test passed: W5, three controls, dash pose, sword cast, enemy mix, matching fan damage, and campaign isolation.")
+		print("PASS W5 visual slice: modular stage, projection, walking, dash, burst, sword cast, enemy mix, fan damage, and campaign isolation.")
 	game.queue_free()
 	await process_frame
 	await process_frame
 	quit(1 if failures else 0)
+
+func _check_projection_and_movement() -> void:
+	var arena = game.arena
+	var old_shake: Vector2 = arena.shake_offset
+	arena.shake_offset = Vector2(4.0, -3.0)
+	for y in [38.4, 300.0, 561.6]:
+		for x in [38.4, 480.0, 921.6]:
+			var world := Vector2(x, y)
+			_check(arena.arena_point(arena._screen_foot(world)).distance_to(world) < 0.02,
+				"click-to-walk matches ground projection at %s" % world)
+	var far := Camera.size_at(Vector2(480.0, 38.4))
+	var near := Camera.size_at(Vector2(480.0, 561.6))
+	_check(near > far * 1.4, "near actors are materially larger than distant actors")
+	arena.shake_offset = old_shake
+	var start: Vector2 = game.battle.hero_pos
+	Input.action_press("ui_right")
+	game._physics_process(STEP)
+	Input.action_release("ui_right")
+	arena._process(STEP)
+	_check(game.battle.hero_pos.x > start.x, "right input moves the real Battle hero")
+	_check(arena._hero_frame(1.0).texture.resource_path.ends_with("/hero_run.png"), "movement drives the running pose")
 
 func _check_warnings() -> void:
 	var battle := Battle.new()
@@ -80,7 +108,7 @@ func _play_wave() -> void:
 	var saw_fan := false
 	var captured_wave := false
 	var captured_fan := false
-	for tick in 2400:
+	for tick in 7200:
 		if game.screen == "reward":
 			for node in game.find_children("*", "Button", true, false):
 				if node.has_meta("action_id") and not node.disabled:
@@ -91,6 +119,7 @@ func _play_wave() -> void:
 			break
 		var battle = game.battle
 		var active_fan: Dictionary = {}
+		var sword_in_flight := false
 		var boss: Dictionary = {}
 		var squad := {}
 		for enemy: Dictionary in battle.enemies:
@@ -98,32 +127,42 @@ func _play_wave() -> void:
 				boss = enemy
 			squad[enemy.kind] = true
 		for fx: Dictionary in battle.effects:
+			if fx.kind == "shot" and fx.get("source", "") == "swordlance":
+				sword_in_flight = sword_in_flight or fx.pos.distance_to(battle.hero_pos) > 45.0
 			if fx.kind == "warn" and fx.has("sweep_direction"):
 				active_fan = fx
-				break
 		saw_soldier = saw_soldier or squad.has("slime")
 		saw_wolf = saw_wolf or squad.has("wolf")
 		saw_boss = saw_boss or not boss.is_empty()
 		saw_cast = saw_cast or game.arena.pass_art.swing_left > 0.0
 		saw_fan = saw_fan or not active_fan.is_empty()
 
-		if capture and not captured_wave and battle.elapsed >= 4.2 and battle.enemies.size() >= 4 and squad.has("wolf") \
-				and squad.has("slime") and game.arena.pass_art.swing_left > 0.045:
+		var clear_silhouette: bool = boss.is_empty() or boss.pos.distance_to(battle.hero_pos) > 96.0
+		if capture and not captured_wave and battle.elapsed >= 3.4 and battle.enemies.size() >= 4 and squad.has("slime") \
+				and clear_silhouette and sword_in_flight and game.arena.pass_art.swing_left > 0.045:
 			await _capture("w5-sword-strike")
 			captured_wave = true
-		if capture and not captured_fan and not active_fan.is_empty() and active_fan.life < 0.36:
+		if capture and not captured_fan and not active_fan.is_empty() and active_fan.life < 0.32 \
+				and active_fan.pos.distance_to(battle.hero_pos) > 51.0:
 			await _capture("w5-general-sweep")
 			captured_fan = true
-		if saw_cast and saw_fan and saw_soldier and saw_wolf and saw_boss \
-				and (not capture or (captured_wave and captured_fan)):
-			break
 
 		if not active_fan.is_empty():
 			var position: Vector2 = active_fan.pos
 			var aim: Vector2 = active_fan.sweep_direction
 			battle.set_goal(battle.bound(position + aim.orthogonal() * 84.0, 1.2))
+		elif capture and not captured_wave:
+			battle.set_goal(Vector2(350.0, 388.0))
 		elif not boss.is_empty():
-			battle.set_goal(battle.bound(Vector2(boss.pos) + Vector2(30.0, 0.0), 1.2))
+			if not saw_fan or (capture and not captured_fan):
+				battle.set_goal(battle.bound(Vector2(boss.pos) + Vector2(30.0, 0.0), 1.2))
+			else:
+				var offset := Vector2.from_angle(float(battle.elapsed) * 1.7) * 92.0
+				battle.set_goal(battle.bound(Vector2(boss.pos) + offset, 1.2))
+		elif not battle.enemies.is_empty() and (not capture or captured_wave):
+			var target: Dictionary = battle.target(battle.hero_pos, 100.0)
+			if not target.is_empty():
+				battle.set_goal(battle.bound(Vector2(target.pos) + Vector2(68.0, 0.0), 1.2))
 		else:
 			battle.set_goal(Vector2(309.0, 320.0))
 		game._physics_process(STEP)
