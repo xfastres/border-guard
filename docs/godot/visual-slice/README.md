@@ -33,6 +33,11 @@
 
 ## 运行与截图
 
+[下载 Windows x64 试玩包](https://github.com/xfastres/border-guard/actions/runs/47013627857/artifacts/15674128750)。整包解压后双击 `Play-Visual-Slice.cmd`，或打开 `BorderGuard.exe` 从主菜单进入试战。
+
+- [挥剑与群敌围攻 · 1440 × 900](w5-sword-strike.png)
+- [镇关妖将扇形蓄力 · 1440 × 900](w5-general-sweep.png)
+
 在仓库根目录打开 `godot/project.godot`，导入后运行主场景。以下命令沿用仓库 Godot 启动脚本。
 
 ```powershell
@@ -42,6 +47,10 @@
 ```
 
 抓帧来自实时游戏视口，输出到 `godot/build/evidence/`。截图包含挥剑与群敌、妖将扇形蓄力两个时刻。
+
+## 验证记录
+
+Godot 4.7.2 通过原生 30 波流程、战斗、神通、路线、贴图导入、客户端启动与第 5 波样板检查。第 5 波验证了正常刷怪、剑气施放、冲刺、爆发、扇形边界及练习存档隔离。两张图片来自同一版游戏视口。Windows x64 已导出，检查了可执行文件、PCK、启动脚本和许可文件。Linux 图形抓帧进程退出时报告两个对象释放警告。Windows 本机交互和最新参考图的逐项对照待验证。[运行记录](https://github.com/xfastres/border-guard/actions/runs/47013627857)
 
 ## 待试玩验证
 
