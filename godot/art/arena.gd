@@ -105,10 +105,10 @@ func _build_glow_texture() -> void:
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
 	glow_texture = ImageTexture.create_from_image(img)
 
-func set_visual_slice(enabled: bool, review_ratio := 0, pitch := SpaceCamera.DEFAULT_ANGLE) -> void:
+func set_visual_slice(enabled: bool, review_ratio := 0, pitch := 0, framing := SpaceCamera.DEFAULT_FRAMING) -> void:
 	visual_slice = enabled
 	graybox_ratio = review_ratio if enabled and review_ratio in SpaceGraybox.RATIOS else 0
-	space_stage = SpaceGraybox.new(pitch, "--space-grid" in OS.get_cmdline_user_args()) if graybox_ratio > 0 else null
+	space_stage = SpaceGraybox.new(pitch, "--space-grid" in OS.get_cmdline_user_args(), framing) if graybox_ratio > 0 else null
 	pass_projection = space_stage.camera if space_stage != null else PassCamera
 	graybox_hero_occluded = false
 	night_pass.hide()
@@ -544,7 +544,6 @@ func _draw() -> void:
 
 	if graybox:
 		_world_transform()
-		space_stage.draw_foreground(self)
 		if graybox_hero_occluded:
 			space_stage.draw_occluded_hero(self, p, graybox_ratio)
 		_draw_graybox_matte()

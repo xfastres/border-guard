@@ -25,15 +25,15 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 ## 阶段一 · 镜头与空间灰盒
 
 ```powershell
-.\scripts\godot.cmd --path godot --resolution 1600x900 -- --space-graybox=22 --space-pitch=25
+.\scripts\godot.cmd --path godot --resolution 1600x900 -- --space-graybox=22 --space-framing=65
 .\scripts\godot.cmd --headless --path godot --script res://tests/space_graybox_test.gd
 .\scripts\godot.cmd --path godot --resolution 1600x900 --script res://tests/space_graybox_test.gd -- --capture
 .\scripts\godot.cmd --path godot --resolution 1600x900 --script res://tests/space_graybox_test.gd -- --play-layout
 ```
 
-首条命令进入可操作的 W5 试战。镜头可选相对地面的 25°、30°、35° 俯角，默认 25°。主角起始画面高度可选 20%、22% 或 25%，默认 22%。所有角度均使用 16:9 战场，并按原战斗接触半径投影到地面。加 `--space-grid` 可显示原战区网格和接触圆。正常走位使用 WASD、方向键或左键。
+首条命令进入可操作的 W5 试战。取景可选 `57`、`65`、`70`，对应 R2 的 25°、R3 的 30° 和 33°。默认取景是 65%。沿用 R2 的人物尺寸基准和默认 22 档。取景只改变投影，普通 W5 试战使用 R2 的开局战斗坐标。地面覆盖整个前景，默认隐藏标线。加 `--space-grid` 可显示战区边界、网格和接触圆。正常走位使用 WASD、方向键或左键。
 
-第三条命令把第二轮截图写入 `godot/build/evidence/space-r2/`，并在控制台输出实际帧缓冲像素测量。三种镜头使用同一组战斗坐标。默认镜头下主角脚底在画面 35% / 75% 处，Boss 脚底在 78% / 67% 处。角度比较帧隐藏 HUD，Boss 标准构图保留游戏原有 HUD。
+第三条命令把 R3 截图写入 `godot/build/evidence/space-r3/`，并对同一组战斗坐标输出实际帧缓冲像素测量。地面占比沿 X=58% 取样，从中央墙脚的首个地面像素量至画面底部。三档实测为 57.1%、65.0%、70.0%。在 65% 取景下，主角脚底在画面 38% / 75% 处，Boss 脚底在 78% / 68% 处，轮廓高度分别为 200 和 376 像素。取景对比隐藏 HUD，Boss 标准构图保留游戏原有 HUD。
 
 第四条命令在 W5 正常刷出 Boss 后设置一次测试站位，随后开放全部战斗操作。同一脚本的 `-- --walk` 录制由远到近的方向键走位，`-- --occlude` 录制与原生 W5 Boss 的前后交错。两段可配合 Godot Movie Maker 以 1600×900、30 FPS 录制，每帧推进两个 60 Hz 战斗步。Boss 和敌人仍按脚底深度排序。当前方角色挡住主角上半身时，灰盒补绘主角细轮廓和脚底短线。
 

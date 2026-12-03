@@ -5,9 +5,9 @@ const Camera := preload("res://art/space_projection.gd")
 const Graybox := preload("res://art/space_graybox.gd")
 const STEP := 1.0 / 60.0
 const SOLDIER_FEET := [
-	Vector2(0.565, 0.52), Vector2(0.565, 0.70), Vector2(0.266, 0.648),
-	Vector2(0.366, 0.548), Vector2(0.444, 0.608), Vector2(0.479, 0.692),
-	Vector2(0.639, 0.568), Vector2(0.687, 0.695), Vector2(0.794, 0.693),
+	Vector2(0.522, 0.508), Vector2(0.522, 0.692), Vector2(0.430, 0.668),
+	Vector2(0.456, 0.556), Vector2(0.484, 0.611), Vector2(0.602, 0.664),
+	Vector2(0.639, 0.530), Vector2(0.673, 0.636), Vector2(0.721, 0.686),
 ]
 const HERO_PIXELS := 0
 const BOSS_PIXELS := 1
@@ -33,6 +33,7 @@ func _run() -> void:
 	palettes = [_figure_palette(Graybox.HERO), _figure_palette(Graybox.BOSS), _figure_palette(Graybox.ENEMY)]
 	if "--capture" in args:
 		await _comparison_stills()
+		await _check_rendered_guides()
 	elif "--walk" in args:
 		await _walk()
 	elif "--occlude" in args:
@@ -46,8 +47,9 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 func _check_space() -> void:
-	for angle: int in Camera.ANGLES:
-		game._start_visual_slice(Graybox.DEFAULT_RATIO, angle)
+	var baseline := Camera.new(25, Camera.CURRENT_FRAMING)
+	for framing: int in Camera.FRAMING_PITCH:
+		game._start_visual_slice(Graybox.DEFAULT_RATIO, 0, framing)
 		game.arena._process(0.0)
 		var arena = game.arena
 		var camera: Camera = arena.space_stage.camera
@@ -59,7 +61,13 @@ func _check_space() -> void:
 			"review uses isolated W5 practice")
 		_check(not arena.night_pass.visible and not arena.landscape_display.visible,
 			"the graybox displays its own geometry")
-		_check(camera.point(start).distance_to(Camera.HERO_FEET) < 0.01, "start feet at 35%, 75%")
+		_check(arena.space_stage.guides == ("--space-grid" in OS.get_cmdline_user_args()),
+			"the grid starts hidden unless requested")
+		_check(baseline.point(start).distance_to(Camera.R2_HERO_FEET) < 0.01,
+			"the live W5 spawn retains its original world position")
+		_check(is_equal_approx(camera.hero_anchor_scale, baseline.hero_anchor_scale)
+			and is_equal_approx(camera.boss_anchor_scale, baseline.boss_anchor_scale),
+			"model dimensions remain anchored to R2")
 		var far: Vector2 = battle.bound(Vector2(480, 0), 1.2)
 		var near: Vector2 = battle.bound(Vector2(480, 600), 1.2)
 		_check(camera.size_at(near) > camera.size_at(far) * 1.48, "near soldiers grow under perspective")
@@ -69,7 +77,7 @@ func _check_space() -> void:
 				var world := Vector2(x, y)
 				var foot: Vector2 = arena._screen_foot(world)
 				_check(arena.arena_point(foot).distance_to(world) < 0.02,
-					"click and foot round trip at %d degrees at %s" % [angle, world])
+					"click and foot round trip in framing %d at %s" % [framing, world])
 		var enemy: Dictionary = battle.spawn("slime", "east", 1.0, Vector2(490, 285))
 		var radius: float = enemy.radius
 		var rim := camera.fan(enemy.pos, radius, 0.0, TAU, 24)
@@ -81,7 +89,7 @@ func _check_space() -> void:
 		for offset in [Vector2(70, 0), Vector2(98, 0), Vector2(0, 40)]:
 			var world: Vector2 = arena.arena_point(arena._screen_foot(warning.pos + offset))
 			_check(battle.warning_hits(warning, world) == (offset == Vector2(70, 0)),
-				"fan hit and miss match the screen at %d degrees" % angle)
+				"fan hit and miss match the screen in framing %d" % framing)
 		arena.shake_offset = Vector2.ZERO
 		Input.action_press("ui_up")
 		game._physics_process(STEP)
@@ -93,25 +101,23 @@ func _check_space() -> void:
 	_check(game.arena.graybox_ratio == 0 and game.campaign.wave == 1,
 		"standard campaign resets the review camera")
 
-func _start_review(ratio := Graybox.DEFAULT_RATIO, angle := Camera.DEFAULT_ANGLE, hud := false) -> void:
-	game._start_visual_slice(ratio, angle)
+func _start_review(framing := Camera.DEFAULT_FRAMING, hud := false) -> void:
+	game._start_visual_slice(Graybox.DEFAULT_RATIO, 0, framing)
 	game.overlay.visible = hud
 	game.arena.reduced_effects = true
 
 func _comparison_stills() -> void:
-	for angle: int in Camera.ANGLES:
-		await _capture("BG-Stage1-R2-Camera-%d" % angle, Graybox.DEFAULT_RATIO, angle)
-	for ratio: int in Graybox.RATIOS:
-		if ratio != Graybox.DEFAULT_RATIO:
-			await _capture("BG-Stage1-R2-Player-%d" % ratio, ratio, Camera.DEFAULT_ANGLE)
-	await _capture("BG-Stage1-R2-Boss-Layout", Graybox.DEFAULT_RATIO, Camera.DEFAULT_ANGLE, true)
+	await _capture("BG-Stage1-R3-Framing-Current", Camera.CURRENT_FRAMING)
+	await _capture("BG-Stage1-R3-Framing-65", 65)
+	await _capture("BG-Stage1-R3-Framing-70", 70)
+	await _capture("BG-Stage1-R3-Boss-Layout", Camera.DEFAULT_FRAMING, true)
 
-func _capture(label: String, ratio: int, angle: int, hud := false) -> void:
-	_start_review(ratio, angle, hud)
-	var anchor := Camera.new(Camera.DEFAULT_ANGLE)
+func _capture(label: String, framing: int, hud := false) -> void:
+	_start_review(framing, hud)
+	var anchor := Camera.new()
 	var battle = game.battle
-	# One set of fight coordinates across angles. The normal W5 spawn plan belongs to play.
-	battle.hero_pos = anchor.hero_start
+	# Every framing shows the same fight coordinates, independent of the live W5 spawns.
+	battle.hero_pos = anchor.unproject(Camera.STAGE_HERO_FEET)
 	var boss: Dictionary = battle.spawn("boss1", "east", 1.0, anchor.boss_start)
 	var soldiers: Array[Dictionary] = []
 	for foot: Vector2 in SOLDIER_FEET:
@@ -128,29 +134,64 @@ func _capture(label: String, ratio: int, angle: int, hud := false) -> void:
 	var major := _measure(image, boss_foot, BOSS_PIXELS)
 	var far := _measure(image, game.arena._screen_foot(soldiers[0].pos), SOLDIER_PIXELS)
 	var near := _measure(image, game.arena._screen_foot(soldiers[1].pos), SOLDIER_PIXELS)
-	_check(major.size.y >= 342 and major.size.y <= 387, "measured Boss silhouette lies within 38–43%")
+	var ground_top := _measure_ground_top(image, game.arena.space_stage.camera)
+	var ground_share := (Camera.VIEW.y - ground_top) / Camera.VIEW.y * 100.0
+	_check(absf(ground_share - framing) <= 0.5, "measured floor share matches the frame preset")
 	_check(absf(hero.end.y - hero_foot.y) <= 1.5 and absf(major.end.y - boss_foot.y) <= 1.5,
 		"measured body pixels meet the projected ground anchor")
-	if angle == Camera.DEFAULT_ANGLE:
-		_check(absi(hero.size.y - 9 * ratio) <= 1, "actual player pixel height matches the %d%% comparison" % ratio)
+	if framing == Camera.DEFAULT_FRAMING:
+		_check(hero.size.y >= 171 and hero.size.y <= 216, "standard player measures 19–24%")
+		_check(major.size.y >= 306 and major.size.y <= 387, "standard Boss measures 34–43%")
+		_check(hero_foot.distance_to(Camera.STAGE_HERO_FEET) < 1.5 and boss_foot.distance_to(Camera.STAGE_BOSS_FEET) < 1.5,
+			"standard formation is at 38% / 75% and 78% / 68%")
 	_check(near.size.y > far.size.y + 14 and far.size.y > 55, "same soldier measures taller at the nearer depth")
 	for x in [0, 1599]:
 		_check(image.get_pixel(x, 650).v >= 0.25 and image.get_pixel(x, 850).v >= 0.25,
 			"continuous ground fills both foreground sides")
 	print("PIXELS " + JSON.stringify({
-		"shot": label, "angle": angle, "ratio_label": ratio, "player": hero.size.y, "boss": major.size.y,
+		"shot": label, "angle": game.arena.space_stage.camera.angle, "player": hero.size.y, "boss": major.size.y,
+		"ground_start_y": ground_top, "ground_share": ground_share,
 		"player_feet": [roundi(hero_foot.x), hero.end.y], "boss_feet": [roundi(boss_foot.x), major.end.y],
 		"far_soldier": far.size.y, "near_soldier": near.size.y
 	}))
-	var directory := ProjectSettings.globalize_path("res://build/evidence/space-r2")
+	var directory := ProjectSettings.globalize_path("res://build/evidence/space-r3")
 	DirAccess.make_dir_recursive_absolute(directory)
 	_check(image.save_png(directory.path_join(label + ".png")) == OK, "saved " + label)
+
+func _measure_ground_top(image: Image, camera: Camera) -> int:
+	# The center-right scanline crosses the middle wall and a clear strip of courtyard.
+	const SAMPLE_X := 928
+	var edge_y := roundi(camera.point(Vector2(Camera.LOOK_AT.x, Camera.CENTER_WALL_FOOT_Y)).y)
+	var top := edge_y + 22
+	for y in range(top, edge_y - 22, -1):
+		var pixel := image.get_pixel(SAMPLE_X, y)
+		if pixel.r8 < Graybox.FAR_GROUND.r8 - 1 or pixel.r8 > Graybox.NEAR_GROUND.r8 + 1 \
+				or pixel.b8 < Graybox.FAR_GROUND.b8 - 1 or pixel.b8 > Graybox.NEAR_GROUND.b8 + 1:
+			break
+		top = y
+	return top
+
+func _check_rendered_guides() -> void:
+	_start_review()
+	var stage: Graybox = game.arena.space_stage
+	stage.guides = false
+	game.arena._process(0.0)
+	var normal := await _framebuffer()
+	stage.guides = true
+	game.arena._process(0.0)
+	var debug := await _framebuffer()
+	if normal == null or debug == null:
+		return
+	var sample := Vector2i(stage.camera.point(Vector2(480, 200)).round())
+	_check(normal.get_pixelv(sample).v + 0.07 < debug.get_pixelv(sample).v,
+		"the grid intersection appears only when the guide is enabled")
 
 func _walk() -> void:
 	_start_review()
 	var battle = game.battle
 	var camera: Camera = game.arena.space_stage.camera
-	battle.hero_pos = Vector2(camera.hero_start.x, 62.0)
+	var near := camera.unproject(Camera.STAGE_HERO_FEET)
+	battle.hero_pos = Vector2(near.x, 62.0)
 	game.arena._process(0.0)
 	var image := await _framebuffer()
 	if image == null:
@@ -162,7 +203,7 @@ func _walk() -> void:
 		if frame == 14:
 			Input.action_press("ui_down")
 		_tick_frame()
-		if not stopped and battle.hero_pos.y >= camera.hero_start.y:
+		if not stopped and battle.hero_pos.y >= near.y:
 			stopped = true
 			Input.action_release("ui_down")
 			image = await _framebuffer()
@@ -233,12 +274,12 @@ func _live_w5_boss() -> Dictionary:
 	return boss
 
 func _play_layout() -> bool:
-	_start_review(Graybox.DEFAULT_RATIO, Camera.DEFAULT_ANGLE, true)
+	_start_review(Camera.DEFAULT_FRAMING, true)
 	var boss := _live_w5_boss()
 	if boss.is_empty() or failures > 0:
 		return false
 	var camera: Camera = game.arena.space_stage.camera
-	game.battle.hero_pos = camera.hero_start
+	game.battle.hero_pos = camera.unproject(Camera.STAGE_HERO_FEET)
 	boss.pos = camera.boss_start
 	var index := 0
 	for enemy: Dictionary in game.battle.enemies:
@@ -273,7 +314,9 @@ func _framebuffer() -> Image:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	_check(image != null and image.get_size() == Vector2i(Camera.VIEW), "captured a 1600 × 900 engine framebuffer")
+	if image == null or image.get_size() != Vector2i(Camera.VIEW):
+		_check(false, "expected a 1600 × 900 engine framebuffer")
+		return null
 	return image
 
 func _measure(image: Image, foot: Vector2, kind: int) -> Rect2i:

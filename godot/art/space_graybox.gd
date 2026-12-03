@@ -15,6 +15,8 @@ const HERO_CONTACT := 0.75 * Battle.UNIT
 const RATIOS := [20, 22, 25]
 const DEFAULT_RATIO := 22
 const GROUND := Rect2(-3200, -2180, 7360, 3030)
+const FAR_GROUND := Color("#606970")
+const NEAR_GROUND := Color("#697277")
 
 const PARTS := [
 	Rect2(-0.171, -0.44, 0.129, 0.44), Rect2(0.030, -0.44, 0.129, 0.44),
@@ -30,8 +32,8 @@ const TOP_LIGHT := 0.14
 var camera: Camera
 var guides: bool
 
-func _init(pitch := Camera.DEFAULT_ANGLE, show_guides := false) -> void:
-	camera = Camera.new(pitch)
+func _init(pitch := 0, show_guides := false, framing := Camera.DEFAULT_FRAMING) -> void:
+	camera = Camera.new(pitch, framing)
 	guides = show_guides
 
 func actor_height(world: Vector2, hero_ratio: int, major: bool) -> float:
@@ -45,9 +47,7 @@ func actor_height(world: Vector2, hero_ratio: int, major: bool) -> float:
 func draw_stage(canvas: CanvasItem) -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO, Camera.VIEW).grow(24.0), SKY)
 	var corners := _surface(GROUND, 0.0)
-	var far_ground := Color("#606970")
-	var near_ground := Color("#697277")
-	canvas.draw_polygon(corners, PackedColorArray([far_ground, far_ground, near_ground, near_ground]))
+	canvas.draw_polygon(corners, PackedColorArray([FAR_GROUND, FAR_GROUND, NEAR_GROUND, NEAR_GROUND]))
 
 	_ridge(canvas, -1450.0, [
 		Vector2(-2500, 330), Vector2(-1180, 538), Vector2(-690, 358), Vector2(-240, 575),
@@ -67,10 +67,6 @@ func draw_stage(canvas: CanvasItem) -> void:
 		Vector2(892, 83), Vector2(1284, 111), Vector2(1690, 92), Vector2(2150, 119)
 	], Color("#626a71"))
 
-	for y in [85.0, 317.0, 574.0]:
-		_ground_line(canvas, Vector2(-700, y), Vector2(1660, y), Color(GRID, 0.12))
-	for x in [135.0, 332.0, 698.0]:
-		_ground_line(canvas, Vector2(x, 4), Vector2(x, GROUND.end.y), Color(GRID, 0.09))
 	_draw_ramparts(canvas)
 	if guides:
 		_draw_guides(canvas)
@@ -91,39 +87,46 @@ func _pavilion(canvas: CanvasItem, middle: Vector2, height: float, tint: Color) 
 	_box(canvas, base.grow(-25), height + 40.0, height + 52.0, tint.lightened(0.05))
 
 func _draw_ramparts(canvas: CanvasItem) -> void:
-	# Raised stonework is behind the existing combat bounds.
-	_box(canvas, Rect2(-520, -266, 650, 121), 0.0, 124.0, STONE.darkened(0.05))
-	_box(canvas, Rect2(346, -264, 768, 119), 0.0, 108.0, STONE)
-	_box(canvas, Rect2(1114, -288, 355, 143), 0.0, 82.0, STONE.darkened(0.10))
-	for x in range(-420, 125, 78):
-		_box(canvas, Rect2(x, -188, 30, 42), 124.0, 147.0, STONE)
-	for x in range(363, 1114, 83):
-		_box(canvas, Rect2(x, -186, 28, 40), 108.0, 130.0, STONE.lightened(0.02))
-	for step in range(5, -1, -1):
-		var front := 4.0 - step * 25.0
-		_box(canvas, Rect2(135, front - 25.0, 197, 25), 0.0, 8.0 * (step + 1), STONE.lightened(0.04))
-	for x in [137.0, 292.0]:
-		_box(canvas, Rect2(x - 8.0, -179, 51, 64), 0.0, 56.0, STONE.darkened(0.06))
-		_box(canvas, Rect2(x, -177, 33, 50), 56.0, 263.0, STONE.lightened(0.09))
-	_box(canvas, Rect2(117, -194, 231, 77), 247.0, 281.0, STONE.lightened(0.08))
-	_box(canvas, Rect2(93, -207, 279, 102), 281.0, 301.0, STONE)
-	_box(canvas, Rect2(126, -192, 213, 71), 301.0, 324.0, STONE.lightened(0.04))
-	_box(canvas, Rect2(816, -225, 114, 103), 0.0, 139.0, STONE)
-	_box(canvas, Rect2(798, -238, 150, 128), 139.0, 151.0, STONE.lightened(0.04))
+	# The tower sits behind the returned wall. The steps and footings end outside the combat field.
+	var tower := STONE.darkened(0.06)
+	_box(canvas, Rect2(1007, -419, 145, 124), 0.0, 150.0, tower)
+	_box(canvas, Rect2(990, -436, 179, 145), 150.0, 173.0, tower.lightened(0.07))
+	_box(canvas, Rect2(1026, -418, 106, 104), 173.0, 204.0, tower)
+	_box(canvas, Rect2(1010, -429, 138, 125), 204.0, 222.0, tower.lightened(0.07))
+	_box(canvas, Rect2(828, -367, 790, 119), 0.0, 101.0, STONE.darkened(0.11))
+	for x in range(849, 1540, 83):
+		_box(canvas, Rect2(x, -284, 28, 36), 101.0, 123.0, tower)
 
-func draw_foreground(canvas: CanvasItem) -> void:
-	# Low parapets frame the court from outside the movement bounds.
-	var foreground := Color("#626b70")
-	_box(canvas, Rect2(-315, 641, 385, 133), 0.0, 55.0, foreground)
-	_box(canvas, Rect2(-296, 649, 366, 106), 55.0, 68.0, foreground.lightened(0.05))
-	_box(canvas, Rect2(911, 658, 402, 124), 0.0, 73.0, foreground.darkened(0.02))
-	_box(canvas, Rect2(911, 666, 373, 102), 73.0, 87.0, foreground.lightened(0.04))
+	_box(canvas, Rect2(790, -264, 49, 117), 0.0, 102.0, STONE.darkened(0.08))
+	_box(canvas, Rect2(507, Camera.CENTER_WALL_FOOT_Y - 111.0, 312, 111), 0.0, 104.0, STONE)
+	for x in range(520, 808, 68):
+		_box(canvas, Rect2(x, Camera.CENTER_WALL_FOOT_Y - 37.0, 28, 37), 104.0, 125.0, STONE.lightened(0.03))
+	_box(canvas, Rect2(-590, -232, 687, 123), 0.0, 107.0, STONE.darkened(0.06))
+	for x in range(-500, 91, 79):
+		_box(canvas, Rect2(x, -146, 29, 37), 107.0, 130.0, STONE)
+
+	_box(canvas, Rect2(318, -340, 187, 65), 0.0, 72.0, STONE.darkened(0.04))
+	for step in range(7, -1, -1):
+		var front := -40.0 - step * 29.5
+		_box(canvas, Rect2(326, front - 29.5, 170, 29.5), 0.0, 9.0 * (step + 1), STONE.lightened(0.06))
+	for step in range(3, -1, -1):
+		var front := -85.0 - step * 26.0
+		_box(canvas, Rect2(102, front - 26.0, 169, 26), 0.0, 8.5 * (step + 1), STONE)
+	for x in [102.0, 240.0]:
+		_box(canvas, Rect2(x - 6.0, -213, 43, 53), 0.0, 49.0, STONE.darkened(0.07))
+		_box(canvas, Rect2(x, -211, 29, 44), 49.0, 207.0, STONE.lightened(0.10))
+	_box(canvas, Rect2(86, -221, 203, 62), 193.0, 224.0, STONE.lightened(0.06))
+	_box(canvas, Rect2(68, -231, 240, 83), 224.0, 243.0, STONE)
+	_box(canvas, Rect2(96, -221, 183, 63), 243.0, 261.0, STONE.lightened(0.04))
 
 func _draw_guides(canvas: CanvasItem) -> void:
 	for x in range(0, int(Battle.SIZE.x) + 1, 120):
 		_ground_line(canvas, Vector2(x, 0), Vector2(x, Battle.SIZE.y), Color(GRID, 0.46))
 	for y in range(0, int(Battle.SIZE.y) + 1, 100):
 		_ground_line(canvas, Vector2(0, y), Vector2(Battle.SIZE.x, y), Color(GRID, 0.46))
+	var border := _surface(Rect2(Vector2.ZERO, Battle.SIZE), 0.0)
+	border.append(border[0])
+	canvas.draw_polyline(border, Color(GRID, 0.88), 1.7, true)
 
 func _ground_line(canvas: CanvasItem, a: Vector2, b: Vector2, tint: Color) -> void:
 	canvas.draw_line(camera.point(a), camera.point(b), tint, 1.25, true)
@@ -153,7 +156,7 @@ func draw_contact(canvas: CanvasItem, world: Vector2, radius: float, tint: Color
 		canvas.draw_polyline(rim, Color(tint, 0.75), 1.3, true)
 
 func _body_depth(foot: Vector2, height: float) -> Vector2:
-	var lateral := (Camera.LENS_CENTER.x - foot.x) / Camera.VIEW.x
+	var lateral := (camera.lens_center.x - foot.x) / Camera.VIEW.x
 	return Vector2(height * (0.075 + lateral * 0.10), -height * (0.20 * camera.pitch_sin))
 
 func _part_at(index: int, foot: Vector2, height: float, width: float, depth: Vector2) -> Rect2:
