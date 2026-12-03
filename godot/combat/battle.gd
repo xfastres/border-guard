@@ -7,6 +7,7 @@ const Hero = preload("hero_attacks.gd")
 const Elements = preload("elemental_hooks.gd")
 const UNIT = 32.0
 const SIZE = Vector2(960, 600)
+const SLICE_SWEEP_HALF_ANGLE := PI * 0.30
 const BOSS_COLOR = Color("#ff606e")
 const HERO_COLOR = Color("#a1ffe1")
 
@@ -67,6 +68,7 @@ var _holy_regen_at := 1.0
 var _bulwark_at := 8.0
 var _gale_until := 0.0
 var tactical_until := -1.0
+var visual_slice := false
 
 func begin(w: int, attributes: Dictionary, seed_value: int) -> void:
 	tactical_until=-1
@@ -320,11 +322,22 @@ func line(start: Vector2, to: Vector2, color: Color, visual: String = "") -> voi
 	if not visual.is_empty():
 		beam.visual = visual
 
-func hazard(kind: String, point: Vector2, radius: float, life: float, dmg: float, source: String, residue: String = "") -> void:
+func hazard(kind: String, point: Vector2, radius: float, life: float, dmg: float, source: String, residue: String = "", sweep_direction := Vector2.ZERO) -> void:
 	var h := fx(kind, point, radius, BOSS_COLOR if source.begins_with("boss") else Color("#f0a459"), life)
 	h.damage = dmg
 	h.source = source
 	h.residue = residue
+	if not sweep_direction.is_zero_approx():
+		h.sweep_direction = sweep_direction.normalized()
+		h.sweep_half_angle = SLICE_SWEEP_HALF_ANGLE
+
+func warning_hits(hazard_data: Dictionary, point: Vector2) -> bool:
+	var offset := point - Vector2(hazard_data.pos)
+	if offset.length() > float(hazard_data.radius):
+		return false
+	if not hazard_data.has("sweep_direction") or offset.is_zero_approx():
+		return true
+	return offset.normalized().dot(hazard_data.sweep_direction) >= cos(hazard_data.sweep_half_angle)
 
 func missile(start: Vector2, angle: float, distance: float, seconds: float, damage: float, source: String, friendly: bool = false, pierce: int = 1, radius: float = 0.25, color: Color = BOSS_COLOR) -> void:
 	if _missiles >= 220:
@@ -702,8 +715,11 @@ func _update_effects(dt: float) -> void:
 					p.life = 0
 			"warn":
 				if p.life <= 0:
-					fx("ring",p.pos,p.radius/UNIT,p.color,0.25)
-					if hero_pos.distance_to(p.pos)<=p.radius:
+					var impact := fx("ring",p.pos,p.radius/UNIT,p.color,0.25)
+					if p.has("sweep_direction"):
+						impact.sweep_direction = p.sweep_direction
+						impact.sweep_half_angle = p.sweep_half_angle
+					if warning_hits(p, hero_pos):
 						hurt(p.damage,p.source)
 					if p.residue != "":
 						var poison: bool = p.residue == "poison"

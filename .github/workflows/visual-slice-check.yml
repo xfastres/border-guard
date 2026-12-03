@@ -1,0 +1,65 @@
+name: Godot visual slice check
+on:
+  push:
+    branches:
+      - feat/godot-2d-visual-slice
+    paths:
+      - 'godot/**'
+      - '.github/workflows/visual-slice-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Godot and the virtual display
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+            'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip'
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/godot.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/engine"
+          chmod +x "$RUNNER_TEMP/engine/Godot_v4.7.2-stable_linux.x86_64"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth fonts-noto-cjk
+      - name: Import and test combat
+        run: |
+          engine="$RUNNER_TEMP/engine/Godot_v4.7.2-stable_linux.x86_64"
+          check() {
+            "$@" 2>&1 | tee "$RUNNER_TEMP/godot-check.log"
+            if grep -Eq 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$RUNNER_TEMP/godot-check.log"; then
+              return 1
+            fi
+          }
+          check "$engine" --headless --path godot --import
+          for test in tests/campaign_test.gd combat/test_battle.gd tests/skill_forms_test.gd tests/build_routes_test.gd tests/art_pipeline_test.gd tests/smoke.gd tests/visual_slice_test.gd; do
+            check "$engine" --headless --path godot --script "res://$test"
+          done
+      - name: Capture live battle at 1440 × 900
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          engine="$RUNNER_TEMP/engine/Godot_v4.7.2-stable_linux.x86_64"
+          xvfb-run -a -s '-screen 0 1600x1000x24' "$engine" \
+            --path godot --resolution 1440x900 --audio-driver Dummy \
+            --script res://tests/visual_slice_test.gd -- --capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: border-guard-w5-screenshots
+          path: godot/build/evidence/w5-*.png
+          if-no-files-found: error
+      - name: Attach captured frames to the visual slice branch
+        run: |
+          cp godot/build/evidence/w5-sword-strike.png godot/build/evidence/w5-general-sweep.png docs/godot/visual-slice/
+          git add -- docs/godot/visual-slice/w5-sword-strike.png docs/godot/visual-slice/w5-general-sweep.png
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'test(godot): record live W5 visual slice screenshots'
+          git push origin HEAD:refs/heads/feat/godot-2d-visual-slice

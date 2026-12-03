@@ -121,7 +121,15 @@ static func update(b, e: Dictionary, dt: float) -> void:
 			e.cd=0.95
 			if e.boss:
 				e.cd += Data.COMBAT.bossMeleeWindup
-				b.hazard("warn",e.pos,hit_distance+0.55,Data.COMBAT.bossMeleeWindup,roundf(e.dmg*Data.COMBAT.bossMeleeDamageMult),e.kind)
+				var radius := hit_distance + 0.55
+				var aim := Vector2.ZERO
+				if b.visual_slice and e.kind == "boss1":
+					aim = Vector2(e.pos).direction_to(b.hero_pos)
+					if aim.is_zero_approx():
+						aim = Vector2.RIGHT
+					# Keep the ordinary warning's area, damage and countdown in practice.
+					radius *= sqrt(PI / b.SLICE_SWEEP_HALF_ANGLE)
+				b.hazard("warn",e.pos,radius,Data.COMBAT.bossMeleeWindup,roundf(e.dmg*Data.COMBAT.bossMeleeDamageMult),e.kind,"",aim)
 			else:
 				b.hurt(e.dmg,e.kind)
 		return

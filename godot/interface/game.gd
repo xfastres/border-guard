@@ -6,9 +6,12 @@ const Battle := preload("res://combat/battle.gd")
 const Arena := preload("res://art/arena.gd")
 const Audio := preload("res://art/sfx.gd")
 const Training := preload("res://practice/training.gd")
+const SliceHUD := preload("res://interface/visual_slice_hud.gd")
 const GROUPS := {"shop":"坊市", "gear":"行囊", "build":"修行", "destiny":"天命", "meta":"传承"}
 const CHOICES := {"starter":"择一神通", "skill":"修为精进", "w10":"金丹突破", "branch":"择定一破形态", "w20":"化神突破", "chest":"开启宝匣", "boss_chest":"首领宝匣", "shrine_chest":"妖碑宝匣", "inventory":"装备管理", "transfer":"选择转印目标", "purchase":"确认购入", "destiny":"天命赐宝", "perk":"秘境赐福"}
 var campaign = Campaign.new()
+var visual_slice := false
+var slice_hud
 var battle = null
 var arena = Arena.new()
 var sound = Audio.new()
@@ -63,6 +66,9 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_focus_exited)
 	_title()
 	for argument in OS.get_cmdline_user_args():
+		if argument == "--visual-slice":
+			_start_visual_slice()
+			break
 		if argument.begins_with("--seed=") and argument.trim_prefix("--seed=").is_valid_int():
 			begin_run(int(argument.trim_prefix("--seed=")))
 			break
@@ -77,6 +83,7 @@ func _clear(screen_name: String) -> void:
 	tracking_pointer = false
 	fullscreen_button = null
 	boss_banner = null
+	slice_hud = null
 	for child in overlay.get_children():
 		overlay.remove_child(child)
 		child.queue_free()
@@ -145,9 +152,11 @@ func _heading(text_value: String, pixels: int) -> Label:
 
 func _title() -> void:
 	_clear("title")
+	visual_slice = false
+	arena.set_visual_slice(false)
 	arena.battle = null
 	var frame := UI.panel(40)
-	_place(frame, Rect2(80, 150, 510, 600))
+	_place(frame, Rect2(80, 126, 510, 648))
 	var stack := UI.column(16)
 	frame.add_child(stack)
 	stack.add_child(UI.label("B O R D E R    G U A R D", 17, UI.JADE))
@@ -159,6 +168,7 @@ func _title() -> void:
 	var play := UI.button("开 启 守 境", func(): begin_run(randi()), true)
 	stack.add_child(play)
 	play.grab_focus()
+	stack.add_child(UI.button("关隘试战 · 视觉样板", _start_visual_slice, true))
 	stack.add_child(UI.button("阶段练习", _practice_menu))
 	stack.add_child(UI.button("显示 · " + ("全屏 [F11]" if _is_fullscreen() else "窗口 [F11]"), _toggle_fullscreen))
 	stack.add_child(UI.button("操作指南", _guide))
@@ -202,8 +212,13 @@ func _select(parent: Container, caption: String, items: Array) -> OptionButton:
 	line.add_child(UI.expand(picker))
 	return picker
 
-func begin_run(value: int, practice: Array = []) -> void:
+func _start_visual_slice() -> void:
+	begin_run(2026, [7, "wind", "standard"], true)
+
+func begin_run(value: int, practice: Array = [], as_visual_slice := false) -> void:
 	seed_value = value
+	visual_slice = as_visual_slice
+	arena.set_visual_slice(visual_slice)
 	if not practice.is_empty() or campaign.practice:
 		campaign = Campaign.new()
 	if not practice.is_empty():
@@ -220,8 +235,13 @@ func begin_run(value: int, practice: Array = []) -> void:
 	automatic = false
 	battle = null
 	group = "shop"
-	sound.play_cue("start")
-	_prep()
+	if visual_slice:
+		# Fixed practice loadout, real W5 plan. Campaign and equipment formulas are shared.
+		campaign.wave = 5
+		_start_wave()
+	else:
+		sound.play_cue("start")
+		_prep()
 
 func _prep() -> void:
 	var in_battle: bool = campaign.phase == "battle"
@@ -357,6 +377,7 @@ func _start_wave() -> void:
 
 func _enter_battle() -> void:
 	battle = Battle.new()
+	battle.visual_slice = visual_slice
 	battle.begin(campaign.wave, campaign.stats(), campaign.rng_state)
 	arena.battle = battle
 	prior_damage = 0
@@ -372,6 +393,13 @@ func _enter_battle() -> void:
 
 func _battle_hud() -> void:
 	_clear("battle")
+	if visual_slice:
+		var hud := SliceHUD.new()
+		hud.game = self
+		slice_hud = hud
+		overlay.add_child(hud)
+		hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
 	var panel := UI.panel(8)
 	_place(panel, Rect2(24, 12, 1392, 58), "top_wide")
 	var bar := UI.row(16)
@@ -442,6 +470,10 @@ func _battle_hud() -> void:
 	_update_hud()
 
 func _update_hud() -> void:
+	if visual_slice:
+		slice_hud.refresh()
+		_play_battle_feedback()
+		return
 	health_text.text = "气血 %d / %d   护盾 %d" % [ceili(battle.hp), ceili(battle.max_hp), ceili(battle.shield)]
 	health_bar.max_value = battle.max_hp
 	health_bar.value = battle.hp
@@ -481,6 +513,9 @@ func _update_hud() -> void:
 			boss_banner.modulate.a = clampf(minf(boss_banner_timer * 1.6, (2.1 - boss_banner_timer) * 4.5 + 0.15), 0.0, 1.0)
 		else:
 			boss_banner.visible = false
+	_play_battle_feedback()
+
+func _play_battle_feedback() -> void:
 	if battle.kills > prior_kills:
 		sound.play_cue("kill")
 	elif battle.damage_taken > prior_damage:
@@ -549,13 +584,29 @@ func _finish(won: bool) -> void:
 		"damage_dealt":battle.damage_dealt, "damage_taken":battle.damage_taken})
 	campaign.collect_battle(report)
 	campaign.finish_wave(won, battle.kills)
-	if campaign.phase in ["won","lost"]:
+	if visual_slice:
+		_show_slice_result(won)
+	elif campaign.phase in ["won","lost"]:
 		_ending()
 	else:
 		automatic_left = 4.0
 		group = "shop"
 		_prep()
 	sound.play_cue("win" if won else "lose")
+
+func _show_slice_result(won: bool) -> void:
+	_clear("ending")
+	arena.battle = null
+	var panel := UI.panel(28)
+	_place(panel, Rect2(454, 232, 532, 436))
+	var stack := UI.column(18)
+	panel.add_child(stack)
+	stack.add_child(UI.label("残关 · 第五波", 17, UI.GOLD))
+	stack.add_child(_heading("关隘已守住" if won else "剑修力竭", 42))
+	stack.add_child(UI.label("用时 %.1f 秒    击退 %d" % [battle.elapsed, battle.kills], 20, UI.PALE))
+	stack.add_child(UI.expand(Control.new()))
+	stack.add_child(UI.button("重试关隘", _start_visual_slice, true))
+	stack.add_child(UI.button("返回主菜单", _title))
 
 func _ending() -> void:
 	_clear("ending")
@@ -617,6 +668,8 @@ func _physics_process(dt: float) -> void:
 	battle.move(direction.normalized())
 	if tracking_pointer:
 		battle.set_goal(arena.arena_point(arena.get_local_mouse_position()))
+	if visual_slice and arena.pass_art.hit_pause_left > 0.0 and not arena.reduced_effects:
+		return
 	for substep in speed:
 		battle.step(dt)
 		if battle.result != "":

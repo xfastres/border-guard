@@ -16,6 +16,12 @@ Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分�
 
 普通启动进入主菜单，固定种子进入择取神通，阶段练习直接进入指定波次的整备页。练习模式隔离传承读写。Windows 导出脚本生成客户端、PCK、引擎许可、试玩说明和 ZIP。新机器可从 [Godot 4.7.2 发布页](https://godotengine.org/download/archive/4.7.2-stable/) 获取相同版本，或直接用项目管理器打开 `godot/project.godot`。
 
+## 关隘试战
+
+主菜单选「关隘试战 · 视觉样板」，或运行 `.\scripts\godot.cmd --path godot -- --visual-slice`。新检出可先在 Godot 编辑器打开工程导入贴图。WASD 或方向键走位，E / 空格冲刺，R 爆发，剑气自动出手。试战从第 5 波开始并在这一波结算，支持重试。试战成绩不进入传承。
+
+[资源、取舍与验证记录](../docs/godot/visual-slice/README.md)
+
 ## 从玩法找到实现
 
 | 维护内容 | 网页对照 | 原生入口 |
