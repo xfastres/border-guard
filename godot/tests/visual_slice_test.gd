@@ -45,6 +45,9 @@ func _run() -> void:
 		"ordinary campaign enters W1 and uses ordinary visuals")
 	if failures == 0:
 		print("Visual slice test passed: W5, three controls, dash pose, sword cast, enemy mix, matching fan damage, and campaign isolation.")
+	game.queue_free()
+	await process_frame
+	await process_frame
 	quit(1 if failures else 0)
 
 func _check_warnings() -> void:
@@ -104,11 +107,11 @@ func _play_wave() -> void:
 		saw_cast = saw_cast or game.arena.pass_art.swing_left > 0.0
 		saw_fan = saw_fan or not active_fan.is_empty()
 
-		if capture and not captured_wave and battle.enemies.size() >= 4 and squad.has("wolf") \
+		if capture and not captured_wave and battle.elapsed >= 4.2 and battle.enemies.size() >= 4 and squad.has("wolf") \
 				and squad.has("slime") and game.arena.pass_art.swing_left > 0.045:
 			await _capture("w5-sword-strike")
 			captured_wave = true
-		if capture and not captured_fan and not active_fan.is_empty() and active_fan.life < 0.63:
+		if capture and not captured_fan and not active_fan.is_empty() and active_fan.life < 0.36:
 			await _capture("w5-general-sweep")
 			captured_fan = true
 		if saw_cast and saw_fan and saw_soldier and saw_wolf and saw_boss \

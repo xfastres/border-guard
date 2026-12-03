@@ -95,6 +95,7 @@ func _build_glow_texture() -> void:
 
 func set_visual_slice(enabled: bool) -> void:
 	visual_slice = enabled
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if enabled else TEXTURE_FILTER_PARENT_NODE
 	pass_art.reset()
 	_layout()
 	queue_redraw()
@@ -579,6 +580,7 @@ func _slice_enemy_frame(e: Dictionary) -> Dictionary:
 	if e.kind in ["wolf", "runner", "hound"]:
 		return PassArt.frame("wolf", left)
 	var soldier := PassArt.frame("soldier", left)
+	soldier.tint = Color(1.19, 1.12, 1.10)
 	match str(e.kind):
 		"brute":
 			soldier.density *= 0.83
@@ -592,7 +594,10 @@ func _slice_enemy_frame(e: Dictionary) -> Dictionary:
 
 func _contact_shadow(p: Vector2, scale_val: float, radius: float) -> void:
 	draw_set_transform(p, 0.0, Vector2(1.0, 0.45) * scale_val)
-	draw_circle(Vector2.ZERO, radius, Color(0.01, 0.04, 0.07, 0.68), true, -1, true)
+	if visual_slice:
+		_draw_glow(Vector2(0, -1), radius * 2.7, Color(0.01, 0.02, 0.04, 0.83))
+	else:
+		draw_circle(Vector2.ZERO, radius, Color(0.01, 0.04, 0.07, 0.68), true, -1, true)
 
 func _draw_tinted_frame(frame: Dictionary, point: Vector2, logical_scale: float, anim_scale: Vector2, angle: float, tint: Color) -> void:
 	var base_scale := Vector2(-1.0 if frame.mirror else 1.0, 1.0) * (logical_scale / float(frame.density))
@@ -785,6 +790,8 @@ func _enemy_status(e: Dictionary, radius: float, rim: Color, big: bool, elite: b
 		draw_polyline(frost, Color("#b0ecfb"), 1.6, true)
 	elif float(e.get("burn_time", 0)) > 0:
 		draw_arc(Vector2(0, -10), 15, 0.1, 2.95, 24, Color("#ff8d4d"), 1.7, true)
+	if visual_slice and big:
+		return # The sample already shows the boss meter at the top of the screen.
 	if big or elite or float(e.hp) < float(e.max_hp):
 		_world_transform()
 		var top_y := _sprite_top_offset(e, has_art)
@@ -961,6 +968,8 @@ func _effect(e: Dictionary) -> void:
 			if visual_slice and e.get("source", "") == "swordlance":
 				PassArt.draw_sword(self, p, dir, r)
 				return
+			if visual_slice and e.get("friendly", false):
+				color = color.lerp(PassArt.SWORD_BLUE, 0.62)
 			var tail := p - dir * (r * 2.4 + 10.0)
 			if not reduced_effects:
 				_draw_glow(p, r * 2.5, Color(color.r, color.g, color.b, 0.45))

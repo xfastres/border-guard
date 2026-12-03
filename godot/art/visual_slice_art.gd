@@ -125,7 +125,7 @@ static func draw_sweep(arena, fx: Dictionary) -> void:
 		var offset := aim.rotated(lerpf(-half, half, float(i) / 36.0)) * radius
 		points.append(center + offset)
 		interior.append(center + offset * (0.13 + progress * 0.87))
-	arena.draw_colored_polygon(points, Color(0.69, 0.043, 0.078, 0.31 if not is_impact else 0.47 * (1.0 - progress)))
+	arena.draw_colored_polygon(points, Color(0.69, 0.043, 0.078, 0.39 if not is_impact else 0.47 * (1.0 - progress)))
 	if not is_impact:
 		arena.draw_colored_polygon(interior, Color(1.0, 0.13, 0.19, 0.15 + progress * 0.18))
 		arena.draw_line(center, center + aim * radius, Color(CARMINE, 0.39), 1.2, true)
