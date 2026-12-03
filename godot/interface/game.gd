@@ -10,6 +10,7 @@ const FortressGraybox := preload("res://art/fortress/fortress_graybox.gd")
 const Audio := preload("res://art/sfx.gd")
 const Training := preload("res://practice/training.gd")
 const SliceHUD := preload("res://interface/visual_slice_hud.gd")
+const RegionPassage := preload("res://interface/region_passage.gd")
 const GROUPS := {"shop":"坊市", "gear":"行囊", "build":"修行", "destiny":"天命", "meta":"传承"}
 const CHOICES := {"starter":"择一神通", "skill":"修为精进", "w10":"金丹突破", "branch":"择定一破形态", "w20":"化神突破", "chest":"开启宝匣", "boss_chest":"首领宝匣", "shrine_chest":"妖碑宝匣", "inventory":"装备管理", "transfer":"选择转印目标", "purchase":"确认购入", "destiny":"天命赐宝", "perk":"秘境赐福"}
 var campaign = Campaign.new()
@@ -54,6 +55,9 @@ var prior_damage := 0.0
 var prior_kills := 0
 var final_clock_msec := 0
 var records: Array[Dictionary] = []
+var current_region := 1
+var passage: RegionPassage
+var region_arrival := Vector2.INF
 
 func _ready() -> void:
 	theme = Theme.new()
@@ -104,6 +108,8 @@ func _clear(screen_name: String) -> void:
 	fullscreen_button = null
 	boss_banner = null
 	slice_hud = null
+	passage = null
+	arena.show()
 	for child in overlay.get_children():
 		overlay.remove_child(child)
 		child.queue_free()
@@ -271,6 +277,8 @@ func begin_run(value: int, practice: Array = [], as_visual_slice := false, grayb
 	campaign.new_game(value)
 	if not practice.is_empty():
 		Training.apply_to(campaign, practice[0], practice[1], practice[2])
+	current_region = campaign.stage()
+	region_arrival = Vector2.INF
 	run_kills = 0
 	records.clear()
 	final_clock_msec = 0
@@ -365,8 +373,11 @@ func _prep() -> void:
 	if in_battle:
 		commands.add_child(UI.label("选择后继续战斗", 18, UI.JADE))
 		return
-	commands.add_child(UI.button("自动开战 · " + ("开" if automatic else "关"), _toggle_auto))
-	launch_button = UI.button("开始第 %d 波    ↵" % campaign.wave, _start_wave, true)
+	var crossing := _region_pending()
+	if not crossing:
+		commands.add_child(UI.button("自动开战 · " + ("开" if automatic else "关"), _toggle_auto))
+	var launch_label := "前往下一区域    ↵" if crossing else "开始第 %d 波    ↵" % campaign.wave
+	launch_button = UI.button(launch_label, _start_wave, true)
 	launch_button.disabled = pending != ""
 	commands.add_child(launch_button)
 
@@ -416,9 +427,37 @@ func _toggle_auto() -> void:
 func _start_wave() -> void:
 	if campaign.choice != "" or campaign.phase != "prep":
 		return
+	if _region_pending():
+		_open_region_passage()
+		return
 	campaign.start_wave()
 	if campaign.phase == "battle":
 		_enter_battle()
+
+func _region_pending() -> bool:
+	return not visual_slice and cleared in [10, 20] and cleared == campaign.wave - 1 and campaign.stage() > current_region
+
+func _open_region_passage() -> void:
+	if screen == "passage":
+		return
+	_clear("passage")
+	arena.hide()
+	passage = RegionPassage.new()
+	overlay.add_child(passage)
+	passage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	passage.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	passage.arrived.connect(_arrive_in_region, CONNECT_ONE_SHOT)
+	var origin: Vector2 = battle.hero_pos if battle else Battle.SIZE * 0.5
+	passage.open(origin, float(campaign.stats().get("move_speed", 5.55)) * Battle.UNIT)
+	var panel := UI.panel(14)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(UI.label("安全通道 · 用 WASD 或方向键穿过前方城门", 18, UI.PALE))
+	_place(panel, Rect2(432, 32, 576, 56))
+
+func _arrive_in_region(position: Vector2) -> void:
+	region_arrival = position
+	current_region = campaign.stage()
+	_start_wave()
 
 func _enter_battle() -> void:
 	if not visual_slice:
@@ -431,6 +470,9 @@ func _enter_battle() -> void:
 	var stats: Dictionary = campaign.stats()
 	if visual_slice and arena.graybox_ratio > 0:
 		stats["hero_pos"] = arena.space_stage.camera.hero_start
+	elif region_arrival.is_finite():
+		stats["hero_pos"] = region_arrival
+		region_arrival = Vector2.INF
 	battle.begin(campaign.wave, stats, campaign.rng_state)
 	arena.battle = battle
 	prior_damage = 0
@@ -700,6 +742,10 @@ func _records() -> void:
 	stack.add_child(UI.button("返回结算", _ending))
 
 func _physics_process(dt: float) -> void:
+	if screen == "passage" and is_instance_valid(passage):
+		if get_window().has_focus() or DisplayServer.get_name() == "headless":
+			passage.advance(dt, _move_direction())
+		return
 	if screen in ["prep", "inspect"]:
 		var now := Time.get_ticks_msec()
 		var real_delta := (now - final_clock_msec) / 1000.0 if final_clock_msec else dt
@@ -710,7 +756,7 @@ func _physics_process(dt: float) -> void:
 		if screen == "prep":
 			if campaign.final_prep_left >= 0:
 				launch_button.text = "终战准备    %ds" % ceili(campaign.final_prep_left)
-			elif automatic and campaign.choice == "":
+			elif automatic and campaign.choice == "" and not _region_pending():
 				automatic_left -= dt
 				launch_button.text = "自动出阵    %.1fs" % maxf(0,automatic_left)
 				if automatic_left <= 0:
@@ -719,10 +765,7 @@ func _physics_process(dt: float) -> void:
 	if screen != "battle":
 		return
 	final_clock_msec = 0
-	var direction := Vector2(
-		int(Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right")) - int(Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left")),
-		int(Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down")) - int(Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up")))
-	battle.move(direction.normalized())
+	battle.move(_move_direction())
 	if tracking_pointer:
 		battle.set_goal(arena.arena_point(arena.get_local_mouse_position()))
 	if visual_slice and arena.pass_art.hit_pause_left > 0.0 and not arena.reduced_effects:
@@ -750,6 +793,11 @@ func _physics_process(dt: float) -> void:
 	if hud_timer <= 0:
 		hud_timer = 0.1
 		_update_hud()
+
+func _move_direction() -> Vector2:
+	return Vector2(
+		int(Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right")) - int(Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left")),
+		int(Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down")) - int(Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"))).normalized()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and not event.pressed:
