@@ -187,50 +187,45 @@ public partial class Game
         Ui<Control>("Options").Visible = paused;
         Ui<Control>("Draft").Visible = !paused && (end || phase == Phase.Draft);
         Ui<Control>("Build").Visible = plan && !paused;
+        Ui<Control>("Right").Visible = plan && !paused;
         Ui<Control>("Fight").Visible = phase == Phase.Battle && !paused;
         if (paused) DisplayText(DisplayServer.WindowGetMode());
         Btn("Sound").Text = muted ? "声音    关" : "声音    开";
         Text("OptionsSub").Text = "F11  /  Alt + Enter    切换窗口与全屏";
-        Text("Chapter").Text = "失 落 灵 关    ·    " + Current.Title;
+        Text("Chapter").Text = Current.General ? "霜关残照" : Current.Title;
         for (int n = 1; n <= 3; n++) GetNode<Node3D>($"Pass/Restore{n}").Visible = n <= restored;
-        Text("Money").Text = $"灵石  {gold}    ·    关城 {restored}/3";
-        Text("Buffs").Text = (phase == Phase.Battle ? "守住青色关印\n优先截杀赤甲妖兵\n" : "") + string.Join("\n", arts.Select(a => "◇  " + Cards[(int)a].title));
+        Text("Money").Text = $"{gold}     关城  {restored}/3";
+        Text("Buffs").Text = string.Join("\n", arts.Select(a => "◇  " + Cards[(int)a].title));
         Text("Notice").Text = plan && library.Count > 0 && wave == 0 ? $"留阵  {Names[(int)legacy]}    ·    建造前按 B 切换蓝图" : "";
         for (int i = 0; i < sites.Length; i++)
         {
             var s = sites[i];
-            var label = s.Node.GetNode<Label3D>("Name");
-            label.Visible = plan;
-            label.Text = (plan && slot == i ? "◆ " : "") + (s.Level == 0 ? $"阵位 {i + 1}" : Names[(int)s.Kind] + (s.Level == 2 ? " · 贰" : ""));
-            label.Position = new(0, s.Level == 0 ? 1.06f : 3.55f, 0);
-            label.Modulate = plan && slot == i ? Colors.White : Hue(s.Kind);
+            bool selected = plan && i == slot;
             var tower = s.Node.GetNode<Sprite3D>("Tower");
-            tower.Visible = s.Level > 0;
+            s.Node.Visible = plan || s.Level > 0;
             tower.Transparency = 0;
-            tower.RegionRect = s.Kind switch
-            {
-                Tower.Echo => new Rect2(609, 0, 550, 887),
-                Tower.Ember => new Rect2(1180, 0, 551, 887),
-                _ => new Rect2(80, 0, 510, 887)
-            };
-            tower.PixelSize = s.Level == 2 ? .0034f : .0027f;
-            var ring = s.Node.GetNode<MeshInstance3D>("Ring");
-            ring.Visible = plan || s.Level > 0;
-            ring.Scale = Vector3.One * (plan && i == slot ? 1.36f : 1);
-            ((ShaderMaterial)ring.MaterialOverride).SetShaderParameter("tint", plan && slot == i ? Cyan : Hue(s.Kind));
-            s.Node.GetNode<MeshInstance3D>("Stand").Visible = ring.Visible;
+            tower.RegionRect = s.Level == 0
+                ? new Rect2(selected ? 512 : 0, 514, 512, 510)
+                : new Rect2(((int)s.Kind - 1) * 512, 0, 512, 512);
+            tower.PixelSize = s.Level == 2 ? .0068f : s.Level == 1 ? .0061f : .0051f;
+            tower.Modulate = selected || s.Level == 0 ? Colors.White : new Color(.83f, .89f, .92f);
+            s.Node.GetNode<Sprite3D>("Guidon").Visible = selected && s.Level > 0;
         }
         var site = sites[slot];
         int price = site.Level == 0 ? BuildPrice : UpgradePrice;
-        Text("BuildTitle").Text = $"阵位 {slot + 1}    /    " + (site.Level == 0 ? "点击阵位，建造一座阵楼" : site.Level == 1 ? "可进化至二阶，或切换阵位建造" : "已达二阶") + "    ·    靠近阵楼出剑联动，保护下方关印";
+        Text("BuildTitle").Text = site.Level == 0 ? "择基筑台" : Names[(int)site.Kind] + (site.Level == 1 ? "  ·  可进阶" : "  ·  已满阶");
         Btn("Repair").Disabled = gold < 35 || gate >= GateHealth;
         Btn("Build3").Disabled = !sites.Any(s => s.Level > 0);
+        Btn("Build3").Modulate = Btn("Build3").Disabled ? new Color(.7f,.74f,.74f,.83f) : Colors.White;
+        Text("HintStart").Text = Btn("Build3").Disabled ? "先建一座阵楼" : "";
         for (int i = 0; i < 3; i++)
         {
             var b = Btn("Build" + i);
             bool same = (int)site.Kind == i + 1;
-            b.Text = $"{i + 1}   {Names[i + 1]}   " + (same && site.Level == 2 ? "已满阶" : (same ? "进化 " : "") + price) + "\n" + Info[i];
+            Text("Cost" + i).Text = same && site.Level == 2 ? "满阶" : (same ? "进阶 " : "") + price;
+            b.TooltipText = Names[i + 1] + " · " + Info[i];
             b.Disabled = site.Level == 2 || (!same && site.Level > 0) || gold < price;
+            b.Modulate = b.Disabled ? new Color(.69f,.72f,.72f,.9f) : Colors.White;
             if (phase == Phase.Draft)
             {
                 var card = Btn("Draft" + i);
@@ -238,7 +233,8 @@ public partial class Game
                 if (card.Visible)
                 {
                     var art = Cards[(int)choices[i]];
-                    card.Text = $"{i + 1}   {art.title}\n{art.text}";
+                    Rune(i, (int)choices[i]);
+                    card.Text = $"{i + 1}   {art.title}\n\n{art.text}";
                     card.Disabled = false;
                 }
             }
@@ -247,6 +243,7 @@ public partial class Game
                 var k = (Tower)(i + 1);
                 var item = Btn("Draft" + i);
                 item.Visible = true;
+                Rune(i, i);
                 item.Disabled = !sites.Any(s => s.Kind == k) && !library.Contains(k);
                 item.Text = $"{i + 1}   {Names[i + 1]}\n" + (won || wave > 0 || library.Contains(k) ? "留阵再战" : "重新守关");
             }
@@ -266,6 +263,12 @@ public partial class Game
         Refresh();
     }
 
+    void Rune(int i, int index)
+    {
+        var icon = Ui<TextureRect>("Rune" + i);
+        ((ShaderMaterial)icon.Material).SetShaderParameter("seal", index);
+    }
+
     void SetCooldown(int action, float ratio)
     {
         if (simulating) return;
@@ -275,22 +278,22 @@ public partial class Game
 
     void Refresh()
     {
-        Ui<ProgressBar>("Life").Value = 100 * hp / PlayerHealth;
-        Ui<ProgressBar>("Gate").Value = 100 * gate / GateHealth;
-        Text("LifeText").Text = $"气血    {Math.Max(0, hp):0} / {PlayerHealth}";
-        Text("GateText").Text = $"关印    {Math.Max(0, gate):0} / {GateHealth}";
+        Ui<TextureProgressBar>("Life").Value = 100 * hp / PlayerHealth;
+        Ui<TextureProgressBar>("Gate").Value = 100 * gate / GateHealth;
+        Text("LifeText").Text = $"气血   {Math.Max(0, hp):0}";
+        Text("GateText").Text = $"关印   {Math.Max(0, gate):0}";
         var boss = foes.Find(f => f.Boss);
         Ui<Control>("Boss").Visible = boss != null;
-        if (boss != null) Ui<ProgressBar>("BossHealth").Value = boss.Hp * 100 / boss.Max;
+        if (boss != null) Ui<TextureProgressBar>("BossHealth").Value = boss.Hp * 100 / boss.Max;
         string subtitle = phase == Phase.Battle ? $"余敌  {upcoming.Count + foes.Count}" : "布阵";
-        Text("WaveText").Text = $"第  {wave + 1:00} / {Waves.Count:00}  波     ◆     {subtitle}";
+        Text("WaveText").Text = $"{wave + 1:00}   /   {Waves.Count:00}     ·     {subtitle}";
         SetCooldown(1, heavyCd / 1.55f);
         SetCooldown(2, dashCd / (arts.Contains(Art.PhaseStep) ? .9f : 1.45f));
         SetCooldown(3, skillCd / (arts.Contains(Art.Storm) ? 4f : 7f));
         static string CD(float t, string key) => t > 0 ? $"{t:0.0}s" : key;
-        Btn("Act1").Text = "重击  " + CD(heavyCd, "右键");
-        Btn("Act2").Text = "闪避  " + CD(dashCd, "Space");
-        Btn("Act3").Text = "万剑  " + CD(skillCd, "E");
-        Btn("Act4").Text = auto ? "自动  开  [T]" : "自动  关  [T]";
+        Text("Key1").Text = CD(heavyCd, "右键");
+        Text("Key2").Text = CD(dashCd, "Space");
+        Text("Key3").Text = CD(skillCd, "E");
+        Btn("Act4").Text = auto ? "自动  T" : "手动  T";
     }
 }

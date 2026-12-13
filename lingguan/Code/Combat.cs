@@ -17,15 +17,15 @@ public partial class Game
         // Atlas frames have different silhouettes. Offsets pin the contact point, not the image centre.
         (f.Body.RegionRect, f.Body.PixelSize, f.Body.Offset) = kind switch
         {
-            Enemy.General => (new Rect2(0, 10, 690, 588), .0095f, new Vector2(60, 263)),
-            Enemy.Soldier => (new Rect2(690, 80, 555, 510), .0053f, new Vector2(12, 214)),
-            Enemy.Wolf => (new Rect2(0, 710, 618, 440), .00495f, new Vector2(0, 184)),
-            _ => (new Rect2(620, 620, 634, 610), .00485f, new Vector2(74, 340))
+            Enemy.General => (new Rect2(0, 10, 690, 588), .0085f, new Vector2(60, 263)),
+            Enemy.Soldier => (new Rect2(690, 80, 555, 510), .00448f, new Vector2(12, 223)),
+            Enemy.Wolf => (new Rect2(0, 710, 618, 440), .00445f, new Vector2(0, 201)),
+            _ => (new Rect2(620, 620, 634, 610), .00412f, new Vector2(74, 326))
         };
-        node.GetNode<MeshInstance3D>("Shadow").Scale = V.One * (f.Boss ? 2.35f : .83f);
+        node.GetNode<MeshInstance3D>("Shadow").Scale = V.One * (f.Boss ? 1.86f : .76f);
         f.Body.FlipH = node.Position.X < hero.Position.X;
         f.Body.RenderPriority = 2;
-        if (f.Siege) f.Body.Modulate = new Color(1.4f, .68f, .36f);
+        if (f.Siege) f.Body.Modulate = new Color(1.09f, .86f, .72f);
     }
 
     void Pose(int frame, bool flip)
@@ -181,11 +181,11 @@ public partial class Game
             }
         }
         float step = MathF.Sin(elapsed * (mage ? 3 : 12) + f.Position.X);
-        f.Body.Position = V.Up * (mage ? step * .15f : f.Wind > 0 ? 0 : .065f * Math.Abs(step));
-        f.Body.Rotation = camera.Rotation + new V(0, 0, (f.Body.FlipH ? 1 : -1) * (f.Wind > 0 ? .18f : f.Flash > 0 ? .24f : step * .03f));
+        f.Body.Position = V.Up * (mage ? step * .15f : f.Wind > 0 ? 0 : .028f * Math.Abs(step));
+        f.Body.Rotation = camera.Rotation + new V(0, 0, (f.Body.FlipH ? 1 : -1) * (f.Wind > 0 ? .077f : f.Flash > 0 ? .107f : step * .017f));
         f.Body.MaterialOverlay = f.Flash > .056f ? flashMaterial : null;
-        f.Body.Modulate = f.Flash > 0 ? new Color(3, 3, 3) : f.Wind > 0 ? new Color(1.6f, .72f, .75f) :
-            f.Burn > 0 ? new Color(1.5f, .64f, .28f) : f.Siege ? new Color(1.3f, .63f, .38f) : Colors.White;
+        f.Body.Modulate = f.Flash > 0 ? new Color(1.44f, 1.32f, 1.23f) : f.Wind > 0 ? new Color(1.3f, .85f, .79f) :
+            f.Burn > 0 ? new Color(1.5f, .64f, .28f) : f.Siege ? new Color(1.09f, .86f, .72f) : Colors.White;
         // Compress into the anticipation pose, then lunge and settle without moving the hit shape.
         float recoil = Math.Clamp(f.Flash * 8, 0, 1);
         float anticipation = f.Wind > 0 ? .1f : 0;

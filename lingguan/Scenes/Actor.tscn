@@ -3,20 +3,31 @@
 [ext_resource type="Shader" path="res://art/Shadow.gdshader" id="shadow"]
 
 [ext_resource type="Script" path="res://Code/Footing.cs" id="feet"]
-[ext_resource type="Shader" path="res://art/Citadel/Reflection.gdshader" id="water"]
-[ext_resource type="Texture2D" path="res://art/Citadel/Slate.png" id="floor"]
+[ext_resource type="Shader" path="res://art/Frost/Footprint.gdshader" id="water"]
+[ext_resource type="Shader" path="res://art/Frost/Figure.gdshader" id="figure"]
+[ext_resource type="Shader" path="res://art/Frost/Step.gdshader" id="step"]
+[sub_resource type="ShaderMaterial" id="wash"]
+shader = ExtResource("figure")
+resource_local_to_scene = true
+render_priority = 3
+shader_parameter/atlas = ExtResource("sword")
+shader_parameter/weather = 0.17
+[sub_resource type="ShaderMaterial" id="step"]
+shader = ExtResource("step")
+[sub_resource type="PlaneMesh" id="foot"]
+size = Vector2(0.81,0.53)
+material = SubResource("step")
 [sub_resource type="ShaderMaterial" id="mirror"]
 resource_local_to_scene = true
 render_priority = -3
 shader = ExtResource("water")
 shader_parameter/atlas = ExtResource("sword")
-shader_parameter/stone = ExtResource("floor")
 
 [sub_resource type="ShaderMaterial" id="ink"]
 shader = ExtResource("shadow")
 
 [sub_resource type="PlaneMesh" id="plane"]
-size = Vector2(2.6,1.24)
+size = Vector2(2.57,1.38)
 material = SubResource("ink")
 
 [node name="Actor" type="Node3D" node_paths=PackedStringArray("Figure", "Mirror", "Contact")]
@@ -28,10 +39,10 @@ Contact = NodePath("Shadow")
 [node name="Reflection" parent="." type="Sprite3D"]
 material_override = SubResource("mirror")
 texture = ExtResource("sword")
-pixel_size = 0.0056
+pixel_size = 0.0049
 region_enabled = true
 region_rect = Rect2(5,10,505,575)
-offset = Vector2(-34,266)
+offset = Vector2(-34,268)
 cast_shadow = 0
 
 
@@ -41,11 +52,23 @@ mesh = SubResource("plane")
 cast_shadow = 0
 
 [node name="Body"  parent="." type="Sprite3D"]
+material_override = SubResource("wash")
 texture = ExtResource("sword")
-pixel_size = 0.0056
+pixel_size = 0.0049
 region_enabled = true
 region_rect = Rect2(5,10,505,575)
-offset = Vector2(-34,266)
-rotation_degrees = Vector3(-27,0,0)
+offset = Vector2(-34,268)
+rotation_degrees = Vector3(-25,0,0)
 render_priority = 3
+no_depth_test = true
 cast_shadow = 0
+
+[node name="Heel0" parent="." type="MeshInstance3D"]
+cast_shadow = 0
+mesh = SubResource("foot")
+position = Vector3(-0.5,0.031,0)
+
+[node name="Heel1" parent="." type="MeshInstance3D"]
+cast_shadow = 0
+mesh = SubResource("foot")
+position = Vector3(0.6,0.031,0)

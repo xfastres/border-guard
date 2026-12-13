@@ -3,7 +3,7 @@ using V = Godot.Vector3;
 
 public partial class Game
 {
-    static readonly Color Cyan = new("42cfff"), Red = new("ff2940");
+    static readonly Color Cyan = new("8dc7dc"), Red = new("c44531");
     static Color Hue(Tower k) => k switch { Tower.Thunder => Cyan, Tower.Echo => new("ce98ff"), Tower.Ember => new("ff7c31"), _ => new("cbac73") };
     static V Flat(float angle) => new(MathF.Cos(angle), 0, MathF.Sin(angle));
     sealed class Effect(Node3D node, float duration, Action<float> step)
@@ -29,13 +29,11 @@ public partial class Game
     }
     void StepFX(float dt)
     {
-        seal.GetNode<Node3D>("Core").RotateY(dt * 1.3f);
         foreach (var s in sites)
         {
-            if (s.Level == 0 || phase != Phase.Battle) continue;
+            if (phase != Phase.Battle || s.Level == 0) continue;
             var tower = s.Node.GetNode<Sprite3D>("Tower");
-            tower.Transparency = s.Node.Position.DistanceTo(hero.Position) < 1.7f ? .65f : 0;
-            s.Node.GetNode<MeshInstance3D>("Ring").Scale = V.One * (s.Level == 2 ? 1.2f : 1f);
+            tower.Transparency = (1 - Mathf.SmoothStep(1.1f, 2.35f, s.Node.Position.DistanceTo(hero.Position))) * .65f;
         }
         shake = Math.Max(0, shake - dt * .96f);
         camera.HOffset = shake * MathF.Sin(elapsed * 127);
@@ -78,15 +76,27 @@ public partial class Game
         return new MeshInstance3D { Mesh = mesh, Position = p, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
+    Shader? warningShader;
+
     MeshInstance3D? Warn(Foe f)
     {
         if (simulating) return null;
-        float a = Circle(f) ? MathF.PI : MathF.Acos(FanCos(f));
-        var delta = f.Target - f.Position;
-        float angle = MathF.Atan2(delta.Z, delta.X) - a;
-        V p = (Circle(f) ? f.Target : f.Position) + V.Up * .072f;
-        var fan = Band(p, Range(f), angle, 2 * a, Range(f), new Color(Red, .59f));
-        fan.AddChild(Band(V.Up * .006f, Range(f), angle, 2 * a, .095f, Red));
+        var direction = f.Target - f.Position;
+        float r = Range(f);
+        var paint = new ShaderMaterial
+        {
+            Shader = warningShader ??= GD.Load<Shader>("res://art/Frost/Omen.gdshader"),
+            RenderPriority = -1
+        };
+        paint.SetShaderParameter("heading", MathF.Atan2(direction.Z, direction.X));
+        paint.SetShaderParameter("half_arc", Circle(f) ? MathF.PI : MathF.Acos(FanCos(f)));
+        paint.SetShaderParameter("radius", r);
+        var fan = new MeshInstance3D
+        {
+            Position = (Circle(f) ? f.Target : f.Position) + V.Up * .072f,
+            Mesh = new PlaneMesh { Size = Vector2.One * (2.04f * r), Material = paint },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
         AddChild(fan);
         return fan;
     }
@@ -135,8 +145,8 @@ public partial class Game
         for (int i = 0; i < 4; i++)
         {
             float arc = (heavy ? 3.52f : 2.99f) - i * .25f;
-            var band = Band(p + V.Up * (.46f + i * .14f), range - i * .18f, angle - arc * .5f, arc,
-                i == 0 ? 1.55f : i == 1 ? .22f : .10f, i == 1 ? Colors.White : color, true);
+            var band = Band(p + V.Up * (.46f + i * .14f), range - i * .106f, angle - arc * .5f, arc,
+                i == 0 ? .94f : i == 1 ? .097f : .047f, i == 1 ? Colors.White : color, true);
             var wake = i == 0 ? SwordWake(range, angle, arc, color) : null;
             if (wake != null) band.AddChild(wake);
             band.Scale = V.One * .73f;
@@ -154,10 +164,17 @@ public partial class Game
     void Pulse(V p, float r, Color c)
     {
         if (simulating) return;
-        var ring = Band(p + V.Up * .10f, r, 0, Mathf.Tau, .52f, c, true);
-        ring.Scale = V.One * .1f;
-        Animate(ring, .43f, t => { ring.Scale = V.One * MathF.Sqrt(t); ring.Transparency = t; });
-        Flash(p, c, 8);
+        // A few brush streaks, never a solid disc or permanent aura.
+        for (int i = 0; i < 5; i++)
+        {
+            var stroke = Band(p + V.Up * .14f, r, i * 1.257f, .88f, .105f, new Color(c, .41f), true);
+            Animate(stroke, .33f, t =>
+            {
+                stroke.Scale = V.One * (.4f + .6f * MathF.Sqrt(t));
+                stroke.Transparency = t;
+            });
+        }
+        Flash(p, c, 2);
     }
     void Flash(V p, Color c, float strength)
     {
@@ -176,30 +193,47 @@ public partial class Game
             float t = i / 26f;
             points[i] = start.Lerp(end, t) + Jitter() * (.67f * MathF.Sin(t * Mathf.Pi));
         }
-        foreach (float width in new[] { .235f, .083f, .034f, .014f })
+        // A bright filament with a continuous falloff to transparent blue.
+        // Keeping the same jagged spine across all strips avoids polygonal edges.
+        void Filament(V[] path, float thickness, bool fork)
         {
-            Color tint = width > .1f ? new Color(.11f,.34f,1,.2f) :
-                width > .06f ? new Color(.16f,.47f,1,.75f) : width > .02f ? Cyan : Colors.White;
-            mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(tint));
-            foreach (var point in points)
+            var widths = new float[path.Length];
+            for (int j = 0; j < path.Length; j++)
             {
-                float w = width * (.68f + .74f * noise.NextSingle());
-                mesh.SurfaceAddVertex(point + side * w);
-                mesh.SurfaceAddVertex(point - side * w);
+                float taper = fork ? 1 - j / (float)(path.Length - 1) : 1;
+                widths[j] = thickness * taper * (.68f + noise.NextSingle() * .74f);
             }
-            mesh.SurfaceEnd();
+            foreach (float sign in new[] { -1f, 1f })
+            {
+                foreach (var (inner, outer, core, edge) in new[]
+                {
+                    (0f, .025f, Colors.White, new Color(.57f, .88f, 1f, .82f)),
+                    (.025f, .073f, new Color(.57f, .88f, 1f, .82f), new Color(.12f, .42f, 1f, .48f)),
+                    (.073f, .32f, new Color(.12f, .42f, 1f, .48f), new Color(.07f, .23f, .81f, 0f))
+                })
+                {
+                    mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(Colors.White));
+                    for (int j = 0; j < path.Length; j++)
+                    {
+                        V lateral = side * (sign * widths[j]);
+                        mesh.SurfaceSetColor(core);
+                        mesh.SurfaceAddVertex(path[j] + lateral * inner);
+                        mesh.SurfaceSetColor(edge);
+                        mesh.SurfaceAddVertex(path[j] + lateral * outer);
+                    }
+                    mesh.SurfaceEnd();
+                }
+            }
         }
-        for (int i = 5; i <= 20; i += 5)
+        Filament(points, .90f, false);
+        for (int i = 3; i <= 20; i += 3)
         {
-            mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(Cyan));
-            V a = points[i], b = points[i + 5] + Jitter() * 1.64f;
-            for (int k = 0; k <= 6; k++)
-            {
-                V center = a.Lerp(b, k / 6f) + (k == 0 ? V.Zero : Jitter() * .27f);
-                mesh.SurfaceAddVertex(center + side * (.023f - k * .0038f));
-                mesh.SurfaceAddVertex(center);
-            }
-            mesh.SurfaceEnd();
+            V a = points[i], b = points[i + 5] + Jitter() * 2.13f;
+            var fork = new V[10];
+            fork[0] = a;
+            for (int k = 1; k < fork.Length; k++)
+                fork[k] = a.Lerp(b, k / 9f) + Jitter() * .34f;
+            Filament(fork, .48f, true);
         }
         var bolt = new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         Animate(bolt, .29f, t => bolt.Transparency = t);
@@ -243,7 +277,8 @@ public partial class Game
         {
             Text = Mathf.RoundToInt(hit.Damage).ToString(),
             Position = hit.Point + V.Up,
-            FontSize = heavy ? 64 : 44,
+            Font = Text("LifeText").GetThemeDefaultFont(),
+            FontSize = heavy ? 68 : 49,
             PixelSize = .009f,
             OutlineSize = 9,
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
@@ -251,12 +286,10 @@ public partial class Game
             RenderPriority = 9,
             NoDepthTest = true
         };
-        V offset = V.Zero;
-        if (hit.Victim.Boss)
-        {
-            float side = hit.Victim.Position.X > 6 ? -1 : 1;
-            offset = new V(side * (heavy ? 1.35f : 2.19f), heavy ? -.14f : -.9f, 0);
-        }
+        int lane = hit.Victim.HitLane++ % 3;
+        float side = hit.Victim.Position.X > 6 ? -1 : 1;
+        float inset = hit.Victim.Boss ? 1.68f : .38f;
+        V offset = new(side * (inset + lane * .35f), lane * -.78f, 0);
         Animate(label, .48f, t =>
         {
             label.Position = hit.Point + offset + V.Up * (.7f + 1.6f * MathF.Sqrt(t)) + hit.Direction * t * .55f;

@@ -1,5 +1,5 @@
 [gd_scene format=3]
-[ext_resource type="Shader" path="res://art/Sigil.gdshader" id="sigil"]
+
 [ext_resource type="Script" path="res://Code/Game.cs" id="game"]
 [ext_resource type="Script" path="res://Code/Wave.cs" id="wave"]
 [ext_resource type="PackedScene" path="res://Scenes/Pass.tscn" id="Pass"]
@@ -13,37 +13,6 @@
 [ext_resource type="Resource" path="res://Data/W5.tres" id="W5"]
 [ext_resource type="Resource" path="res://Data/Light.tres" id="Light"]
 [ext_resource type="Resource" path="res://Data/Heavy.tres" id="Heavy"]
-
-[ext_resource type="Shader" path="res://art/Citadel/Heart.gdshader" id="heart"]
-[ext_resource type="Mesh" path="res://art/Citadel/Dais.res" id="dais"]
-[ext_resource type="Material" path="res://art/Citadel/Patina.tres" id="patina"]
-[sub_resource type="ShaderMaterial" id="matrix"]
-shader = ExtResource("heart")
-[sub_resource type="CylinderMesh" id="jade"]
-top_radius = 0.015
-bottom_radius = 0.28
-height = 0.53
-radial_segments = 6
-material = SubResource("matrix")
-
-[sub_resource type="StandardMaterial3D" id="brass"]
-albedo_color = Color(0.84, 0.55, 0.19, 1)
-metallic = 0.61
-roughness = 0.38
-
-[sub_resource type="TorusMesh" id="brace"]
-inner_radius = 0.49
-outer_radius = 0.56
-material = SubResource("brass")
-
-
-[sub_resource type="ShaderMaterial" id="seal"]
-shader = ExtResource("sigil")
-shader_parameter/tint = Color(0.21,0.86,1,1)
-
-[sub_resource type="PlaneMesh" id="engraving"]
-size = Vector2(2.6,2.6)
-material = SubResource("seal")
 
 [node name="Lingguan"  type="Node3D"]
 script = ExtResource("game")
@@ -85,43 +54,13 @@ position = Vector3(-5,0,2.6)
 position = Vector3(-1.6,0,1)
 
 
-[node name="Seal"  parent="." type="Marker3D"]
+[node name="Seal" parent="." instance=ExtResource("Socket")]
 position = Vector3(0,0,5.4)
+[node name="Tower" parent="Seal" index="2"]
+region_rect = Rect2(1024,514,512,510)
+pixel_size = 0.0035
+position = Vector3(0,0,1.33)
+modulate = Color(1,1,1,1)
 
-
-[node name="Hud"  parent="." instance=ExtResource("Hud")]
-
-
-[node name="Core" type="MeshInstance3D" parent="Seal"]
-position = Vector3(0,1.04,0)
-mesh = SubResource("jade")
-
-[node name="Light" type="OmniLight3D" parent="Seal"]
-position = Vector3(0,0.8,0)
-light_color = Color(0.1,0.7,1,1)
-light_energy = 2.5
-omni_range = 3.4
-
-[node name="Shard" type="MeshInstance3D" parent="Seal/Core"]
-position = Vector3(0,-0.53,0)
-rotation_degrees = Vector3(180,0,0)
-mesh = SubResource("jade")
-
-[node name="Brace" type="MeshInstance3D" parent="Seal/Core"]
-position = Vector3(0,-0.265,0)
-rotation_degrees = Vector3(22,0,20)
-mesh = SubResource("brace")
-
-[node name="Ward" type="MeshInstance3D" parent="Seal"]
-position = Vector3(0,0.225,0)
-mesh = SubResource("engraving")
-
-[node name="Plinth" type="MeshInstance3D" parent="Seal"]
-mesh = ExtResource("dais")
-material_override = ExtResource("patina")
-
-[node name="InnerOrbit" type="MeshInstance3D" parent="Seal/Core"]
-position = Vector3(0,-0.265,0)
-rotation_degrees = Vector3(-29,0,44)
-scale = Vector3(0.79,0.79,0.79)
-mesh = SubResource("brace")
+[node name="Hud" parent="." instance=ExtResource("Hud")]
+[editable path="Seal"]

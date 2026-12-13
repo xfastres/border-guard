@@ -34,7 +34,7 @@ public partial class Game : Node3D
         public readonly float Max = hp;
         public float Hp = hp, Flash, Delay, Wind, Burn, BurnTick;
         public bool Siege = siege;
-        public int Pattern;
+        public int Pattern, HitLane;
         public V Push, Target;
         public MeshInstance3D? Warning;
         public bool Boss => Kind == Enemy.General;

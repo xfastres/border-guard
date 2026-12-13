@@ -1,11 +1,11 @@
-# 失落灵关 · 血月天关 W1–W5
+# 失落灵关 · 霜关残照 W1–W5
 
-解压完整发行包，保留程序、PCK 和 data 文件夹在一起。Windows 启动 Lingguan.exe，Linux 启动 Lingguan.x86_64。中文显示依赖系统中文字体。
+解压完整发行包，保留程序、PCK 和 data 文件夹在一起。Windows 启动 Lingguan.exe，Linux 启动 Lingguan.x86_64。内附中文宋体子集及授权。
 
-**先按 1 建引雷塔，Enter 开战。** 在阵楼附近挥剑，拦截冲向下方青色关印的赤甲兵。躲开红色预警，剑修或关印归零即失败。
+**先按 1 建引雷塔，Enter 开战。** 在阵楼附近挥剑，拦截冲向下方玉碑关印的赤甲兵。躲开红色预警，剑修或关印归零即失败。
 
 - WASD 移动，指针瞄准，左键/J 可按住连攻，T 切换自动普攻，右键/K 重击，空格闪避，E 万剑。
-- 布阵时点击阵位或按 Tab 切换，1/2/3 建造，原位同键进化。引雷塔响应重击，照影台复制范围斩，熔火炉点燃并累计爆破。进入约 6.5 米范围才联动。
+- 布阵时点击石基选中（升起金旗）或按 Tab 切换，1/2/3 建造，原位同键进化。引雷塔响应重击，照影台复制范围斩，熔火炉点燃并累计爆破。进入约 6.5 米范围才联动。
 - 波间按 1/2/3 选秘法。守过首波后在结算界面选一座阵楼留阵，下一局首次建造前按 B 切换。通关点亮一盏永久关灯，最多三盏。只保存设置、蓝图和关城进度，未完成局不存档。存档为 user://pass.cfg。
 - Esc 暂停和设置，F11 或 Alt+Enter 切换窗口与上次全屏模式。测试窗口模式时关闭编辑器内嵌运行。
 
@@ -22,10 +22,11 @@ godot --headless --export-release "Windows Desktop" ../release/Lingguan-win/Ling
 godot --headless --export-release Linux ../release/Lingguan-linux/Lingguan.x86_64
 ```
 
-Main.tscn 可移动角色和阵位，选中根节点调整速度、经济、联动半径、首领生命及 Waves 顺序。双击 Scenes/Pass.tscn 调整场景、光源与 Camera，选择 Camera 的预览查看构图。Scenes/Hud.tscn 在 2D 视图编辑，可临时显示 Options、Draft、Fight。Data/Light、Heavy 调整时序与命中效果，Data/W1–W5 调整敌群。F5 试玩。--verify 通过独立临时存档在固定步长下驱动战斗，跳过音画。图形参数 -- --showcase 会运行独立 W5 短镜头，保存 user://lightning.png 和 user://battle.png 后退出。
+在 Main.tscn 中打开 Pass 相机预览查看完整构图。角色和六个石基可在 3D 视图移动，根节点暴露战斗参数与 Waves 顺序。Scenes/Hud.tscn 在 2D 视图编辑，临时显示 Options、Draft 或 Fight 查看其他状态。Data/Light、Heavy 调整攻击时序，Data/W1–W5 调整敌群。
 
-## 血月天关美术版
+## 霜关美术版
 
-打开 Scenes/Pass.tscn 可分别选中关楼、天桥、石阶、旗帜、火盆和栏杆，选中 Camera 打开预览。Court 的材质参数 Rain 调整湿度，旗帜的 Silk 材质参数 Wind 控制风动。火盆的 Warmth 控制亮度和闪烁，复制整个火盆节点即可保留光照联动。Scenes/Actor.tscn 根节点的 Fire Bounce 调整角色受火光影响的强度。
-
-旧版要塞和道具保留在工程中，主战场改用 art/Citadel 下的原生网格。地砖、技能图标和沿用的角色、妖魔、远景、阵楼为本项目生成的图像。角色采用关键姿态和程序化动作。音效由程序合成。商业发行前需复核素材权利及平台要求。引擎 https://godotengine.org/license/
+- Scenes/Pass.tscn 将 art/Frost/Pass.png 投影到 Court 和 Gatehouse 两个面，配合风雪和灯光变化。固定机位以 25° 俯角设计。关楼、山脊与树枝合绘在画中，不能逐栋移动。大幅改镜头时需重新校准 InkWash 的投影。材质的 Lightness、Gust 控制明度和风动。
+- Scenes/Actor.tscn 和 Socket.tscn 共用 Figure 材质与 Footing 脚本。换动作图集时一并调整 Code/Combat.cs 中的裁切、偏移及 Code/Footing.cs 中的鞋底锚点。Omen 使用与判定相同的半径和方向。
+- F5 试玩。--verify 使用临时存档跳过音画。图形运行参数 `--resolution 1920x1080 --fixed-fps 60 -- --gallery` 会在 user:// 写入布阵、交战、首领、选牌等 PNG，固定随机种子并跳转到指定波次，在两次绘制之间批量推进 60 Hz 战斗。它会覆盖同名截图，不会读写正常存档。
+- 生成图及字体来源见 art/Frost/Provenance.txt。字体子集只覆盖当前文案，增加文字后需要扩充字符集。引擎授权 https://godotengine.org/license/

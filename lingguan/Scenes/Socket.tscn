@@ -1,56 +1,69 @@
 [gd_scene format=3]
-[ext_resource type="Shader" path="res://art/Sigil.gdshader" id="sigil"]
-[ext_resource type="Texture2D" path="res://art/Towers.png" id="lantern"]
-
-[ext_resource type="Mesh" path="res://art/Citadel/Dais.res" id="dais"]
-[ext_resource type="Material" path="res://art/Citadel/Patina.tres" id="patina"]
-[ext_resource type="Shader" path="res://art/Shadow.gdshader" id="shadow"]
-
-[sub_resource type="ShaderMaterial" id="mat"]
+[ext_resource type="Texture2D" path="res://art/Frost/Works.png" id="works"]
+[ext_resource type="Shader" path="res://art/Shadow.gdshader" id="shade"]
+[ext_resource type="Script" path="res://Code/Footing.cs" id="feet"]
+[ext_resource type="Shader" path="res://art/Frost/Footprint.gdshader" id="shadow"]
+[ext_resource type="Shader" path="res://art/Frost/Figure.gdshader" id="figure"]
+[ext_resource type="Shader" path="res://art/Frost/Step.gdshader" id="step"]
+[sub_resource type="ShaderMaterial" id="wash"]
+shader = ExtResource("figure")
 resource_local_to_scene = true
-shader = ExtResource("sigil")
-
-[sub_resource type="PlaneMesh" id="ring"]
-size = Vector2(2.35,2.35)
-
-
-[sub_resource type="ShaderMaterial" id="shade"]
+render_priority = 1
+shader_parameter/atlas = ExtResource("works")
+shader_parameter/weather = 0.26
+[sub_resource type="ShaderMaterial" id="step"]
+shader = ExtResource("step")
+[sub_resource type="PlaneMesh" id="foot"]
+size = Vector2(0.81,0.53)
+material = SubResource("step")
+[sub_resource type="ShaderMaterial" id="project"]
+resource_local_to_scene = true
+render_priority = -4
 shader = ExtResource("shadow")
+shader_parameter/atlas = ExtResource("works")
+shader_parameter/length_scale = 0.58
+[sub_resource type="ShaderMaterial" id="mat"]
+shader = ExtResource("shade")
 [sub_resource type="PlaneMesh" id="contact"]
-size = Vector2(2.7,2.4)
-material = SubResource("shade")
-
-[node name="Socket" type="Node3D"]
-[node name="Stand" parent="." type="MeshInstance3D"]
-mesh = ExtResource("dais")
-material_override = ExtResource("patina")
-[node name="Contact" parent="Stand" type="MeshInstance3D"]
-position = Vector3(0,0.015,0)
+size = Vector2(3.02,2.53)
+material = SubResource("mat")
+[node name="Socket" type="Node3D" node_paths=PackedStringArray("Figure","Mirror","Contact")]
+script = ExtResource("feet")
+Figure = NodePath("Tower")
+Mirror = NodePath("Cast")
+Contact = NodePath("Foot")
+[node name="Cast" type="Sprite3D" parent="."]
+material_override = SubResource("project")
+texture = ExtResource("works")
+region_enabled = true
+region_rect = Rect2(0,514,512,510)
+pixel_size = 0.005
+offset = Vector2(0,170)
+cast_shadow = 0
+[node name="Foot" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.024,0)
 mesh = SubResource("contact")
 cast_shadow = 0
-
-[node name="Ring"  parent="." type="MeshInstance3D"]
-position = Vector3(0,0.24,0)
-mesh = SubResource("ring")
-material_override = SubResource("mat")
-
-[node name="Tower"  parent="." type="Sprite3D"]
-position = Vector3(0,0.21,0)
-visible = false
-texture = ExtResource("lantern")
-billboard = 1
+[node name="Tower" parent="." type="Sprite3D"]
+material_override = SubResource("wash")
+texture = ExtResource("works")
 region_enabled = true
-region_rect = Rect2(80,0,510,887)
-offset = Vector2(0,428)
-pixel_size = 0.0027
+region_rect = Rect2(0,514,512,510)
+offset = Vector2(0,170)
+rotation_degrees = Vector3(-25,0,0)
+pixel_size = 0.005
+modulate = Color(0.83,0.89,0.92,1)
 render_priority = 1
-
-[node name="Name"  parent="." type="Label3D"]
-position = Vector3(0,0.65,0)
-text = "◇"
-font_size = 40
-outline_size = 12
-pixel_size = 0.01
-modulate = Color(1,0.83,0.5,1)
-billboard = 1
-render_priority = 5
+no_depth_test = true
+cast_shadow = 0
+[node name="Guidon" parent="." type="Sprite3D"]
+visible = false
+texture = ExtResource("works")
+position = Vector3(0.7,0.8,0)
+region_enabled = true
+region_rect = Rect2(622,514,385,279)
+offset = Vector2(120,138)
+rotation_degrees = Vector3(-25,0,0)
+pixel_size = 0.0044
+render_priority = 2
+cast_shadow = 0

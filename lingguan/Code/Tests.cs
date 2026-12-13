@@ -3,7 +3,7 @@ using V = Godot.Vector3;
 
 public partial class Game
 {
-    bool simulating, demo;
+    bool simulating, demo, gallery;
     bool Testing => simulating || demo;
     int ticks, runs;
     string testPath = "";
@@ -11,14 +11,57 @@ public partial class Game
     {
         var args = OS.GetCmdlineUserArgs();
         simulating = args.Contains("--verify");
-        demo = args.Contains("--showcase");
+        gallery = args.Contains("--gallery");
+        demo = gallery || args.Contains("--showcase");
         if (Testing) rng = new Random(2026);
         if (Testing) testPath = $"user://trial-{Guid.NewGuid():N}.cfg";
     }
+    // Repeatable visual checks in the real viewport. Advance ordinary 60 Hz simulation
+    // in batches between draws so captures are practical on software renderers.
+    void CaptureFrames()
+    {
+        void Snap(string name)
+        {
+            var image = GetViewport().GetTexture().GetImage();
+            if (image.SavePng("user://" + name + ".png") != Error.Ok)
+                throw new Exception("Capture failed");
+        }
+        void PlayFrames(int count, int input = 0)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                StepFX(1f / 60);
+                Step(1f / 60, V.Zero, V.Right, false, false, k == 0 ? input : 0);
+            }
+            Refresh();
+        }
+        switch (++ticks)
+        {
+            case 4: Snap("plan"); Build(Tower.Thunder); Cycle(); break;
+            case 7: Snap("build"); StartWave(); break;
+            case 9: PlayFrames(144); break;
+            case 11: Snap("skirmish"); PlayFrames(24, Crush); break;
+            case 13: Snap("cut"); ClearField(); wave = Waves.Count - 1; Plan(); StartWave(); break;
+            case 15: PlayFrames(37); break;
+            case 17: Snap("lord"); PlayFrames(17, Crush); break;
+            case 19: PlayFrames(9, Skill); break;
+            case 21: Snap("strike"); PlayFrames(10); break;
+            case 23: Snap("boss"); Pause(); break;
+            case 25: Snap("pause"); Pause(); ClearField(); wave = 0; Complete(); break;
+            case 27: Snap("pick"); Choose(0); wave = 3; Plan(); StartWave(); break;
+            case 29: PlayFrames(180); break;
+            case 31: Snap("siege"); PlayFrames(46); break;
+            case 33: Snap("warning"); PlayFrames(68); break;
+            case 35: Snap("crowd"); PlayFrames(21, Crush); break;
+            case 37: Snap("rally"); GetTree().Quit(); break;
+        }
+    }
+
     void TestTick()
     {
         try
         {
+            if (gallery) { CaptureFrames(); return; }
             if (demo)
             {
                 if (ticks == 0)

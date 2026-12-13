@@ -5,6 +5,7 @@ void fragment(){
  vec2 p=UV*2.-1.;
  vec2 origin=vec2(float(index%2),float(index/2))*.5;
  vec3 art=texture(TEXTURE,origin+UV*.48+.01).rgb;
+ art=mix(art,vec3(dot(art,vec3(.26,.58,.16)))*vec3(.95,1.08,1.05),.71);
  float r=length(p);
  float a=atan(p.x,-p.y+.0001);
  float phase=fract(a/6.2831853+.9999);
