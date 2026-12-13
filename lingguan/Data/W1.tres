@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Wave" format=3]
+[ext_resource type="Script" path="res://Code/Wave.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Title = "暮鼓初鸣"
+Soldiers = 16
+Wolves = 0
+Mages = 0
+SpawnInterval = 1.5
+General = false
+Income = 85

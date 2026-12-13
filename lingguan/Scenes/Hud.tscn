@@ -1,0 +1,890 @@
+[gd_scene format=3]
+[ext_resource type="Texture2D" path="res://art/Sword.png" id="hero"]
+
+[sub_resource type="AtlasTexture" id="face"]
+atlas = ExtResource("hero")
+region = Rect2(186,33,193,193)
+
+[sub_resource type="SystemFont" id="font"]
+font_names = PackedStringArray("Noto Serif CJK SC", "Songti SC", "SimSun", "Microsoft YaHei")
+font_weight = 700
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+bg_color = Color(0.037,0.047,0.083,0.93)
+border_color = Color(0.72,0.54,0.3,0.85)
+border_width_left = 1
+border_width_right = 1
+border_width_bottom = 1
+border_width_top = 1
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="glass"]
+bg_color = Color(0.04,0.06,0.11,0.78)
+border_color = Color(0.72,0.54,0.3,0.85)
+border_width_left = 1
+border_width_right = 1
+border_width_bottom = 1
+border_width_top = 1
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="normal"]
+bg_color = Color(0.085,0.119,0.165,0.98)
+border_color = Color(0.72,0.54,0.3,0.85)
+border_width_left = 1
+border_width_right = 1
+border_width_bottom = 1
+border_width_top = 1
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.16,0.28,0.34,1)
+border_color = Color(0.99,0.83,0.47,1)
+border_width_left = 2
+border_width_right = 2
+border_width_bottom = 2
+border_width_top = 2
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="gold"]
+bg_color = Color(0.41,0.165,0.09,1)
+border_color = Color(0.97,0.75,0.39,1)
+border_width_left = 2
+border_width_right = 2
+border_width_bottom = 2
+border_width_top = 2
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="hp"]
+bg_color = Color(0.76,0.13,0.15,1)
+border_color = Color(0.72,0.54,0.3,0.85)
+border_width_left = 0
+border_width_right = 0
+border_width_bottom = 0
+border_width_top = 0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="wall"]
+bg_color = Color(0.11,0.61,0.68,1)
+border_color = Color(0.72,0.54,0.3,0.85)
+border_width_left = 0
+border_width_right = 0
+border_width_bottom = 0
+border_width_top = 0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="base"]
+bg_color = Color(0.13,0.1,0.14,1)
+border_color = Color(0.72,0.54,0.3,0.85)
+border_width_left = 0
+border_width_right = 0
+border_width_bottom = 0
+border_width_top = 0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+corner_detail = 1
+
+[sub_resource type="Theme" id="theme"]
+default_font = SubResource("font")
+default_font_size = 21
+Button/styles/normal = SubResource("normal")
+Button/styles/hover = SubResource("hover")
+Button/styles/pressed = SubResource("gold")
+Button/styles/focus = SubResource("hover")
+Button/styles/disabled = SubResource("glass")
+Button/colors/font_color = Color(1,0.88,0.66,1)
+Button/colors/font_disabled_color = Color(0.58,0.56,0.57,1)
+Label/colors/font_color = Color(1,0.9,0.72,1)
+Label/colors/font_shadow_color = Color(0.02,0.02,0.05,1)
+Label/constants/shadow_offset_y = 2
+Label/constants/shadow_offset_x = 1
+Panel/styles/panel = SubResource("panel")
+
+
+[node name="Hud"  type="CanvasLayer"]
+
+
+[node name="Screen"  parent="." type="Control"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 1
+anchor_bottom = 1
+offset_left = 0
+offset_top = 0
+offset_right = 0
+offset_bottom = 0
+mouse_filter = 2
+theme = SubResource("theme")
+
+[node name="Stats"  parent="Screen" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 26
+offset_top = 23
+offset_right = 386
+offset_bottom = 126
+mouse_filter = 2
+
+
+[node name="Portrait"  parent="Screen/Stats" type="TextureRect"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 4
+offset_top = 4
+offset_right = 98
+offset_bottom = 98
+mouse_filter = 2
+texture = SubResource("face")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PlayerName"  parent="Screen/Stats" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 100
+offset_top = 3
+offset_right = 343
+offset_bottom = 37
+mouse_filter = 2
+text = "云  澈    /    守关剑修"
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Life"  parent="Screen/Stats" type="ProgressBar"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 99
+offset_top = 40
+offset_right = 345
+offset_bottom = 62
+mouse_filter = 2
+value = 100
+show_percentage = false
+theme_override_styles/background = SubResource("base")
+theme_override_styles/fill = SubResource("hp")
+
+[node name="Gate"  parent="Screen/Stats" type="ProgressBar"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 99
+offset_top = 70
+offset_right = 345
+offset_bottom = 90
+mouse_filter = 2
+value = 100
+show_percentage = false
+theme_override_styles/background = SubResource("base")
+theme_override_styles/fill = SubResource("wall")
+
+[node name="LifeText"  parent="Screen/Stats" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 99
+offset_top = 36
+offset_right = 345
+offset_bottom = 64
+mouse_filter = 2
+text = "气血    320 / 320"
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="GateText"  parent="Screen/Stats" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 99
+offset_top = 66
+offset_right = 345
+offset_bottom = 94
+mouse_filter = 2
+text = "关印    400 / 400"
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Title"  parent="Screen" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 0
+anchor_right = 0.5
+anchor_bottom = 0
+offset_left = -185
+offset_top = 18
+offset_right = 185
+offset_bottom = 100
+mouse_filter = 2
+
+
+[node name="Chapter"  parent="Screen/Title" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 4
+offset_right = 370
+offset_bottom = 44
+mouse_filter = 2
+text = "失 落 灵 关    ·    暮鼓初鸣"
+theme_override_font_sizes/font_size = 25
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="WaveText"  parent="Screen/Title" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 44
+offset_right = 370
+offset_bottom = 74
+mouse_filter = 2
+text = "第  01 / 05  波     ◆     布阵"
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.6,0.88,1,1)
+
+[node name="Boss"  parent="Screen" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 0
+anchor_right = 0.5
+anchor_bottom = 0
+offset_left = -310
+offset_top = 110
+offset_right = 310
+offset_bottom = 154
+mouse_filter = 2
+visible = false
+
+[node name="BossHealth"  parent="Screen/Boss" type="ProgressBar"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 6
+offset_top = 6
+offset_right = 614
+offset_bottom = 38
+mouse_filter = 2
+value = 100
+show_percentage = false
+theme_override_styles/background = SubResource("base")
+theme_override_styles/fill = SubResource("hp")
+
+[node name="BossName"  parent="Screen/Boss" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 0
+offset_right = 620
+offset_bottom = 44
+mouse_filter = 2
+text = "血狱鬼将"
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Wealth"  parent="Screen" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 1
+anchor_top = 0
+anchor_right = 1
+anchor_bottom = 0
+offset_left = -385
+offset_top = 23
+offset_right = -155
+offset_bottom = 83
+mouse_filter = 2
+
+
+[node name="Money"  parent="Screen/Wealth" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 0
+offset_right = 230
+offset_bottom = 60
+mouse_filter = 2
+text = "灵石  100   ·   关城  壹"
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Settings"  parent="Screen" type="Button"]
+unique_name_in_owner = true
+anchor_left = 1
+anchor_top = 0
+anchor_right = 1
+anchor_bottom = 0
+offset_left = -144
+offset_top = 23
+offset_right = -26
+offset_bottom = 83
+text = "设置  Esc"
+focus_mode = 0
+
+
+[node name="Buffs"  parent="Screen" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 32
+offset_top = 137
+offset_right = 432
+offset_bottom = 405
+mouse_filter = 2
+text = ""
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 0
+vertical_alignment = 1
+vertical_alignment = 0
+
+[node name="Notice"  parent="Screen" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 1
+anchor_right = 0.5
+anchor_bottom = 1
+offset_left = -420
+offset_top = -272
+offset_right = 420
+offset_bottom = -228
+mouse_filter = 2
+text = ""
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Build"  parent="Screen" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 1
+anchor_right = 0.5
+anchor_bottom = 1
+offset_left = -694
+offset_top = -203
+offset_right = 694
+offset_bottom = -20
+mouse_filter = 2
+
+
+[node name="BuildTitle"  parent="Screen/Build" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 23
+offset_top = 5
+offset_right = 993
+offset_bottom = 44
+mouse_filter = 2
+text = "修复阵位   ·   点击场上阵位或按 Tab 切换"
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Cycle"  parent="Screen/Build" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 1005
+offset_top = 7
+offset_right = 1175
+offset_bottom = 45
+text = "下一阵位  Tab"
+focus_mode = 0
+
+
+[node name="Repair"  parent="Screen/Build" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 1190
+offset_top = 7
+offset_right = 1365
+offset_bottom = 45
+text = "修关  35"
+focus_mode = 0
+
+
+[node name="Choices"  parent="Screen/Build" type="HBoxContainer"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 20
+offset_top = 55
+offset_right = 1368
+offset_bottom = 132
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Build0"  parent="Screen/Build/Choices" type="Button"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+text = "引雷塔    60"
+
+
+[node name="Build1"  parent="Screen/Build/Choices" type="Button"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+text = "照影台    60"
+
+
+[node name="Build2"  parent="Screen/Build/Choices" type="Button"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+text = "熔火炉    60"
+
+
+[node name="Build3"  parent="Screen/Build/Choices" type="Button"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+text = "出 战    Enter"
+theme_override_styles/normal = SubResource("gold")
+
+[node name="Controls"  parent="Screen/Build" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 137
+offset_right = 1388
+offset_bottom = 174
+mouse_filter = 2
+text = "WASD 移动    /    左键普攻    /    右键重击    /    空格闪避    /    E 战技    /    T 自动普攻"
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Fight"  parent="Screen" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 1
+anchor_right = 0.5
+anchor_bottom = 1
+offset_left = -540
+offset_top = -88
+offset_right = 540
+offset_bottom = -20
+mouse_filter = 2
+visible = false
+
+[node name="Act0"  parent="Screen/Fight" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 10
+offset_top = 8
+offset_right = 214
+offset_bottom = 60
+text = "普攻  左键"
+focus_mode = 0
+
+
+[node name="Act1"  parent="Screen/Fight" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 224
+offset_top = 8
+offset_right = 428
+offset_bottom = 60
+text = "重击  右键"
+focus_mode = 0
+
+
+[node name="Act2"  parent="Screen/Fight" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 438
+offset_top = 8
+offset_right = 642
+offset_bottom = 60
+text = "闪避  Space"
+focus_mode = 0
+
+
+[node name="Act3"  parent="Screen/Fight" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 652
+offset_top = 8
+offset_right = 856
+offset_bottom = 60
+text = "万剑  E"
+focus_mode = 0
+
+
+[node name="Act4"  parent="Screen/Fight" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 866
+offset_top = 8
+offset_right = 1070
+offset_bottom = 60
+text = "自动  T"
+focus_mode = 0
+
+
+[node name="Options"  parent="Screen" type="ColorRect"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 1
+anchor_bottom = 1
+offset_left = 0
+offset_top = 0
+offset_right = 0
+offset_bottom = 0
+color = Color(0.009,0.011,0.036,0.54)
+visible = false
+
+[node name="OptionsBox"  parent="Screen/Options" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -472
+offset_top = -207
+offset_right = 472
+offset_bottom = 207
+mouse_filter = 2
+
+
+[node name="OptionsTitle"  parent="Screen/Options/OptionsBox" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 32
+offset_right = 944
+offset_bottom = 92
+mouse_filter = 2
+text = "暂 停    /    画 面 设 置"
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="OptionsSub"  parent="Screen/Options/OptionsBox" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 100
+offset_right = 944
+offset_bottom = 150
+mouse_filter = 2
+text = ""
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Options0"  parent="Screen/Options/OptionsBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 26
+offset_top = 165
+offset_right = 316
+offset_bottom = 287
+text = "窗口"
+focus_mode = 0
+
+
+[node name="Options1"  parent="Screen/Options/OptionsBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 327
+offset_top = 165
+offset_right = 617
+offset_bottom = 287
+text = "无边框全屏"
+focus_mode = 0
+
+
+[node name="Options2"  parent="Screen/Options/OptionsBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 628
+offset_top = 165
+offset_right = 918
+offset_bottom = 287
+text = "独占全屏"
+focus_mode = 0
+
+
+[node name="Resume"  parent="Screen/Options/OptionsBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 40
+offset_top = 318
+offset_right = 313
+offset_bottom = 380
+text = "继续  Esc"
+focus_mode = 0
+theme_override_styles/normal = SubResource("gold")
+
+[node name="Sound"  parent="Screen/Options/OptionsBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 336
+offset_top = 318
+offset_right = 609
+offset_bottom = 380
+text = "声音"
+focus_mode = 0
+
+
+[node name="Exit"  parent="Screen/Options/OptionsBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 631
+offset_top = 318
+offset_right = 904
+offset_bottom = 380
+text = "退出游戏"
+focus_mode = 0
+
+
+[node name="Draft"  parent="Screen" type="ColorRect"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 1
+anchor_bottom = 1
+offset_left = 0
+offset_top = 0
+offset_right = 0
+offset_bottom = 0
+color = Color(0.009,0.011,0.036,0.54)
+visible = false
+
+[node name="DraftBox"  parent="Screen/Draft" type="Panel"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -472
+offset_top = -207
+offset_right = 472
+offset_bottom = 207
+mouse_filter = 2
+
+
+[node name="DraftTitle"  parent="Screen/Draft/DraftBox" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 32
+offset_right = 944
+offset_bottom = 92
+mouse_filter = 2
+text = "守关秘法"
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="DraftSub"  parent="Screen/Draft/DraftBox" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 100
+offset_right = 944
+offset_bottom = 150
+mouse_filter = 2
+text = ""
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Draft0"  parent="Screen/Draft/DraftBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 26
+offset_top = 165
+offset_right = 316
+offset_bottom = 287
+text = "秘法"
+focus_mode = 0
+
+
+[node name="Draft1"  parent="Screen/Draft/DraftBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 327
+offset_top = 165
+offset_right = 617
+offset_bottom = 287
+text = "秘法"
+focus_mode = 0
+
+
+[node name="Draft2"  parent="Screen/Draft/DraftBox" type="Button"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 628
+offset_top = 165
+offset_right = 918
+offset_bottom = 287
+text = "秘法"
+focus_mode = 0
+
+
+[node name="DraftHint"  parent="Screen/Draft/DraftBox" type="Label"]
+unique_name_in_owner = true
+anchor_left = 0
+anchor_top = 0
+anchor_right = 0
+anchor_bottom = 0
+offset_left = 0
+offset_top = 315
+offset_right = 944
+offset_bottom = 379
+mouse_filter = 2
+text = ""
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+[ext_resource type="Texture2D" path="res://art/Sword.png" id="sword"]
+[ext_resource type="Shader" path="res://art/Shadow.gdshader" id="shadow"]
+
+[sub_resource type="ShaderMaterial" id="ink"]
+shader = ExtResource("shadow")
+
+[sub_resource type="PlaneMesh" id="plane"]
+size = Vector2(1.94,0.88)
+material = SubResource("ink")
+
+[node name="Actor"  type="Node3D"]
+
+
+[node name="Shadow"  parent="." type="MeshInstance3D"]
+position = Vector3(0,0.026,0)
+mesh = SubResource("plane")
+cast_shadow = 0
+
+[node name="Body"  parent="." type="Sprite3D"]
+texture = ExtResource("sword")
+pixel_size = 0.0056
+region_enabled = true
+region_rect = Rect2(5,10,505,575)
+offset = Vector2(-34,266)
+rotation_degrees = Vector3(-30,0,0)
+render_priority = 3
+cast_shadow = 0

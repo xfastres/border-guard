@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Wave" format=3]
+[ext_resource type="Script" path="res://Code/Wave.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Title = "血狱鬼将"
+Soldiers = 10
+Wolves = 5
+Mages = 3
+SpawnInterval = 0.85
+General = true
+Income = 125

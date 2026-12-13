@@ -1,0 +1,54 @@
+[gd_scene format=3]
+[ext_resource type="Shader" path="res://art/Sigil.gdshader" id="sigil"]
+[ext_resource type="Texture2D" path="res://art/Towers.png" id="lantern"]
+
+[sub_resource type="ShaderMaterial" id="mat"]
+resource_local_to_scene = true
+shader = ExtResource("sigil")
+
+[sub_resource type="PlaneMesh" id="ring"]
+size = Vector2(2.35,2.35)
+
+[sub_resource type="StandardMaterial3D" id="base"]
+albedo_color = Color(0.19,0.2,0.27,1)
+metallic = 0.45
+
+[sub_resource type="CylinderMesh" id="stand"]
+top_radius = 0.51
+bottom_radius = 0.65
+height = 0.22
+radial_segments = 8
+material = SubResource("base")
+
+[node name="Socket"  type="Node3D"]
+
+
+[node name="Stand"  parent="." type="MeshInstance3D"]
+position = Vector3(0,0.11,0)
+mesh = SubResource("stand")
+
+[node name="Ring"  parent="." type="MeshInstance3D"]
+position = Vector3(0,0.24,0)
+mesh = SubResource("ring")
+material_override = SubResource("mat")
+
+[node name="Tower"  parent="." type="Sprite3D"]
+position = Vector3(0,0.21,0)
+visible = false
+texture = ExtResource("lantern")
+billboard = 1
+region_enabled = true
+region_rect = Rect2(80,0,510,887)
+offset = Vector2(0,428)
+pixel_size = 0.0027
+render_priority = 1
+
+[node name="Name"  parent="." type="Label3D"]
+position = Vector3(0,0.65,0)
+text = "◇"
+font_size = 40
+outline_size = 8
+pixel_size = 0.009
+modulate = Color(1,0.83,0.5,1)
+billboard = 1
+render_priority = 5

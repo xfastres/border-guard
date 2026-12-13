@@ -1,0 +1,295 @@
+[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://art/fortress/fortress.tscn" id="fort"]
+[ext_resource type="Texture2D" path="res://art/lantern.png" id="lantern"]
+[ext_resource type="Shader" path="res://art/Floor.gdshader" id="floor"]
+[ext_resource type="Texture2D" path="res://art/Moon.png" id="Moon"]
+[ext_resource type="Texture2D" path="res://art/flagstone.png" id="flagstone"]
+[ext_resource type="Texture2D" path="res://art/brazier.png" id="brazier"]
+[ext_resource type="Texture2D" path="res://art/gate.png" id="gate"]
+[ext_resource type="Texture2D" path="res://art/banner.png" id="banner"]
+[ext_resource type="Texture2D" path="res://art/cliff.png" id="cliff"]
+[ext_resource type="Texture2D" path="res://art/pine.png" id="pine"]
+[ext_resource type="Texture2D" path="res://art/rubble.png" id="rubble"]
+[ext_resource type="Texture2D" path="res://art/wall.png" id="wall"]
+
+[sub_resource type="ShaderMaterial" id="mat"]
+shader = ExtResource("floor")
+shader_parameter/stone = ExtResource("flagstone")
+
+[sub_resource type="PlaneMesh" id="stone"]
+material = SubResource("mat")
+size = Vector2(62,31)
+
+[sub_resource type="Environment" id="mist"]
+background_mode = 1
+background_color = Color(0.11,0.09,0.16,1)
+ambient_light_source = 2
+ambient_light_color = Color(0.62,0.68,0.9,1)
+ambient_light_energy = 0.65
+
+[sub_resource type="ParticleProcessMaterial" id="drift"]
+emission_shape = 3
+emission_box_extents = Vector3(13,4,7)
+direction = Vector3(1,0,0)
+spread = 18.0
+gravity = Vector3(0,-0.6,0)
+initial_velocity_min = 0.7
+initial_velocity_max = 2.1
+angular_velocity_min = -120.0
+angular_velocity_max = 120.0
+scale_min = 0.45
+scale_max = 1.2
+
+[sub_resource type="StandardMaterial3D" id="ember"]
+shading_mode = 0
+albedo_color = Color(1,0.32,0.12,1)
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="ash"]
+size = Vector2(0.052,0.101)
+material = SubResource("ember")
+
+[node name="Pass"  type="Node3D"]
+
+
+[node name="Moonlight"  parent="." type="WorldEnvironment"]
+environment = SubResource("mist")
+
+[node name="Camera"  parent="." type="Camera3D"]
+position = Vector3(0,15.05,24.25)
+rotation_degrees = Vector3(-30,0,0)
+current = true
+fov = 28.0
+
+[node name="FarRidge"  parent="Camera" type="Sprite3D"]
+position = Vector3(0,6.3,-85)
+texture = ExtResource("Moon")
+pixel_size = 0.044
+alpha_cut = 1
+cast_shadow = 0
+
+[node name="Moon"  parent="." type="DirectionalLight3D"]
+rotation_degrees = Vector3(-52,-38,0)
+light_color = Color(0.94,0.9,1,1)
+light_energy = 1.25
+shadow_enabled = true
+directional_shadow_max_distance = 53.0
+
+[node name="Court"  parent="." type="MeshInstance3D"]
+position = Vector3(0,0,5)
+mesh = SubResource("stone")
+
+[node name="Fortress"  parent="." instance=ExtResource("fort")]
+position = Vector3(-8.6,0,-7.05)
+scale = Vector3(0.02,0.012,0.02)
+
+[node name="Gate"  parent="." type="Sprite3D"]
+position = Vector3(0,2.27,-9.7)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("gate")
+pixel_size = 0.0104
+cast_shadow = 0
+
+[node name="WestCliffs"  parent="." type="Sprite3D"]
+position = Vector3(-15,2.42,-6.8)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("cliff")
+pixel_size = 0.012
+cast_shadow = 0
+
+[node name="WestFlag"  parent="." type="Sprite3D"]
+position = Vector3(-5.8,2,-7)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("banner")
+pixel_size = 0.009
+cast_shadow = 0
+
+[node name="WestBastion"  parent="." type="Sprite3D"]
+position = Vector3(-8.5,1,-7.55)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("wall")
+pixel_size = 0.011
+cast_shadow = 0
+
+[node name="WestStones"  parent="." type="Sprite3D"]
+position = Vector3(-8,0.4,-6.9)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("rubble")
+pixel_size = 0.006
+cast_shadow = 0
+
+[node name="WestBranch"  parent="." type="Sprite3D"]
+position = Vector3(-10.7,1.35,6.9)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("pine")
+pixel_size = 0.009
+cast_shadow = 0
+
+[node name="WestRear"  parent="." type="Sprite3D"]
+position = Vector3(-4.1,1,-6.8)
+rotation_degrees = Vector3(-14,0,0)
+texture = ExtResource("brazier")
+pixel_size = 0.0046
+cast_shadow = 0
+
+[node name="WestRearLight"  parent="." type="OmniLight3D"]
+position = Vector3(-4.1,1.65,-6.5)
+light_color = Color(1,0.39,0.09,1)
+light_energy = 4.0
+omni_range = 6.0
+
+[node name="WestEdge"  parent="." type="Sprite3D"]
+position = Vector3(-11,1,-1)
+rotation_degrees = Vector3(-14,0,0)
+texture = ExtResource("brazier")
+pixel_size = 0.0046
+cast_shadow = 0
+
+[node name="WestEdgeLight"  parent="." type="OmniLight3D"]
+position = Vector3(-11,1.65,-0.7)
+light_color = Color(1,0.39,0.09,1)
+light_energy = 4.0
+omni_range = 6.0
+
+[node name="WestNear"  parent="." type="Sprite3D"]
+position = Vector3(-7.6,1,6.8)
+rotation_degrees = Vector3(-14,0,0)
+texture = ExtResource("brazier")
+pixel_size = 0.0046
+cast_shadow = 0
+
+[node name="WestNearLight"  parent="." type="OmniLight3D"]
+position = Vector3(-7.6,1.65,7.1)
+light_color = Color(1,0.39,0.09,1)
+light_energy = 4.0
+omni_range = 6.0
+
+[node name="EastCliffs"  parent="." type="Sprite3D"]
+position = Vector3(15,2.42,-6.8)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("cliff")
+pixel_size = 0.012
+cast_shadow = 0
+
+[node name="EastFlag"  parent="." type="Sprite3D"]
+position = Vector3(5.8,2,-7)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("banner")
+pixel_size = 0.009
+cast_shadow = 0
+
+[node name="EastBastion"  parent="." type="Sprite3D"]
+position = Vector3(8.5,1,-7.55)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("wall")
+pixel_size = 0.011
+cast_shadow = 0
+
+[node name="EastStones"  parent="." type="Sprite3D"]
+position = Vector3(8,0.4,-6.9)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("rubble")
+pixel_size = 0.006
+cast_shadow = 0
+
+[node name="EastBranch"  parent="." type="Sprite3D"]
+position = Vector3(10.7,1.35,6.9)
+rotation_degrees = Vector3(0,0,0)
+texture = ExtResource("pine")
+pixel_size = 0.009
+cast_shadow = 0
+
+[node name="EastRear"  parent="." type="Sprite3D"]
+position = Vector3(4.1,1,-6.8)
+rotation_degrees = Vector3(-14,0,0)
+texture = ExtResource("brazier")
+pixel_size = 0.0046
+cast_shadow = 0
+
+[node name="EastRearLight"  parent="." type="OmniLight3D"]
+position = Vector3(4.1,1.65,-6.5)
+light_color = Color(1,0.39,0.09,1)
+light_energy = 4.0
+omni_range = 6.0
+
+[node name="EastEdge"  parent="." type="Sprite3D"]
+position = Vector3(11,1,-1)
+rotation_degrees = Vector3(-14,0,0)
+texture = ExtResource("brazier")
+pixel_size = 0.0046
+cast_shadow = 0
+
+[node name="EastEdgeLight"  parent="." type="OmniLight3D"]
+position = Vector3(11,1.65,-0.7)
+light_color = Color(1,0.39,0.09,1)
+light_energy = 4.0
+omni_range = 6.0
+
+[node name="EastNear"  parent="." type="Sprite3D"]
+position = Vector3(7.6,1,6.8)
+rotation_degrees = Vector3(-14,0,0)
+texture = ExtResource("brazier")
+pixel_size = 0.0046
+cast_shadow = 0
+
+[node name="EastNearLight"  parent="." type="OmniLight3D"]
+position = Vector3(7.6,1.65,7.1)
+light_color = Color(1,0.39,0.09,1)
+light_energy = 4.0
+omni_range = 6.0
+
+[node name="Flurry" type="GPUParticles3D" parent="."]
+position = Vector3(0, 4, 0)
+amount = 100
+lifetime = 6.0
+preprocess = 4.0
+visibility_aabb = AABB(-19,-6,-10,38,15,20)
+process_material = SubResource("drift")
+draw_pass_1 = SubResource("ash")
+
+[node name="WestWall" type="Sprite3D" parent="."]
+position = Vector3(-4.1,1.08,-9.45)
+texture = ExtResource("wall")
+pixel_size = 0.0095
+modulate = Color(0.67,0.67,0.79,1)
+cast_shadow = 0
+
+[node name="EastWall" type="Sprite3D" parent="."]
+position = Vector3(4.1,1.08,-9.45)
+texture = ExtResource("wall")
+pixel_size = 0.0095
+modulate = Color(0.67,0.67,0.79,1)
+cast_shadow = 0
+
+[node name="Restore1" type="Sprite3D" parent="."]
+visible = false
+position = Vector3(-2.85,2.55,-8.4)
+texture = ExtResource("lantern")
+pixel_size = 0.006
+cast_shadow = 0
+[node name="Warmth" type="OmniLight3D" parent="Restore1"]
+light_color = Color(1,0.52,0.17,1)
+light_energy = 4
+omni_range = 5
+
+[node name="Restore2" type="Sprite3D" parent="."]
+visible = false
+position = Vector3(2.85,2.55,-8.4)
+texture = ExtResource("lantern")
+pixel_size = 0.006
+cast_shadow = 0
+[node name="Warmth" type="OmniLight3D" parent="Restore2"]
+light_color = Color(1,0.52,0.17,1)
+light_energy = 4
+omni_range = 5
+
+[node name="Restore3" type="Sprite3D" parent="."]
+visible = false
+position = Vector3(0,2.55,-8.4)
+texture = ExtResource("lantern")
+pixel_size = 0.006
+cast_shadow = 0
+[node name="Warmth" type="OmniLight3D" parent="Restore3"]
+light_color = Color(1,0.52,0.17,1)
+light_energy = 4
+omni_range = 5
