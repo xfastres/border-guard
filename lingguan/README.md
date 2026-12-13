@@ -1,4 +1,4 @@
-# 失落灵关 · 月关试战 W1–W5
+# 失落灵关 · 血月天关 W1–W5
 
 解压完整发行包，保留程序、PCK 和 data 文件夹在一起。Windows 启动 Lingguan.exe，Linux 启动 Lingguan.x86_64。中文显示依赖系统中文字体。
 
@@ -22,6 +22,10 @@ godot --headless --export-release "Windows Desktop" ../release/Lingguan-win/Ling
 godot --headless --export-release Linux ../release/Lingguan-linux/Lingguan.x86_64
 ```
 
-Main.tscn 可移动角色和阵位，选中根节点调整速度、经济、联动半径、首领生命及 Waves 顺序。双击 Scenes/Pass.tscn 调整场景、光源与 Camera，选择 Camera 的预览查看构图。Scenes/Hud.tscn 在 2D 视图编辑，可临时显示 Options、Draft、Fight。Data/Light、Heavy 调整时序与命中效果，Data/W1–W5 调整敌群。F5 试玩。--verify 通过独立临时存档在固定步长下驱动战斗，跳过音画。图形参数 -- --showcase 会运行独立 W5 短镜头，保存 user://battle.png 后退出。
+Main.tscn 可移动角色和阵位，选中根节点调整速度、经济、联动半径、首领生命及 Waves 顺序。双击 Scenes/Pass.tscn 调整场景、光源与 Camera，选择 Camera 的预览查看构图。Scenes/Hud.tscn 在 2D 视图编辑，可临时显示 Options、Draft、Fight。Data/Light、Heavy 调整时序与命中效果，Data/W1–W5 调整敌群。F5 试玩。--verify 通过独立临时存档在固定步长下驱动战斗，跳过音画。图形参数 -- --showcase 会运行独立 W5 短镜头，保存 user://lightning.png 和 user://battle.png 后退出。
 
-本切片从 193021e 引入要塞场景、OBJ 及地面与夜关道具，改为原生 3D 布景。人物、妖魔、远景与阵楼使用本次 AI 生成的图集，运行时按区域取帧。音效由程序合成。正式商业发布前请复核旧素材权利及平台发行要求。引擎 https://godotengine.org/license/
+## 血月天关美术版
+
+打开 Scenes/Pass.tscn 可分别选中关楼、天桥、石阶、旗帜、火盆和栏杆，选中 Camera 打开预览。Court 的材质参数 Rain 调整湿度，旗帜的 Silk 材质参数 Wind 控制风动。火盆的 Warmth 控制亮度和闪烁，复制整个火盆节点即可保留光照联动。Scenes/Actor.tscn 根节点的 Fire Bounce 调整角色受火光影响的强度。
+
+旧版要塞和道具保留在工程中，主战场改用 art/Citadel 下的原生网格。地砖、技能图标和沿用的角色、妖魔、远景、阵楼为本项目生成的图像。角色采用关键姿态和程序化动作。音效由程序合成。商业发行前需复核素材权利及平台要求。引擎 https://godotengine.org/license/

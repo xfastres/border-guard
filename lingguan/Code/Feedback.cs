@@ -91,6 +91,42 @@ public partial class Game
         return fan;
     }
 
+    // One mesh per swing. The wisps taper independently, always inside the damage arc.
+    MeshInstance3D SwordWake(float radius, float angle, float arc, Color hue)
+    {
+        var mesh = new ImmediateMesh();
+        mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, Ink(Colors.White));
+        for (int strand = 0; strand < 31; strand++)
+        {
+            float start = noise.NextSingle() * .86f;
+            float length = (.07f + noise.NextSingle() * .23f) * (1 - start * .3f);
+            float inset = noise.NextSingle() * .32f;
+            float height = noise.NextSingle() * .83f;
+            float width = .009f + .058f * noise.NextSingle();
+            var tint = strand % 4 == 0 ? Colors.White : hue;
+            V last = V.Zero, edge = V.Zero;
+            for (int i = 0; i <= 10; i++)
+            {
+                float k = i * .1f;
+                float t = start + length * k;
+                var dir = Flat(angle + arc * (t - .5f));
+                float r = radius * (1 - inset * (1 - k * .65f));
+                V point = dir * r + V.Up * (height + k * .28f);
+                V rim = point + (dir + V.Up) * (Mathf.Sin(k * Mathf.Pi) * width);
+                if (i != 0)
+                {
+                    mesh.SurfaceSetColor(new Color(tint, .35f + k * .6f));
+                    mesh.SurfaceAddVertex(last); mesh.SurfaceAddVertex(edge); mesh.SurfaceAddVertex(point);
+                    mesh.SurfaceAddVertex(edge); mesh.SurfaceAddVertex(rim); mesh.SurfaceAddVertex(point);
+                }
+                last = point;
+                edge = rim;
+            }
+        }
+        mesh.SurfaceEnd();
+        return new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
     void Slash(V p, V direction, float range, bool heavy, bool danger = false)
     {
         if (simulating) return;
@@ -101,12 +137,15 @@ public partial class Game
             float arc = (heavy ? 3.52f : 2.99f) - i * .25f;
             var band = Band(p + V.Up * (.46f + i * .14f), range - i * .18f, angle - arc * .5f, arc,
                 i == 0 ? 1.55f : i == 1 ? .22f : .10f, i == 1 ? Colors.White : color, true);
+            var wake = i == 0 ? SwordWake(range, angle, arc, color) : null;
+            if (wake != null) band.AddChild(wake);
             band.Scale = V.One * .73f;
             Animate(band, heavy ? .32f : .22f, t =>
             {
                 band.Scale = V.One * (.73f + .4f * MathF.Sqrt(t));
                 band.Rotation = new(0, .52f - t * 1.12f, 0);
                 band.Transparency = t * t;
+                if (wake != null) wake.Transparency = t;
             });
         }
         Flash(p + direction * 1.65f, color, heavy ? 9 : 5);
@@ -129,18 +168,72 @@ public partial class Game
     {
         if (simulating) return;
         var mesh = new ImmediateMesh();
-        var points = new V[13];
-        for (int i = 0; i < 13; i++)
-            points[i] = start.Lerp(end, i / 12f) + (i == 0 || i == 12 ? V.Zero : new V(noise.NextSingle() - .5f, noise.NextSingle() - .5f, noise.NextSingle() - .5f) * .6f);
+        var points = new V[27];
+        V Jitter() => new(noise.NextSingle() - .5f, noise.NextSingle() - .5f, noise.NextSingle() - .5f);
         V side = (end - start).Cross(camera.GlobalBasis.Z).Normalized();
-        foreach (float width in new[] { .18f, .063f, .022f })
+        for (int i = 0; i < points.Length; i++)
         {
-            mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(width < .04f ? Colors.White : new Color(Cyan, width > .1f ? .25f : .94f)));
-            foreach (var point in points) { mesh.SurfaceAddVertex(point + side * width); mesh.SurfaceAddVertex(point - side * width); }
+            float t = i / 26f;
+            points[i] = start.Lerp(end, t) + Jitter() * (.67f * MathF.Sin(t * Mathf.Pi));
+        }
+        foreach (float width in new[] { .235f, .083f, .034f, .014f })
+        {
+            Color tint = width > .1f ? new Color(.11f,.34f,1,.2f) :
+                width > .06f ? new Color(.16f,.47f,1,.75f) : width > .02f ? Cyan : Colors.White;
+            mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(tint));
+            foreach (var point in points)
+            {
+                float w = width * (.68f + .74f * noise.NextSingle());
+                mesh.SurfaceAddVertex(point + side * w);
+                mesh.SurfaceAddVertex(point - side * w);
+            }
             mesh.SurfaceEnd();
         }
-        var bolt = new MeshInstance3D { Mesh = mesh };
+        for (int i = 5; i <= 20; i += 5)
+        {
+            mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(Cyan));
+            V a = points[i], b = points[i + 5] + Jitter() * 1.64f;
+            for (int k = 0; k <= 6; k++)
+            {
+                V center = a.Lerp(b, k / 6f) + (k == 0 ? V.Zero : Jitter() * .27f);
+                mesh.SurfaceAddVertex(center + side * (.023f - k * .0038f));
+                mesh.SurfaceAddVertex(center);
+            }
+            mesh.SurfaceEnd();
+        }
+        var bolt = new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         Animate(bolt, .29f, t => bolt.Transparency = t);
+    }
+
+    void SwordRain(V target)
+    {
+        if (simulating) return;
+        // The flash marks the damage frame. Fading blades keep the impact readable after hit stop.
+        Bolt(target + V.Up * 6, target + V.Up);
+        if (effects.Count > 80) return;
+        var mesh = new ImmediateMesh();
+        V along = new V(.37f, 1, .08f).Normalized();
+        V side = along.Cross(camera.GlobalBasis.Z).Normalized();
+        void Ribbon(Color tint, params (float height, float width)[] sections)
+        {
+            mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip, Ink(tint));
+            foreach (var (h,w) in sections)
+            {
+                mesh.SurfaceAddVertex(along * h + side * w);
+                mesh.SurfaceAddVertex(along * h - side * w);
+            }
+            mesh.SurfaceEnd();
+        }
+        Ribbon(new Color(.09f,.36f,1,.32f), (0,0),(.4f,.23f),(1.46f,.21f),(4.8f,0));
+        Ribbon(Cyan, (0,0),(.35f,.092f),(1.47f,.064f),(2.5f,0));
+        Ribbon(Colors.White, (.06f,0),(.32f,.036f),(1.54f,.016f));
+        Ribbon(new Color("ffe59b"),(1.33f,.065f),(1.46f,.24f),(1.51f,.032f),(1.83f,.037f),(1.92f,.091f),(1.97f,0));
+        var blade = new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        Animate(blade, .39f, t =>
+        {
+            blade.Position = target + along * (2.8f * Mathf.Pow(1 - t, 4));
+            blade.Transparency = t * t;
+        });
     }
     void ShowHit(HitEvent hit)
     {
@@ -158,7 +251,17 @@ public partial class Game
             RenderPriority = 9,
             NoDepthTest = true
         };
-        Animate(label, .48f, t => { label.Position = hit.Point + V.Up * (.7f + 1.6f * MathF.Sqrt(t)) + hit.Direction * t * .55f; label.Modulate = new Color(label.Modulate, 1 - t * t); });
+        V offset = V.Zero;
+        if (hit.Victim.Boss)
+        {
+            float side = hit.Victim.Position.X > 6 ? -1 : 1;
+            offset = new V(side * (heavy ? 1.35f : 2.19f), heavy ? -.14f : -.9f, 0);
+        }
+        Animate(label, .48f, t =>
+        {
+            label.Position = hit.Point + offset + V.Up * (.7f + 1.6f * MathF.Sqrt(t)) + hit.Direction * t * .55f;
+            label.Modulate = new Color(label.Modulate, 1 - t * t);
+        });
         if (hit.Attack == null) return;
         for (int i = 0; i < (heavy ? 9 : 4); i++)
         {

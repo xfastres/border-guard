@@ -2,6 +2,10 @@
 [ext_resource type="Shader" path="res://art/Sigil.gdshader" id="sigil"]
 [ext_resource type="Texture2D" path="res://art/Towers.png" id="lantern"]
 
+[ext_resource type="Mesh" path="res://art/Citadel/Dais.res" id="dais"]
+[ext_resource type="Material" path="res://art/Citadel/Patina.tres" id="patina"]
+[ext_resource type="Shader" path="res://art/Shadow.gdshader" id="shadow"]
+
 [sub_resource type="ShaderMaterial" id="mat"]
 resource_local_to_scene = true
 shader = ExtResource("sigil")
@@ -9,23 +13,21 @@ shader = ExtResource("sigil")
 [sub_resource type="PlaneMesh" id="ring"]
 size = Vector2(2.35,2.35)
 
-[sub_resource type="StandardMaterial3D" id="base"]
-albedo_color = Color(0.19,0.2,0.27,1)
-metallic = 0.45
 
-[sub_resource type="CylinderMesh" id="stand"]
-top_radius = 0.51
-bottom_radius = 0.65
-height = 0.22
-radial_segments = 8
-material = SubResource("base")
+[sub_resource type="ShaderMaterial" id="shade"]
+shader = ExtResource("shadow")
+[sub_resource type="PlaneMesh" id="contact"]
+size = Vector2(2.7,2.4)
+material = SubResource("shade")
 
-[node name="Socket"  type="Node3D"]
-
-
-[node name="Stand"  parent="." type="MeshInstance3D"]
-position = Vector3(0,0.11,0)
-mesh = SubResource("stand")
+[node name="Socket" type="Node3D"]
+[node name="Stand" parent="." type="MeshInstance3D"]
+mesh = ExtResource("dais")
+material_override = ExtResource("patina")
+[node name="Contact" parent="Stand" type="MeshInstance3D"]
+position = Vector3(0,0.015,0)
+mesh = SubResource("contact")
+cast_shadow = 0
 
 [node name="Ring"  parent="." type="MeshInstance3D"]
 position = Vector3(0,0.24,0)
@@ -47,8 +49,8 @@ render_priority = 1
 position = Vector3(0,0.65,0)
 text = "◇"
 font_size = 40
-outline_size = 8
-pixel_size = 0.009
+outline_size = 12
+pixel_size = 0.01
 modulate = Color(1,0.83,0.5,1)
 billboard = 1
 render_priority = 5

@@ -1,31 +1,38 @@
 [gd_scene format=3]
-[ext_resource type="PackedScene" path="res://art/fortress/fortress.tscn" id="fort"]
-[ext_resource type="Texture2D" path="res://art/lantern.png" id="lantern"]
+[ext_resource type="Mesh" path="res://art/Citadel/SkyBridge.res" id="SkyBridge"]
+[ext_resource type="Script" path="res://Code/Brazier.cs" id="flicker"]
 [ext_resource type="Shader" path="res://art/Floor.gdshader" id="floor"]
 [ext_resource type="Texture2D" path="res://art/Moon.png" id="Moon"]
-[ext_resource type="Texture2D" path="res://art/flagstone.png" id="flagstone"]
-[ext_resource type="Texture2D" path="res://art/brazier.png" id="brazier"]
-[ext_resource type="Texture2D" path="res://art/gate.png" id="gate"]
-[ext_resource type="Texture2D" path="res://art/banner.png" id="banner"]
-[ext_resource type="Texture2D" path="res://art/cliff.png" id="cliff"]
-[ext_resource type="Texture2D" path="res://art/pine.png" id="pine"]
-[ext_resource type="Texture2D" path="res://art/rubble.png" id="rubble"]
-[ext_resource type="Texture2D" path="res://art/wall.png" id="wall"]
-
+[ext_resource type="Texture2D" path="res://art/Citadel/Slate.png" id="flagstone"]
+[ext_resource type="Material" path="res://art/Citadel/Patina.tres" id="metal"]
+[ext_resource type="Shader" path="res://art/Citadel/Patina.gdshader" id="patina"]
+[ext_resource type="Shader" path="res://art/Citadel/Flame.gdshader" id="flame"]
+[ext_resource type="Shader" path="res://art/Shadow.gdshader" id="shadow"]
+[ext_resource type="Mesh" path="res://art/Citadel/Ascent.res" id="Ascent"]
+[ext_resource type="Mesh" path="res://art/Citadel/Balustrade.res" id="Balustrade"]
+[ext_resource type="Mesh" path="res://art/Citadel/Censer.res" id="Censer"]
+[ext_resource type="Mesh" path="res://art/Citadel/Dais.res" id="Dais"]
+[ext_resource type="Mesh" path="res://art/Citadel/Debris.res" id="Debris"]
+[ext_resource type="Mesh" path="res://art/Citadel/FestivalLamp.res" id="FestivalLamp"]
+[ext_resource type="Mesh" path="res://art/Citadel/Pennon.res" id="Pennon"]
+[ext_resource type="Mesh" path="res://art/Citadel/RedMapleDrift.res" id="RedMapleDrift"]
+[ext_resource type="Mesh" path="res://art/Citadel/Standard.res" id="Standard"]
+[ext_resource type="Mesh" path="res://art/Citadel/VermilionBough.res" id="VermilionBough"]
+[ext_resource type="Mesh" path="res://art/Citadel/WatchHall.res" id="WatchHall"]
 [sub_resource type="ShaderMaterial" id="mat"]
 shader = ExtResource("floor")
 shader_parameter/stone = ExtResource("flagstone")
 
 [sub_resource type="PlaneMesh" id="stone"]
 material = SubResource("mat")
-size = Vector2(62,31)
+size = Vector2(62,32)
 
 [sub_resource type="Environment" id="mist"]
 background_mode = 1
 background_color = Color(0.11,0.09,0.16,1)
 ambient_light_source = 2
-ambient_light_color = Color(0.62,0.68,0.9,1)
-ambient_light_energy = 0.65
+ambient_light_color = Color(0.74,0.79,1,1)
+ambient_light_energy = 0.71
 
 [sub_resource type="ParticleProcessMaterial" id="drift"]
 emission_shape = 3
@@ -46,9 +53,86 @@ albedo_color = Color(1,0.32,0.12,1)
 billboard_mode = 1
 
 [sub_resource type="QuadMesh" id="ash"]
-size = Vector2(0.052,0.101)
+size = Vector2(0.035,0.059)
 material = SubResource("ember")
 
+
+[sub_resource type="ShaderMaterial" id="canvas"]
+shader = ExtResource("patina")
+shader_parameter/grain = ExtResource("flagstone")
+shader_parameter/wind = 0.29
+[sub_resource type="ShaderMaterial" id="shade"]
+shader = ExtResource("shadow")
+[sub_resource type="PlaneMesh" id="spot"]
+material = SubResource("shade")
+size = Vector2(3.2,2.9)
+[sub_resource type="QuadMesh" id="glow"]
+size = Vector2(4.5,4.5)
+
+[sub_resource type="ShaderMaterial" id="glowWestBeacon"]
+shader = ExtResource("flame")
+shader_parameter/phase = 2.10
+shader_parameter/lantern = false
+
+[sub_resource type="ShaderMaterial" id="glowWestEdge"]
+shader = ExtResource("flame")
+shader_parameter/phase = -9.69
+shader_parameter/lantern = false
+
+[sub_resource type="ShaderMaterial" id="glowWestFront"]
+shader = ExtResource("flame")
+shader_parameter/phase = -14.23
+shader_parameter/lantern = false
+
+[sub_resource type="ShaderMaterial" id="glowWestLight0"]
+shader = ExtResource("flame")
+shader_parameter/phase = 0.00
+shader_parameter/lantern = true
+
+[sub_resource type="ShaderMaterial" id="glowWestLight1"]
+shader = ExtResource("flame")
+shader_parameter/phase = 1.00
+shader_parameter/lantern = true
+
+[sub_resource type="ShaderMaterial" id="glowEastBeacon"]
+shader = ExtResource("flame")
+shader_parameter/phase = -2.10
+shader_parameter/lantern = false
+
+[sub_resource type="ShaderMaterial" id="glowEastEdge"]
+shader = ExtResource("flame")
+shader_parameter/phase = 9.69
+shader_parameter/lantern = false
+
+[sub_resource type="ShaderMaterial" id="glowEastFront"]
+shader = ExtResource("flame")
+shader_parameter/phase = 14.23
+shader_parameter/lantern = false
+
+[sub_resource type="ShaderMaterial" id="glowEastLight0"]
+shader = ExtResource("flame")
+shader_parameter/phase = 0.00
+shader_parameter/lantern = true
+
+[sub_resource type="ShaderMaterial" id="glowEastLight1"]
+shader = ExtResource("flame")
+shader_parameter/phase = 1.00
+shader_parameter/lantern = true
+
+[sub_resource type="ShaderMaterial" id="glowRestore1"]
+shader = ExtResource("flame")
+shader_parameter/phase = 1.00
+shader_parameter/lantern = true
+
+[sub_resource type="ShaderMaterial" id="glowRestore2"]
+shader = ExtResource("flame")
+shader_parameter/phase = 2.00
+shader_parameter/lantern = true
+
+[sub_resource type="ShaderMaterial" id="glowRestore3"]
+shader = ExtResource("flame")
+shader_parameter/phase = 3.00
+shader_parameter/lantern = true
 [node name="Pass"  type="Node3D"]
 
 
@@ -56,187 +140,518 @@ material = SubResource("ember")
 environment = SubResource("mist")
 
 [node name="Camera"  parent="." type="Camera3D"]
-position = Vector3(0,15.05,24.25)
-rotation_degrees = Vector3(-30,0,0)
+position = Vector3(0, 13.33, 25.3)
+rotation_degrees = Vector3(-27, 0, 0)
 current = true
-fov = 28.0
+fov = 29.1
 
 [node name="FarRidge"  parent="Camera" type="Sprite3D"]
-position = Vector3(0,6.3,-85)
+position = Vector3(0, 6.43, -85)
 texture = ExtResource("Moon")
-pixel_size = 0.044
+pixel_size = 0.0455
 alpha_cut = 1
 cast_shadow = 0
 
 [node name="Moon"  parent="." type="DirectionalLight3D"]
-rotation_degrees = Vector3(-52,-38,0)
-light_color = Color(0.94,0.9,1,1)
-light_energy = 1.25
+rotation_degrees = Vector3(-43,32,0)
+light_color = Color(0.73,0.81,1,1)
+light_energy = 0.83
 shadow_enabled = true
 directional_shadow_max_distance = 53.0
 
 [node name="Court"  parent="." type="MeshInstance3D"]
-position = Vector3(0,0,5)
+position = Vector3(0, 0, 0)
 mesh = SubResource("stone")
+scale = Vector3(0.373, 1, 0.63)
 
-[node name="Fortress"  parent="." instance=ExtResource("fort")]
-position = Vector3(-8.6,0,-7.05)
-scale = Vector3(0.02,0.012,0.02)
-
-[node name="Gate"  parent="." type="Sprite3D"]
-position = Vector3(0,2.27,-9.7)
+[node name="ProcessionalSteps" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Ascent")
+position = Vector3(0,0,-6.97)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("gate")
-pixel_size = 0.0104
-cast_shadow = 0
+scale = Vector3(1, 0.68, 1.1)
+material_override = ExtResource("metal")
 
-[node name="WestCliffs"  parent="." type="Sprite3D"]
-position = Vector3(-15,2.42,-6.8)
+
+[node name="MapleLeaves" type="MeshInstance3D" parent="."]
+mesh = ExtResource("RedMapleDrift")
+position = Vector3(0,0,0)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("cliff")
-pixel_size = 0.012
+scale = Vector3(1,1,1)
+material_override = ExtResource("metal")
 cast_shadow = 0
 
-[node name="WestFlag"  parent="." type="Sprite3D"]
-position = Vector3(-5.8,2,-7)
+[node name="WestWatch" type="MeshInstance3D" parent="."]
+mesh = ExtResource("WatchHall")
+position = Vector3(-9.89, -0.43, -8.46)
+rotation_degrees = Vector3(0, 24, 0)
+scale = Vector3(1.1, 1.1, 1.1)
+material_override = ExtResource("metal")
+
+
+[node name="WestWalk" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Balustrade")
+position = Vector3(-10.98, 0, -7.24)
+rotation_degrees = Vector3(0,-90,0)
+scale = Vector3(1.72,1.72,1.72)
+material_override = ExtResource("metal")
+
+
+[node name="WestTerrace" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Balustrade")
+position = Vector3(-14,0,7.5)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("banner")
-pixel_size = 0.009
-cast_shadow = 0
+scale = Vector3(1.15,1.15,1.15)
+material_override = ExtResource("metal")
 
-[node name="WestBastion"  parent="." type="Sprite3D"]
-position = Vector3(-8.5,1,-7.55)
+
+[node name="WestHighWall" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Balustrade")
+position = Vector3(-12.35, 0.86, -10.19)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("wall")
-pixel_size = 0.011
-cast_shadow = 0
+scale = Vector3(1.1,1.1,1.1)
+material_override = ExtResource("metal")
 
-[node name="WestStones"  parent="." type="Sprite3D"]
-position = Vector3(-8,0.4,-6.9)
+
+[node name="WestRubble" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Debris")
+position = Vector3(-8.62,0,-6.64)
+rotation_degrees = Vector3(0,11,0)
+scale = Vector3(1,1,1)
+material_override = ExtResource("metal")
+
+
+[node name="WestRamparts" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Debris")
+position = Vector3(-10.68,0,1)
+rotation_degrees = Vector3(0,90,0)
+scale = Vector3(1.6,1.6,1.6)
+material_override = ExtResource("metal")
+
+
+[node name="WestMaple" type="MeshInstance3D" parent="."]
+mesh = ExtResource("VermilionBough")
+position = Vector3(-13.11, 0, 8.9)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("rubble")
-pixel_size = 0.006
-cast_shadow = 0
+scale = Vector3(1.18, 1.18, 1.18)
+material_override = ExtResource("metal")
 
-[node name="WestBranch"  parent="." type="Sprite3D"]
-position = Vector3(-10.7,1.35,6.9)
+
+[node name="WestFlag" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Standard")
+position = Vector3(-7.8, 0, -6.55)
+rotation_degrees = Vector3(0,-12,0)
+scale = Vector3(0.88, 0.88, 0.88)
+material_override = ExtResource("metal")
+
+
+[node name="Silk" type="MeshInstance3D" parent="WestFlag"]
+mesh = ExtResource("Pennon")
+position = Vector3(0,0,0)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("pine")
-pixel_size = 0.009
-cast_shadow = 0
+scale = Vector3(1,1,1)
+material_override = SubResource("canvas")
 
-[node name="WestRear"  parent="." type="Sprite3D"]
-position = Vector3(-4.1,1,-6.8)
-rotation_degrees = Vector3(-14,0,0)
-texture = ExtResource("brazier")
-pixel_size = 0.0046
-cast_shadow = 0
 
-[node name="WestRearLight"  parent="." type="OmniLight3D"]
-position = Vector3(-4.1,1.65,-6.5)
-light_color = Color(1,0.39,0.09,1)
-light_energy = 4.0
-omni_range = 6.0
-
-[node name="WestEdge"  parent="." type="Sprite3D"]
-position = Vector3(-11,1,-1)
-rotation_degrees = Vector3(-14,0,0)
-texture = ExtResource("brazier")
-pixel_size = 0.0046
-cast_shadow = 0
-
-[node name="WestEdgeLight"  parent="." type="OmniLight3D"]
-position = Vector3(-11,1.65,-0.7)
-light_color = Color(1,0.39,0.09,1)
-light_energy = 4.0
-omni_range = 6.0
-
-[node name="WestNear"  parent="." type="Sprite3D"]
-position = Vector3(-7.6,1,6.8)
-rotation_degrees = Vector3(-14,0,0)
-texture = ExtResource("brazier")
-pixel_size = 0.0046
-cast_shadow = 0
-
-[node name="WestNearLight"  parent="." type="OmniLight3D"]
-position = Vector3(-7.6,1.65,7.1)
-light_color = Color(1,0.39,0.09,1)
-light_energy = 4.0
-omni_range = 6.0
-
-[node name="EastCliffs"  parent="." type="Sprite3D"]
-position = Vector3(15,2.42,-6.8)
+[node name="WestBeacon" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Censer")
+position = Vector3(-4.55,0,-6.65)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("cliff")
-pixel_size = 0.012
-cast_shadow = 0
+scale = Vector3(1.05,1.05,1.05)
+material_override = ExtResource("metal")
 
-[node name="EastFlag"  parent="." type="Sprite3D"]
-position = Vector3(5.8,2,-7)
+
+[node name="Glow" type="MeshInstance3D" parent="WestBeacon"]
+cast_shadow = 0
+position = Vector3(0,1.63,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(1,1,1)
+mesh = SubResource("glow")
+material_override = SubResource("glowWestBeacon")
+
+[node name="Warmth" type="OmniLight3D" parent="WestBeacon" groups=["beacon"]]
+position = Vector3(0,1.97,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 3.5
+script = ExtResource("flicker")
+omni_range = 6
+
+[node name="Contact" type="MeshInstance3D" parent="WestBeacon"]
+position = Vector3(0,0.018,0)
+cast_shadow = 0
+mesh = SubResource("spot")
+
+[node name="WestEdge" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Censer")
+position = Vector3(-10.34,0,-0.65)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("banner")
-pixel_size = 0.009
-cast_shadow = 0
+scale = Vector3(1.07,1.07,1.07)
+material_override = ExtResource("metal")
 
-[node name="EastBastion"  parent="." type="Sprite3D"]
-position = Vector3(8.5,1,-7.55)
+
+[node name="Glow" type="MeshInstance3D" parent="WestEdge"]
+cast_shadow = 0
+position = Vector3(0,1.63,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(1,1,1)
+mesh = SubResource("glow")
+material_override = SubResource("glowWestEdge")
+
+[node name="Warmth" type="OmniLight3D" parent="WestEdge" groups=["beacon"]]
+position = Vector3(0,1.97,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 3.5
+script = ExtResource("flicker")
+omni_range = 6
+
+[node name="Contact" type="MeshInstance3D" parent="WestEdge"]
+position = Vector3(0,0.018,0)
+cast_shadow = 0
+mesh = SubResource("spot")
+
+[node name="WestFront" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Censer")
+position = Vector3(-6.85, 0, 7.05)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("wall")
-pixel_size = 0.011
-cast_shadow = 0
+scale = Vector3(1.05,1.05,1.05)
+material_override = ExtResource("metal")
 
-[node name="EastStones"  parent="." type="Sprite3D"]
-position = Vector3(8,0.4,-6.9)
+
+[node name="Glow" type="MeshInstance3D" parent="WestFront"]
+cast_shadow = 0
+position = Vector3(0,1.63,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(1,1,1)
+mesh = SubResource("glow")
+material_override = SubResource("glowWestFront")
+
+[node name="Warmth" type="OmniLight3D" parent="WestFront" groups=["beacon"]]
+position = Vector3(0,1.97,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 3.5
+script = ExtResource("flicker")
+omni_range = 6
+
+[node name="Contact" type="MeshInstance3D" parent="WestFront"]
+position = Vector3(0,0.018,0)
+cast_shadow = 0
+mesh = SubResource("spot")
+
+[node name="WestLight0" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(-7.8, 1.97, -5.99)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("rubble")
-pixel_size = 0.006
-cast_shadow = 0
+scale = Vector3(0.98,0.98,0.98)
+material_override = ExtResource("metal")
 
-[node name="EastBranch"  parent="." type="Sprite3D"]
-position = Vector3(10.7,1.35,6.9)
+
+[node name="Glow" type="MeshInstance3D" parent="WestLight0"]
+cast_shadow = 0
+position = Vector3(0,0.85,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowWestLight0")
+
+[node name="Warmth" type="OmniLight3D" parent="WestLight0"]
+position = Vector3(0,1.19,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="WestLight1" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(-10.9, 2.1, -5.32)
 rotation_degrees = Vector3(0,0,0)
-texture = ExtResource("pine")
-pixel_size = 0.009
+scale = Vector3(0.98,0.98,0.98)
+material_override = ExtResource("metal")
+
+
+[node name="Glow" type="MeshInstance3D" parent="WestLight1"]
 cast_shadow = 0
+position = Vector3(0,0.85,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowWestLight1")
 
-[node name="EastRear"  parent="." type="Sprite3D"]
-position = Vector3(4.1,1,-6.8)
-rotation_degrees = Vector3(-14,0,0)
-texture = ExtResource("brazier")
-pixel_size = 0.0046
+[node name="Warmth" type="OmniLight3D" parent="WestLight1"]
+position = Vector3(0,1.19,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="EastWatch" type="MeshInstance3D" parent="."]
+mesh = ExtResource("WatchHall")
+position = Vector3(9.4, -0.74, -9.99)
+rotation_degrees = Vector3(0, -32, 0)
+scale = Vector3(0.88, 0.88, 0.88)
+material_override = ExtResource("metal")
+
+
+[node name="EastWalk" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Balustrade")
+position = Vector3(10.98, 0, -7.24)
+rotation_degrees = Vector3(0,-90,0)
+scale = Vector3(1.72,1.72,1.72)
+material_override = ExtResource("metal")
+
+
+[node name="EastTerrace" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Balustrade")
+position = Vector3(4.8,0,7.5)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.15,1.15,1.15)
+material_override = ExtResource("metal")
+
+
+[node name="EastHighWall" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Balustrade")
+position = Vector3(3.55, 0.86, -10.19)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.1,1.1,1.1)
+material_override = ExtResource("metal")
+
+
+[node name="EastRubble" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Debris")
+position = Vector3(8.62,0,-6.64)
+rotation_degrees = Vector3(0,-11,0)
+scale = Vector3(1,1,1)
+material_override = ExtResource("metal")
+
+
+[node name="EastRamparts" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Debris")
+position = Vector3(10.68,0,1)
+rotation_degrees = Vector3(0,90,0)
+scale = Vector3(1.6,1.6,1.6)
+material_override = ExtResource("metal")
+
+
+[node name="EastMaple" type="MeshInstance3D" parent="."]
+mesh = ExtResource("VermilionBough")
+position = Vector3(13.11, 0, 9.05)
+rotation_degrees = Vector3(0,181,0)
+scale = Vector3(1.18, 1.18, 1.18)
+material_override = ExtResource("metal")
+
+
+[node name="EastFlag" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Standard")
+position = Vector3(9.9, 0, -6.45)
+rotation_degrees = Vector3(0, 159, 0)
+scale = Vector3(0.71, 0.71, 0.71)
+material_override = ExtResource("metal")
+
+
+[node name="Silk" type="MeshInstance3D" parent="EastFlag"]
+mesh = ExtResource("Pennon")
+position = Vector3(0,0,0)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1,1,1)
+material_override = SubResource("canvas")
+
+
+[node name="EastBeacon" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Censer")
+position = Vector3(4.55,0,-6.65)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.05,1.05,1.05)
+material_override = ExtResource("metal")
+
+
+[node name="Glow" type="MeshInstance3D" parent="EastBeacon"]
 cast_shadow = 0
+position = Vector3(0,1.63,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(1,1,1)
+mesh = SubResource("glow")
+material_override = SubResource("glowEastBeacon")
 
-[node name="EastRearLight"  parent="." type="OmniLight3D"]
-position = Vector3(4.1,1.65,-6.5)
-light_color = Color(1,0.39,0.09,1)
-light_energy = 4.0
-omni_range = 6.0
+[node name="Warmth" type="OmniLight3D" parent="EastBeacon" groups=["beacon"]]
+position = Vector3(0,1.97,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 3.5
+script = ExtResource("flicker")
+omni_range = 6
 
-[node name="EastEdge"  parent="." type="Sprite3D"]
-position = Vector3(11,1,-1)
-rotation_degrees = Vector3(-14,0,0)
-texture = ExtResource("brazier")
-pixel_size = 0.0046
+[node name="Contact" type="MeshInstance3D" parent="EastBeacon"]
+position = Vector3(0,0.018,0)
 cast_shadow = 0
+mesh = SubResource("spot")
 
-[node name="EastEdgeLight"  parent="." type="OmniLight3D"]
-position = Vector3(11,1.65,-0.7)
-light_color = Color(1,0.39,0.09,1)
-light_energy = 4.0
-omni_range = 6.0
+[node name="EastEdge" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Censer")
+position = Vector3(10.34,0,-0.65)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.07,1.07,1.07)
+material_override = ExtResource("metal")
 
-[node name="EastNear"  parent="." type="Sprite3D"]
-position = Vector3(7.6,1,6.8)
-rotation_degrees = Vector3(-14,0,0)
-texture = ExtResource("brazier")
-pixel_size = 0.0046
+
+[node name="Glow" type="MeshInstance3D" parent="EastEdge"]
 cast_shadow = 0
+position = Vector3(0,1.63,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(1,1,1)
+mesh = SubResource("glow")
+material_override = SubResource("glowEastEdge")
 
-[node name="EastNearLight"  parent="." type="OmniLight3D"]
-position = Vector3(7.6,1.65,7.1)
-light_color = Color(1,0.39,0.09,1)
-light_energy = 4.0
-omni_range = 6.0
+[node name="Warmth" type="OmniLight3D" parent="EastEdge" groups=["beacon"]]
+position = Vector3(0,1.97,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 3.5
+script = ExtResource("flicker")
+omni_range = 6
+
+[node name="Contact" type="MeshInstance3D" parent="EastEdge"]
+position = Vector3(0,0.018,0)
+cast_shadow = 0
+mesh = SubResource("spot")
+
+[node name="EastFront" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Censer")
+position = Vector3(6.85, 0, 7.05)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.05,1.05,1.05)
+material_override = ExtResource("metal")
+
+
+[node name="Glow" type="MeshInstance3D" parent="EastFront"]
+cast_shadow = 0
+position = Vector3(0,1.63,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(1,1,1)
+mesh = SubResource("glow")
+material_override = SubResource("glowEastFront")
+
+[node name="Warmth" type="OmniLight3D" parent="EastFront" groups=["beacon"]]
+position = Vector3(0,1.97,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 3.5
+script = ExtResource("flicker")
+omni_range = 6
+
+[node name="Contact" type="MeshInstance3D" parent="EastFront"]
+position = Vector3(0,0.018,0)
+cast_shadow = 0
+mesh = SubResource("spot")
+
+[node name="EastLight0" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(7.46, 1.04, -8.72)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(0.98,0.98,0.98)
+material_override = ExtResource("metal")
+
+
+[node name="Glow" type="MeshInstance3D" parent="EastLight0"]
+cast_shadow = 0
+position = Vector3(0,0.85,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowEastLight0")
+
+[node name="Warmth" type="OmniLight3D" parent="EastLight0"]
+position = Vector3(0,1.19,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="EastLight1" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(10.74, 1.24, -7.1)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(0.98,0.98,0.98)
+material_override = ExtResource("metal")
+
+
+[node name="Glow" type="MeshInstance3D" parent="EastLight1"]
+cast_shadow = 0
+position = Vector3(0,0.85,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowEastLight1")
+
+[node name="Warmth" type="OmniLight3D" parent="EastLight1"]
+position = Vector3(0,1.19,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="Restore1" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(-3, 1.01, -10.1)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.28,1.28,1.28)
+material_override = ExtResource("metal")
+visible = false
+
+[node name="Glow" type="MeshInstance3D" parent="Restore1"]
+cast_shadow = 0
+position = Vector3(0,0.86,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowRestore1")
+
+[node name="Warmth" type="OmniLight3D" parent="Restore1"]
+position = Vector3(0,1.2,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="Restore2" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(3, 1.01, -10.1)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.28,1.28,1.28)
+material_override = ExtResource("metal")
+visible = false
+
+[node name="Glow" type="MeshInstance3D" parent="Restore2"]
+cast_shadow = 0
+position = Vector3(0,0.86,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowRestore2")
+
+[node name="Warmth" type="OmniLight3D" parent="Restore2"]
+position = Vector3(0,1.2,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="Restore3" type="MeshInstance3D" parent="."]
+mesh = ExtResource("FestivalLamp")
+position = Vector3(0, 1.01, -10.1)
+rotation_degrees = Vector3(0,0,0)
+scale = Vector3(1.28,1.28,1.28)
+material_override = ExtResource("metal")
+visible = false
+
+[node name="Glow" type="MeshInstance3D" parent="Restore3"]
+cast_shadow = 0
+position = Vector3(0,0.86,0.14)
+rotation_degrees = Vector3(-30,0,0)
+scale = Vector3(0.47,0.47,0.47)
+mesh = SubResource("glow")
+material_override = SubResource("glowRestore3")
+
+[node name="Warmth" type="OmniLight3D" parent="Restore3"]
+position = Vector3(0,1.2,0.25)
+light_color = Color(1,0.48,0.16,1)
+light_energy = 1.2
+omni_range = 3
+
+[node name="Summit" type="MeshInstance3D" parent="."]
+mesh = ExtResource("WatchHall")
+position = Vector3(5.25, -1.61, -19.9)
+rotation_degrees = Vector3(0, -16, 0)
+scale = Vector3(1.12, 1.12, 1.12)
+material_override = ExtResource("metal")
 
 [node name="Flurry" type="GPUParticles3D" parent="."]
 position = Vector3(0, 4, 0)
@@ -247,49 +662,63 @@ visibility_aabb = AABB(-19,-6,-10,38,15,20)
 process_material = SubResource("drift")
 draw_pass_1 = SubResource("ash")
 
-[node name="WestWall" type="Sprite3D" parent="."]
-position = Vector3(-4.1,1.08,-9.45)
-texture = ExtResource("wall")
-pixel_size = 0.0095
-modulate = Color(0.67,0.67,0.79,1)
-cast_shadow = 0
 
-[node name="EastWall" type="Sprite3D" parent="."]
-position = Vector3(4.1,1.08,-9.45)
-texture = ExtResource("wall")
-pixel_size = 0.0095
-modulate = Color(0.67,0.67,0.79,1)
-cast_shadow = 0
+[node name="WestGatePillar" parent="." type="MeshInstance3D"]
+position = Vector3(-3.13,0.94,-11.56)
+scale = Vector3(0.64, 0.58, 0.64)
+mesh = ExtResource("Standard")
+material_override = ExtResource("metal")
 
-[node name="Restore1" type="Sprite3D" parent="."]
-visible = false
-position = Vector3(-2.85,2.55,-8.4)
-texture = ExtResource("lantern")
-pixel_size = 0.006
-cast_shadow = 0
-[node name="Warmth" type="OmniLight3D" parent="Restore1"]
-light_color = Color(1,0.52,0.17,1)
-light_energy = 4
-omni_range = 5
+[node name="WestGateLamp" parent="." type="MeshInstance3D"]
+position = Vector3(-3.13,2.87,-11.56)
+scale = Vector3(1.25,1.25,1.25)
+mesh = ExtResource("FestivalLamp")
+material_override = ExtResource("metal")
 
-[node name="Restore2" type="Sprite3D" parent="."]
-visible = false
-position = Vector3(2.85,2.55,-8.4)
-texture = ExtResource("lantern")
-pixel_size = 0.006
+[node name="Glow" parent="WestGateLamp" type="MeshInstance3D"]
 cast_shadow = 0
-[node name="Warmth" type="OmniLight3D" parent="Restore2"]
-light_color = Color(1,0.52,0.17,1)
-light_energy = 4
-omni_range = 5
+position = Vector3(0,0.85,0.14)
+rotation_degrees = Vector3(-27,0,0)
+scale = Vector3(0.67,0.67,0.67)
+mesh = SubResource("glow")
+material_override = SubResource("glowRestore1")
 
-[node name="Restore3" type="Sprite3D" parent="."]
-visible = false
-position = Vector3(0,2.55,-8.4)
-texture = ExtResource("lantern")
-pixel_size = 0.006
+[node name="WestVeranda" parent="." type="MeshInstance3D"]
+position = Vector3(-3.13,0.96,-9.9)
+rotation_degrees = Vector3(0,90,0)
+scale = Vector3(1.09,1.15,1.09)
+mesh = ExtResource("Balustrade")
+material_override = ExtResource("metal")
+
+[node name="EastGatePillar" parent="." type="MeshInstance3D"]
+position = Vector3(3.13,0.94,-11.56)
+scale = Vector3(0.64, 0.58, 0.64)
+mesh = ExtResource("Standard")
+material_override = ExtResource("metal")
+
+[node name="EastGateLamp" parent="." type="MeshInstance3D"]
+position = Vector3(3.13,2.87,-11.56)
+scale = Vector3(1.25,1.25,1.25)
+mesh = ExtResource("FestivalLamp")
+material_override = ExtResource("metal")
+
+[node name="Glow" parent="EastGateLamp" type="MeshInstance3D"]
 cast_shadow = 0
-[node name="Warmth" type="OmniLight3D" parent="Restore3"]
-light_color = Color(1,0.52,0.17,1)
-light_energy = 4
-omni_range = 5
+position = Vector3(0,0.85,0.14)
+rotation_degrees = Vector3(-27,0,0)
+scale = Vector3(0.67,0.67,0.67)
+mesh = SubResource("glow")
+material_override = SubResource("glowRestore1")
+
+[node name="EastVeranda" parent="." type="MeshInstance3D"]
+position = Vector3(3.13,0.96,-9.9)
+rotation_degrees = Vector3(0,90,0)
+scale = Vector3(1.09,1.15,1.09)
+mesh = ExtResource("Balustrade")
+material_override = ExtResource("metal")
+
+[node name="HighBridge" parent="." type="MeshInstance3D"]
+position = Vector3(0,0.92,-12.95)
+scale = Vector3(1,1,1)
+mesh = ExtResource("SkyBridge")
+material_override = ExtResource("metal")

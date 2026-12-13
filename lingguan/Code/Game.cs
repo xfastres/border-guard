@@ -252,7 +252,7 @@ public partial class Game : Node3D
                 Play(3);
                 Blast(hero.Position, 6.7f, 138, Cyan);
                 foreach (var f in foes.Where(f => f.Position.DistanceTo(hero.Position) < 6.7f))
-                    Bolt(f.Position + V.Up * 6, f.Position + V.Up);
+                    SwordRain(f.Position);
             }
             bool strong = (commands & Crush) != 0 && heavyCd <= 0;
             // Do not lose a heavy input while the automatic light swing is winding up.
@@ -276,7 +276,7 @@ public partial class Game : Node3D
             body.Position = V.Up * (pose == 1 ? .10f * MathF.Abs(MathF.Sin(elapsed * 14)) : .02f * MathF.Sin(elapsed * 5));
         }
         body.Scale = pending == Heavy ? new V(1.07f, .90f, 1) : dash > 0 ? new V(1.16f, .88f, 1) : V.One;
-        body.Modulate = invulnerable > 0 ? new Color(.55f, 1, 1, .72f) : Colors.White;
+        body.Modulate = invulnerable > 0 ? new Color(.82f, 1.12f, 1.35f, .95f) : Colors.White;
         foreach (var f in foes) if (f.Hp > 0) Advance(f, dt);
         Cleanup();
         if (hp <= 0 || gate <= 0) End(false);

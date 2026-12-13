@@ -10,6 +10,6 @@ public partial class Game
         float aspect = size.X / size.Y;
         float adjust = Mathf.Max(1, 16f / 9 / aspect);
         camera.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(initialFov * .5f)) * adjust));
-        camera.GetNode<Sprite3D>("FarRidge").PixelSize = .044f * Mathf.Max(adjust, aspect * .55f);
+        camera.GetNode<Sprite3D>("FarRidge").PixelSize = .0455f * Mathf.Max(adjust, aspect * .56f);
     }
 }

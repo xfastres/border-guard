@@ -202,7 +202,7 @@ public partial class Game
             var label = s.Node.GetNode<Label3D>("Name");
             label.Visible = plan;
             label.Text = (plan && slot == i ? "◆ " : "") + (s.Level == 0 ? $"阵位 {i + 1}" : Names[(int)s.Kind] + (s.Level == 2 ? " · 贰" : ""));
-            label.Position = new(0, s.Level == 0 ? .65f : 3.55f, 0);
+            label.Position = new(0, s.Level == 0 ? 1.06f : 3.55f, 0);
             label.Modulate = plan && slot == i ? Colors.White : Hue(s.Kind);
             var tower = s.Node.GetNode<Sprite3D>("Tower");
             tower.Visible = s.Level > 0;
@@ -266,6 +266,13 @@ public partial class Game
         Refresh();
     }
 
+    void SetCooldown(int action, float ratio)
+    {
+        if (simulating) return;
+        var icon = Btn("Act" + action).GetNode<TextureRect>("Icon");
+        ((ShaderMaterial)icon.Material).SetShaderParameter("cooldown", Mathf.Clamp(ratio, 0, 1));
+    }
+
     void Refresh()
     {
         Ui<ProgressBar>("Life").Value = 100 * hp / PlayerHealth;
@@ -277,6 +284,9 @@ public partial class Game
         if (boss != null) Ui<ProgressBar>("BossHealth").Value = boss.Hp * 100 / boss.Max;
         string subtitle = phase == Phase.Battle ? $"余敌  {upcoming.Count + foes.Count}" : "布阵";
         Text("WaveText").Text = $"第  {wave + 1:00} / {Waves.Count:00}  波     ◆     {subtitle}";
+        SetCooldown(1, heavyCd / 1.55f);
+        SetCooldown(2, dashCd / (arts.Contains(Art.PhaseStep) ? .9f : 1.45f));
+        SetCooldown(3, skillCd / (arts.Contains(Art.Storm) ? 4f : 7f));
         static string CD(float t, string key) => t > 0 ? $"{t:0.0}s" : key;
         Btn("Act1").Text = "重击  " + CD(heavyCd, "右键");
         Btn("Act2").Text = "闪避  " + CD(dashCd, "Space");

@@ -33,7 +33,8 @@ public partial class Game
                 if (ticks == 38) Step(1f / 60, V.Zero, V.Right, false, false, Crush);
                 else Step(1f / 60, V.Zero, V.Right, false, false, ticks == 55 ? Skill : 0);
                 Refresh();
-                if (ticks == 62) { GetViewport().GetTexture().GetImage().SavePng("user://battle.png"); GetTree().Quit(); }
+                if (ticks == 64) GetViewport().GetTexture().GetImage().SavePng("user://lightning.png");
+                if (ticks == 74) { GetViewport().GetTexture().GetImage().SavePng("user://battle.png"); GetTree().Quit(); }
                 return;
             }
             for (int n = 0; n < 90; n++)
