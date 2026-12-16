@@ -142,7 +142,7 @@ public partial class Game
             "fall"=>Math.Min(.63,finishAge+ahead),
             "rise"=>Math.Min(.56,loomTime-loomWake+ahead),
             "idle"=>(loomTime+ahead)%1.48,
-            _=>projection.Project(ahead)
+            _=>projection.Project(SnowSlice && impactTicks>0?0:ahead)
         };
         var pain=Mathf.SmoothStep(.008f,.20f,bruise);
         double cycle=(loomRun+ahead*loomRate)%LoomStage.Period;
@@ -176,7 +176,8 @@ public partial class Game
             var start=here+across*(edge*.19f);
             var film=RibbonMesh(start,start-.30f*dashDir+across*.025f,
                 start-.75f*dashDir,.035f,new Color(.66f,.77f,.78f,.44f));
-            Animate(film,.084f,t=>film.Transparency=t);
+            var fade=FadeTransient(film);
+            Animate(film,.084f,t=>fade.Set(t));
         }
     }
 }

@@ -8,7 +8,7 @@ public partial class Game
     enum PilotStyle { Precise, Learner, NoDodge }
     PilotStyle pilotStyle;
     bool seekSide;
-    int pilotSchool=1,pilotCanal,pilotFight,pilotWalk,pilotMenus,pilotWounds,pilotDodges;
+    int pilotSchool=1,pilotSnow=-1,pilotCanal,pilotFight,pilotWalk,pilotMenus,pilotWounds,pilotDodges;
     float pilotLoss;
 
     void ReadCampaignClient(string[] args)
@@ -21,6 +21,7 @@ public partial class Game
         // It never loads or writes the ordinary profile or route journal.
         if(pilotOpening.HasValue)lineage=new Bloom.Lineage(1,"");
         seekSide=args.Contains("--campaign-route=side");
+        pilotSnow=args.Contains("--snow-route=elite")?1:-1;
         pilotCanal=args.Contains("--campaign-canal=north")?-1:args.Contains("--campaign-canal=south")?1:seekSide?-1:1;
         pilotSchool=args.Contains("--campaign-school=jade")?0:args.Contains("--campaign-school=lantern")?2:1;
         pilotStyle=args.Contains("--campaign-pilot=learner")?PilotStyle.Learner:
@@ -68,9 +69,9 @@ public partial class Game
         }
         else if(Travelling)
         {
-            var marker=ChoosingCanal?CanalDoor(16,pilotCanal):Waypoint;
+            var marker=ChoosingCanal?CanalDoor(16,pilotCanal):ChoosingSnow?SnowDoor(pilotSnow):Waypoint;
             var direction=hero.Position.DirectionTo(marker);
-            if((road==Road.Arch || ChoosingCanal) && hero.Position.DistanceTo(marker)<=MarkerReach &&
+            if((road==Road.Arch || ChoosingCanal || ChoosingSnow) && hero.Position.DistanceTo(marker)<=MarkerReach &&
                 roadAge>=24 && campaignSignal<=0)FrostInput(Key.F);
             else Step(dt,direction,direction,false,false,0);
         }

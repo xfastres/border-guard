@@ -51,7 +51,8 @@ public partial class Game
                 var arc=stroke.Rank==1?-.18f:stroke.Rank==2 ? .44f:.13f;
                 var midway=tip.Lerp(arrival,.49f)+camera.GlobalBasis.Y*arc;
                 var line=RibbonMesh(tip,midway,arrival,.061f,new Color(tint,.42f));
-                Animate(line,.083f,t=>line.Transparency=t);
+                var fade=FadeTransient(line);
+                Animate(line,.083f,t=>fade.Set(t));
             }
         }
         if(!stroke.Ground || FrostRoad && close)return;
@@ -64,9 +65,10 @@ public partial class Game
             float span=k==0?1.09f:.59f;
             var streak=Band(at,width*(k==0?1:.74f),angle+k*1.26f-span*.5f,
                 span,.075f,new Color(tint,close ? .32f:.77f),true);
+            var fade=FadeTransient(streak);
             Animate(streak,.169f,t=>{
                 streak.Scale=V.One*(.23f+.89f*MathF.Sqrt(t));
-                streak.Transparency=Mathf.SmoothStep(.07f,1,t);
+                fade.Set(Mathf.SmoothStep(.07f,1,t));
             });
         }
     }

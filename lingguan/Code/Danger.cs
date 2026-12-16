@@ -61,6 +61,7 @@ public partial class Game
             if(swordTape)GD.Print($"RIFT t={clockTick} start ord={f.Ordinal} caster={f.Position} goal={goal} wind={duration} visible={f.Body.IsVisibleInTree()}");
         }
         if(SwordReview && f.Boss)Note(round?Cue.Disc:Cue.Arc);
+        if(SnowSlice && f.Boss && f.Plan.Battle==10)SnowWind(f);
         if(swordTape && f.Boss)
             GD.Print($"OMEN t={clockTick} shape={(round?"disc":"fan")} origin={f.Mark.Center} radius={f.Mark.Radius} half={f.Mark.HalfArc}");
     }
@@ -104,6 +105,7 @@ public partial class Game
         {
             bool through=inside && ward && source==Protection.Dodge;
             FinishEncounterStrike(f,!inside || through);
+            if(SnowMove(f)!=NightMove.None)SnowRelease(f,through);
             if(m.Bank!=0 && through && f.Hp>0)
             {
                 // Holding the dry bank gives the normal one-hit reward;

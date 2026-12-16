@@ -121,6 +121,7 @@ public partial class Game
     {
         if(!FrostRoad)return;
         PrepareStrikeMix();
+        if(SnowSlice)OpenNightScore();
         for(int i=0;i<articulations.Length;i++)
         {
             articulations[i]=new AudioStreamPlayer
@@ -138,6 +139,7 @@ public partial class Game
     void QuietArticulations(bool reset)
     {
         if(!FrostRoad)return;
+        if(SnowSlice)QuietNightScore(reset);
         edgeAir.Stop();edgeContact.Stop();
         foreach(var source in articulations)
             if(source.Playing)source.Stop();
@@ -152,6 +154,10 @@ public partial class Game
         accentReady[id]=elapsed+interval;
         var source=articulations[id];
         int take=accentTake[id]++;
+        if(SnowSlice)source.Stream=NightVoice("school",id switch
+        {
+            0=>NightTimbre.Voice.Jade,1=>NightTimbre.Voice.Storm,_=>NightTimbre.Voice.Ember
+        });
         // A co-trigger buys a different colour, not another 6 dB. The
         // warning pair remains on a separate, uncompressed voice budget.
         int overlapping=0;

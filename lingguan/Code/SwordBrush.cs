@@ -71,9 +71,11 @@ public partial class Game
         int count=0;
         bool armour=false;
         Foe? echo=null;
+        if(SnowSlice)NightStartCut();
         foreach(var f in foes)
         {
             if(f.Hp<=0 || f.Arrival>0)continue;
+            if(SnowSlice && (f.Post.HasValue || f.Position.DistanceSquaredTo(Limits(f.Position))>.000001f))continue;
             V d=f.Position-p;
             float distance=d.Length();
             float lateral=d.Dot(across);
@@ -102,14 +104,16 @@ public partial class Game
                 armour=f.Boss;echo=f;
             }
             float paid=FrostRoad && CampaignActive ? BuildBladeDamage(f,damage,heavy) : damage;
+            float before=f.Hp;
             Hurt(f,paid,axis,attack,FrostRoad?at:null);
+            if(SnowSlice)NightSawSwordHit(f,before);
         }
         if(FrostRoad && echo!=null && (heavy || final))EchoMark(echo);
         if(FrostRoad && CampaignActive && echo!=null)BuildSwordContact(echo,heavy,final);
         stroke=new Steel(sword.Frame,n,heavy,point,count,armour);
         if(count>0)
         {
-            impactTicks=final?3:2;
+            impactTicks=SnowSlice?SnowHold(final):final?3:2;
             if(FrostRoad)ContactImpulse();
             else if(!simple)shake=heavy ? .075f:final ? .060f:n==2 ? .040f:n==3 ? .031f:.025f;
             PlayContact();
@@ -126,7 +130,8 @@ public partial class Game
         float angle=MathF.Atan2(m.Forward.Z,m.Forward.X);
         var edge=m.Bank!=0?TideRipple(m):Band(m.Center+V.Up*.038f,m.Radius,angle-m.HalfArc,
             m.HalfArc*2,.078f,new Color("ef895c"));
-        Animate(edge,.127f,t=>edge.Transparency=t*t);
+        var fade=FadeTransient(edge);
+        Animate(edge,.127f,t=>fade.Set(t*t));
         if(!simple)
         {
             var at=m.Round?m.Center:f.Position+m.Forward*(m.Radius*.73f);
@@ -178,7 +183,8 @@ public partial class Game
             Position=new V(p.X,.024f,p.Z),Mesh=mesh,
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off
         };
-        Animate(scuff,heavy?.153f:.095f,t=>scuff.Transparency=t*t);
+        var fade=FadeTransient(scuff);
+        Animate(scuff,heavy?.153f:.095f,t=>fade.Set(t*t));
     }
 
     void PaintHit(HitEvent hit)

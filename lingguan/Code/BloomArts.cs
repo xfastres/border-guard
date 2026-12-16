@@ -9,6 +9,10 @@ public partial class Game
 
     float BuildBladeDamage(Foe enemy,float raw,bool heavy)
     {
+        // The returning school spends part of K on a real second
+        // contact. Front-loading it would kill every W2 guard before
+        // the first learned follow-up can cause any additional wound.
+        if(SnowSlice && bloom.School==0 && heavy)raw=Math.Max(1,raw-NightJadeWithhold);
         float bonus=enemy.Hp*3<enemy.Max ? .12f*bloom[Card.Cull] : 0;
         if(hp*2<PlayerHealth)bonus+=.30f*bloom[Card.Ember];
         return (raw+bloom.BladeBonus(heavy))*(1+bonus);
@@ -70,6 +74,7 @@ public partial class Game
 
     void BuildSwordContact(Foe nearest,bool heavy,bool final)
     {
+        if(SnowSlice){NightResolveCut(nearest,heavy,final);return;}
         bool canArc=bloom.School!=1 || bloom.Sparks<2 || BloomTarget(nearest) || BloomNeighbour(nearest)!=null;
         var pulse=bloom.Contact(heavy,final,canArc);
         if(heavy || final)dashCd=Math.Max(0,dashCd-.15f*bloom[Card.Ferry]);
@@ -93,6 +98,7 @@ public partial class Game
     void BeginBuildSkill()
     {
         skillCd=bloom.RainCooldown;
+        if(SnowSlice)NightBeginFlight();
         // A fan from the hand shows the cast even when no enemy was struck.
         // Never fake a falling blade at an untouched target.
         if(simple || swordVerifying || effects.Count>85 || ThreatNear(hero.Position))return;
@@ -110,7 +116,8 @@ public partial class Game
             var arc=RibbonMesh(root+right*.38f*u,root+right*u*.76f*span+up*1.46f,tip,
                 .115f+strength*.052f,new Color(tint,.92f*strength));
             var drift=(tip-root)*.25f;
-            Animate(arc,.245f,t=>{arc.Transparency=t*t;arc.Position=drift*(t*(2-t));});
+            var fade=FadeTransient(arc);
+            Animate(arc,.245f,t=>{fade.Set(t*t);arc.Position=drift*(t*(2-t));});
         }
     }
 
@@ -122,6 +129,7 @@ public partial class Game
 
     void EndBuildSkill(int hits)
     {
+        if(SnowSlice){NightEndFlight();return;}
         int rain=bloom.Charge;
         if(hits>0)
         {
@@ -151,7 +159,8 @@ public partial class Game
         {
             var flank=side*(i==0 ? .42f : -.42f);
             var stroke=RibbonMesh(start,start+flank+roof*.6f,end+flank,.105f,new Color("a4d8ff"));
-            Animate(stroke,.174f,t=>{stroke.Transparency=t*t;stroke.Position=(end-start)*(.18f*t);});
+            var fade=FadeTransient(stroke);
+            Animate(stroke,.174f,t=>{fade.Set(t*t);stroke.Position=(end-start)*(.18f*t);});
         }
     }
 
@@ -186,10 +195,11 @@ public partial class Game
             var line=RibbonMesh(a,handle,b,width,tint);
             if(relay && line.Mesh.SurfaceGetMaterial(0) is BaseMaterial3D material)
                 material.RenderPriority=-2;
+            var fade=FadeTransient(line);
             Animate(line,duration,t=>
             {
                 if(relay && line.Visible && RelayCrossesWarning(from,foot))line.Hide();
-                line.Transparency=t*t;line.Position=drift*t;
+                fade.Set(t*t);line.Position=drift*t;
             });
         }
         if(style==1)

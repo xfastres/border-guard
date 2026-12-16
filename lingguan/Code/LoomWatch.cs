@@ -16,8 +16,8 @@ public partial class Game
         wallIntervals.Clear();
         GD.Print($"LOOM WALL renderer={RenderingServer.GetVideoAdapterName()} display={DisplayServer.GetName()} viewport={GetViewport().GetVisibleRect().Size}");
     }
-    // impactTicks are a drive brake only. The wrist, arm, hair and impact pose
-    // keep moving on the very first successful cut as well as the recovery.
+    // The optional snow route also holds a paid contact locally. Distinguish
+    // that from frame drops, pause and menu stoppages in the raw draw trace.
     static string ClockReason(Phase mode,bool menu,int t,string action,double sampled)
     {
         if(menu)return "pause";
@@ -34,6 +34,7 @@ public partial class Game
             if(swordTape && loom is { } rig)
             {
                 var reason=ClockReason(phase,paused,clockTick-1,rig.Action,rig.SampleTime);
+                if(reason=="live" && SnowSlice && impactTicks>0 && sword.Active)reason="brace";
                 int motion=reason=="live"?1:0;
                 int stopped=reason is "pause" or "choice"?1:0;
                 GD.Print(FormattableString.Invariant(

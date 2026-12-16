@@ -103,7 +103,7 @@ public partial class Game
         }
         f.Life+=dt;
         f.Flash=MathF.Max(0,f.Flash-dt);
-        f.Recoil=MathF.Max(0,f.Recoil-dt);
+        if(SnowBrace(f)==0)f.Recoil=MathF.Max(0,f.Recoil-dt);
         f.Stun=MathF.Max(0,f.Stun-dt);
         f.Delay-=dt;
         if(f.OpenTime>0 && (f.OpenTime-=dt)<=0)OpenCounter(f,0);
@@ -147,9 +147,9 @@ public partial class Game
                 }
             }
             else if(f.Warning?.Mesh is PlaneMesh plane && plane.Material is ShaderMaterial mat)
-                mat.SetShaderParameter("progress",1-f.Wind/f.WindLength);
+                mat.SetShaderParameter("progress",SnowMove(f)==NightMove.None?1-f.Wind/f.WindLength:SnowProgress(f));
         }
-        else
+        else if(SnowBrace(f)==0)
         {
             float swivel=f.Boss?5.4f:8.6f;
             f.Angle+=Math.Clamp(turn,-dt*swivel,dt*swivel);
@@ -223,7 +223,7 @@ public partial class Game
         {
             var a=foes[i];
             if(a.Hp<=0 || a.Arrival>0)continue;
-            bool aFixed=a.Wind>0 || (FrostRoad && a.Fired);
+            bool aFixed=a.Wind>0 || (FrostRoad && a.Fired) || SnowBrace(a)>0;
             if(!aFixed)
             {
                 V delta=a.Position-hero.Position;
@@ -234,7 +234,7 @@ public partial class Game
             for(int j=0;j<i;j++)
             {
                 var b=foes[j];
-                bool bFixed=b.Wind>0 || (FrostRoad && b.Fired);
+                bool bFixed=b.Wind>0 || (FrostRoad && b.Fired) || SnowBrace(b)>0;
                 if(b.Arrival>0 || b.Hp<=0 || (aFixed && bFixed))continue;
                 V d=a.Position-b.Position;
                 float depth=Pad(a)+Pad(b)+.10f-d.Length();
@@ -252,6 +252,9 @@ public partial class Game
 
     void React(Foe f,Impact? attack,V direction)
     {
+        // A lightning echo can pay damage on this very tick. Keep the
+        // original sword's stronger directional recoil until it releases.
+        if(attack==null && SnowBrace(f)>0){f.Flash=.073f;return;}
         bool finish=attack==Heavy||attack!=null&&sword.Rank==LastStroke;
         f.Recoil=finish ? .165f:.108f;
         f.Flash=.073f;
@@ -341,7 +344,11 @@ public partial class Game
             {
                 body.RenderPriority=slot++;inserted=true;
             }
-            if(FrostRoad && f.Boss && f.Arrival<=0)((Footing)f.Node).ProjectMarch();
+            if(FrostRoad && f.Boss && f.Arrival<=0)
+            {
+                ((Footing)f.Node).ProjectMarch();
+                PaintNightWarden(f,0);
+            }
             if(f.Arrival<=0 && f.Coat is { } coat)PaintWolf(f,coat);
             if(f.Arrival<=0 && f.Blade is { } guard)PaintGuard(f,guard);
             f.Body.RenderPriority=slot++;
@@ -353,6 +360,7 @@ public partial class Game
     void Collapse(Foe f)
     {
         if(swordTape)MarkPack(f,"down");
+        if(PlayNightFall(f))return;
         if(f.Blade is { } guard)
         {
             FallGuard(f,guard);

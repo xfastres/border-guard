@@ -74,6 +74,14 @@ public partial class Game
             f.Warning?.QueueFree();
             f.Warning=null;
             f.Wind=0;
+            if(SnowSlice)f.BraceRemaining=0;
+        }
+        if(SnowSlice && !won)
+        {
+            // Evade cleared the attack clock. Select the fall before this
+            // same frame's render pass can sample the former attack at zero.
+            loomWalking=loomSliding=false;loomRate=stepBlend=0;
+            DrawLoom();
         }
     }
     void AdvanceAftermath(float dt)

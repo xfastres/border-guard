@@ -28,7 +28,7 @@ public partial class Game : Node3D
         public int Level;
         public float Charge, Cooldown;
     }
-    sealed class Foe(Node3D node, Enemy kind, float hp, bool siege)
+    sealed partial class Foe(Node3D node, Enemy kind, float hp, bool siege)
     {
         public readonly Node3D Node = node;
         public readonly Sprite3D Body = node.GetNode<Sprite3D>("Body");
@@ -345,7 +345,7 @@ public partial class Game : Node3D
             Vector2 feet = camera.UnprojectPosition(f.Position);
             float height = (feet - camera.UnprojectPosition(f.Position + V.Up)).Length()
                 * (f.Boss ? 6.1f : f.Kind == Enemy.Wolf ? 2.2f : 2.75f);
-            if(SwordReview)height=f.Body.RegionRect.Size.Y*f.Body.PixelSize*GetViewport().GetVisibleRect().Size.Y/camera.Size*.88f;
+            if(SwordReview)height=(f.WardenPaint!=null?588:f.Body.RegionRect.Size.Y)*f.Body.PixelSize*GetViewport().GetVisibleRect().Size.Y/camera.Size*.88f;
             if (Math.Abs(mouse.X - feet.X) < height * .36f && mouse.Y <= feet.Y && mouse.Y > feet.Y - height)
                 return f.Position;
         }

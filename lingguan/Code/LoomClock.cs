@@ -49,7 +49,7 @@ internal sealed class LoomClock : IStrokeClock
 
     int follow=1, pending;
     bool drawn, released;
-    double grace;
+    double grace, pendingAge;
     V? stored;
     public V? StartAim { get; private set; }
     public int Rank { get; private set; }
@@ -95,16 +95,26 @@ internal sealed class LoomClock : IStrokeClock
     }
 
     public void Tick(bool held, bool tap, bool heavy, V? gesture=null, double elapsed=1.0/60)
+        =>Advance(held,tap,heavy,gesture,elapsed,false,false);
+
+    internal void SnowTick(bool held,bool tap,bool heavy,V? gesture,double elapsed,bool brace)
+        =>Advance(held,tap,heavy,gesture,elapsed,true,brace);
+
+    void Advance(bool held,bool tap,bool heavy,V? gesture,double elapsed,bool snow,bool brace)
     {
         // One buffered press and its own aim. Held input samples a new
         // heading only when the next cut actually begins.
         Started=Sweeping=Contact=false;
         StartAim=null;
-        if ((heavy && pending!=2) || (tap && pending==0))
+        if(snow && pending!=0 && (pendingAge+=elapsed)>.1500001)DropBuffer();
+        if(snow ? heavy || (tap && pending!=2) : (heavy && pending!=2) || (tap && pending==0))
         {
             pending=heavy?2:1;
             stored=gesture;
+            pendingAge=0;
         }
+        // Capture fresh commands, not a second copy of the last hit.
+        if(brace)return;
         double carry=0;
         if (Active)
         {

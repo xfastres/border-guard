@@ -21,7 +21,8 @@ public partial class Game
     float MarkerReach=>road==Road.Crossing?.86f:
         CampaignActive && (DestinationBattle is 16 or 20)?CanalReach:RoadReach;
     bool AtStop(V feet)=>Travelling &&
-        feet.DistanceSquaredTo(ChoosingCanal?CanalDoor(16,NearestBank(feet)):Waypoint)<=MarkerReach*MarkerReach;
+        feet.DistanceSquaredTo(ChoosingCanal?CanalDoor(16,NearestBank(feet)):
+            ChoosingSnow?SnowDoor(NearestBank(feet)):Waypoint)<=MarkerReach*MarkerReach;
     int roadAge, jadeHits, skillUses, silverSpent, purchases;
     bool roadSkip, defeatTape, roadCounter;
     float roadClock, echoTimer;
@@ -166,7 +167,7 @@ public partial class Game
 
     void EchoMark(Foe target)
     {
-        if(jade!=Jade.Echo)return;
+        if(SnowSlice || jade!=Jade.Echo)return;
         echoTarget=target.Hp>0?target:foes.Where(q=>q.Hp>0 && q.Arrival<=0 &&
             q.Position.DistanceSquaredTo(target.Position)<=3.8f*3.8f)
             .MinBy(q=>q.Position.DistanceSquaredTo(target.Position));
@@ -210,7 +211,9 @@ public partial class Game
         if(jade!=Jade.Riposte || jadeCharges==0)return;
         if(swordTape)
             GD.Print($"ANSWER t={clockTick} ord={target.Ordinal} source={protection} inside={target.Mark.Contains(hero.Position)}");
-        jadeCharges=0;RoadStrike(target,true);
+        jadeCharges=0;
+        if(SnowSlice)NightRetort(target);
+        else RoadStrike(target,true);
     }
 
     bool FrostInput(Key key)

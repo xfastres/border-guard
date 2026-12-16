@@ -126,6 +126,10 @@ public partial class Game
     }
     void ReviewInput(float dt)
     {
+        if(campaignCheck && SnowSlice && OS.GetCmdlineUserArgs().Contains("--snow-combat-check"))
+        {
+            CheckSnowCombat();return;
+        }
         if(campaignCheck){CheckCampaign();return;}
         if(swordVerifying){if(FrostRoad)CheckFrostRoad();else CheckSword();return;}
         if(paused)return;

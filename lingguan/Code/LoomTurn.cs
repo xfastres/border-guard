@@ -154,7 +154,7 @@ internal sealed partial class LoomStage
             fresh=live=true;
         }
 
-        public void Carry(Shell e,string clip,double now,double at,float skew,CutMark[] marks)
+        public void Carry(Shell e,string clip,double now,double at,float skew,CutMark[] marks,bool heavySide=false)
         {
             Steering=false;
             if(!live || !fresh && now-started>=.097 && (!marked || at-first>=duration))return;
@@ -176,7 +176,7 @@ internal sealed partial class LoomStage
                 // the entire high guard into a thrust. Hand the blade back at
                 // the overhead bearing, earlier than contact. A queued blow
                 // can already be a few ms in, so use its second high bearing.
-                if(slot==4)duration=Math.Min(duration,(bearing==5?LinkedRaise:Raise)-at);
+                if(slot==4)duration=Math.Min(duration,(heavySide?.044:bearing==5?LinkedRaise:Raise)-at);
                 // Two canvas texels per reference pixel. A short independent
                 // neck catch avoids two faces and leaves the pelvis planted.
                 coat=(lastNape-e.Neck.GlobalPosition).LimitLength(24);
@@ -200,7 +200,9 @@ internal sealed partial class LoomStage
                 float route=MathF.Abs(correction);
                 if(marked)
                 {
-                    float goal=e.Compass[bearing]+skew;
+                    float goal=(heavySide
+                        ? (e.Sign>0?Mathf.DegToRad(117):Mathf.DegToRad(63))
+                        : e.Compass[bearing])+skew;
                     cutArc=Mathf.AngleDifference(rawAngle,goal);
                     visualArc=Mathf.AngleDifference(oldAngle,goal);
                     // A borrowed high guard may already point almost the

@@ -8,12 +8,13 @@ public partial class Game
     Lineage lineage=new(0,"");
     Card[] buildOffers=[];
     int offerBattle;
-    bool OffersTorrent=>buildOffers.Contains(Card.Torrent);
+    bool OffersTorrent=>NightOffersActive?nightOffers.Contains(FlowIndex):buildOffers.Contains(Card.Torrent);
     bool lineageBlocked,checkedBloom;
     string LastBankedRunId=>lineage.Last;
     Lineage? bankedFrom; // The actual pre-credit balance, not the build tier from a restored road.
     bool LiveLineage=>!CampaignTesting && !Testing && !swordTape && !swordVerifying;
-    static string LineagePath=>ProjectSettings.GlobalizePath("user://lingguan-lineage-v1.txt");
+    string LineagePath=>ProjectSettings.GlobalizePath(SnowSlice?
+        "user://lingguan-snow-lineage-v1.txt":"user://lingguan-lineage-v1.txt");
 
     void BeginBuildRun()
     {
@@ -52,7 +53,7 @@ public partial class Game
     void BankBuildRun(bool won)
     {
         if(LastBankedRunId==CampaignRunId)return;
-        int cleared=won ? 30 : CampaignBattle-1;
+        int cleared=won ? CampaignLength : CampaignBattle-1;
         var next=lineage.Bank(CampaignRunId,cleared);
         if(LiveLineage && !lineageBlocked && next!=lineage)
         {
@@ -84,7 +85,7 @@ public partial class Game
         var opening=config.GetValue("bloom","opening_vow",(int)Bloom.Vow.Plain);
         if(opening.VariantType!=Variant.Type.Int || opening.AsInt64() is <0 or >2)return false;
         var restoredBloom=Bloom.Decode(config.GetValue("bloom","state","").AsString(),(Bloom.Vow)opening.AsInt32());
-        if(restoredBloom==null)return false;
+        if(restoredBloom==null || !RestoreNightManual(config,restoredBloom))return false;
         bloom=restoredBloom;
         BindSchool();
         return true;
@@ -94,15 +95,22 @@ public partial class Game
     void OfferBuild(int battle)
     {
         offerBattle=battle;
-        buildOffers=bloom.Deal(CampaignSeed,battle);
+        if(NightOffersActive)
+        {
+            buildOffers=[];
+            OfferNightTechniques();
+        }
+        else buildOffers=bloom.Deal(CampaignSeed,battle);
     }
     bool BuildAvailable(int index)
     {
+        if(NightOffersActive)return NightOfferAvailable(index);
         return (uint)index<(uint)buildOffers.Length &&
             gold>=bloom.Price(buildOffers[index],offerBattle);
     }
     bool ApplyBuild(int index)
     {
+        if(NightOffersActive)return TakeNightTechnique(index);
         if(!BuildAvailable(index))return false;
         var card=buildOffers[index];
         int price=bloom.Price(card,offerBattle);
@@ -136,6 +144,7 @@ public partial class Game
         {
             if(lineageBlocked)return "传承存档异常";
             if(DeparturePending)return $"余烬 {lineage.Ash} · 立誓";
+            if(SnowSlice)return SnowSummary();
             string mark=bloom.Primed ? " · 蓄刃" : bloom.Charge>0 ? $" · 雨{bloom.Charge}" : "";
             return (bloom.School switch
             {
@@ -149,6 +158,7 @@ public partial class Game
 
     string BuildCard(int index)
     {
+        if(SnowSlice)return SnowCard(index);
         if((uint)index>=(uint)buildOffers.Length)return "";
         Card c=buildOffers[index];
         int r=bloom[c]+1,price=bloom.Price(c,offerBattle);
@@ -189,6 +199,7 @@ public partial class Game
 
     void ShowBloomRecap()
     {
+        if(SnowSlice){SnowRecap();return;}
         string flow=bloom.School switch
         {
             0=>"回锋佩    ·    K 或第四剑命中后，留印追斩 54",

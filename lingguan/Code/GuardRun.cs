@@ -140,6 +140,7 @@ public partial class Game
             c.Offset[j]=new Vector2(residue.X,residue.Y*RimePitch)/WindPixel-comp;
         }
         ((Footing)f.Node).GuardInk(mark,c.Offset,c.Yaw,c.Weight);
+        PaintNightGuard(f,c,mark);
         if(f.Body.MaterialOverride is ShaderMaterial wash)
         {
             wash.SetShaderParameter("reaction",simple || f.Hp<=0?0f:
@@ -151,7 +152,8 @@ public partial class Game
     bool ReadGuard(Foe f,GuardClip c,Vector2 pointer)
     {
         var mark=RaggedInk.Pose(c.Heading,c.Cell);
-        var uv=ProjectionInk.On(f.Body,camera.GlobalBasis.Z).Uv(Ground(pointer))*mark.Tile.Size;
+        var uv=ProjectionInk.On(f.Body,camera.GlobalBasis.Z).Uv(Ground(pointer))*f.Body.RegionRect.Size
+            -((Footing)f.Node).PaperMargin;
         var left=uv-mark.Anchor-new Vector2(mark.Feet.X,mark.Feet.Y)-c.Offset[0];
         var right=uv-mark.Anchor-new Vector2(mark.Feet.Z,mark.Feet.W)-c.Offset[1];
         int near=left.LengthSquared()<=right.LengthSquared()?0:1;

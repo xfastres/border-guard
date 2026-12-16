@@ -46,7 +46,7 @@ public partial class Game
         new(Pact.Refill)
     ];
 
-    Order CurrentOrder=>Orders[CampaignBattle-1];
+    Order CurrentOrder=>SnowSlice && CampaignBattle==SnowForkBattle?SnowOrder:Orders[CampaignBattle-1];
     int band,startingKills;
     bool contractOpen,contractWon,reliefEnRoute;
     float sealCharge;
@@ -197,6 +197,7 @@ public partial class Game
         foreach(var f in sentries)f.Arrival=.17f+.075f*f.Ordinal;
         RoadPack(EncounterSite(CampaignBattle));
         roadAge=age;reliefEnRoute=false;
+        if(SnowElite && band==1)ArmHunt(); // one new tactical opening, no enlarged HP pool
         wave=CampaignBattle-1;
         CampaignRecord("flank-live");
         return true;

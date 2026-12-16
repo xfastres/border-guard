@@ -39,7 +39,8 @@ public partial class Game
         Note(Cue.Claw);
         if(swordVerifying)return;
         var stroke=FrostCrack(m);
-        Animate(stroke,.19f,t=>stroke.Transparency=t*t);
+        var fade=FadeTransient(stroke);
+        Animate(stroke,.19f,t=>fade.Set(t*t));
         if(!simple)
             Scatter(m.Center+m.Forward*(m.Radius*.58f),m.Forward,4,new Color("b5cad5"));
     }

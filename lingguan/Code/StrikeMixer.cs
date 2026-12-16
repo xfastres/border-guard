@@ -39,6 +39,7 @@ public partial class Game
     }
     void ApplyScoreRoom(float room)
     {
+        if(SnowSlice)nightSeal.VolumeDb=nightSealDb-room*ContactRoomDb;
         edgeAir.VolumeDb=airDry-room*AirRoomDb;
         edgeContact.VolumeDb=contactDry-room*ContactRoomDb;
         score[Cue.Rain].VolumeDb=RoadLevel(Cue.Rain)-room*RainRoomDb;
@@ -150,10 +151,16 @@ public partial class Game
     {
         var source=score[cue];
         if(!FrostRoad)return source;
-        if(cue==Cue.Rain)source.VolumeDb=RoadLevel(cue)-RainRoomDb*CurrentScoreRoom;
+        if(cue==Cue.Rain)
+        {
+            if(SnowSlice)source.Stream=NightVoice("cast",NightTimbre.Voice.Flight);
+            source.VolumeDb=RoadLevel(cue)-RainRoomDb*CurrentScoreRoom;
+        }
         if(origin==nameof(PlayAir))
         {
-            edgeAir.Stream=source.Stream;
+            edgeAir.Stream=SnowSlice
+                ?NightVoice("air",NightTimbre.Voice.Air,sword.Heavy?5:sword.Rank)
+                :source.Stream;
             airDry=source.VolumeDb;
             edgeAir.VolumeDb=airDry-AirRoomDb*CurrentScoreRoom;
             return edgeAir;
@@ -163,7 +170,9 @@ public partial class Game
         // Count the event for the paired contact, never replay a third voice.
         if(cue==Cue.Scale)return null;
         int take=stroke.Armour?2:stroke.Count>1?1:0;
-        edgeContact.Stream=contactTakes[cue][take];
+        edgeContact.Stream=SnowSlice
+            ?NightVoice("contact",StrikeSurface(),stroke.Heavy?5:stroke.Rank)
+            :contactTakes[cue][take];
         contactDry=source.VolumeDb-(ThreatNear(stroke.Point)?1.7f:0);
         edgeContact.VolumeDb=contactDry-ContactRoomDb*CurrentScoreRoom;
         if(swordTape)GD.Print($"ARTICULATION t={clockTick} cue={cue} material={take}");

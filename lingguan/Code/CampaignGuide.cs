@@ -15,6 +15,7 @@ public partial class Game
         walkedOpening=0;
         cutOpening=dodgedOpening=false;
         riftHintUntil=resumedBattle=0;
+        learnedSchool=false;receiptBattle=0;receiptEnd=0;receipt="";
     }
 
     // Accepted actions, not key presses. Forced recoil is never credited

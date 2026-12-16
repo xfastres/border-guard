@@ -28,6 +28,7 @@ public partial class Game
     {
         stroke=default;
         if(FrostRoad)CampReturn(dt);
+        if(SnowSlice)ReleaseSnowBrace();
         elapsed+=dt;if(noticeTicks>0)noticeTicks--;
         dashCd-=dt;heavyCd-=dt;skillCd-=dt;invulnerable-=dt;bruise-=dt;
         var nearest=Nearest(hero.Position);
@@ -71,7 +72,9 @@ public partial class Game
             TurnBody(dashDir,dt);
             // No stale queued strikes after an interrupted windup. Only remember
             // a new press made near the end of this dodge.
-            if(dash<.074f)
+            // The command is read one tick AFTER the last dash sample.
+            // Counting just the remaining distance adds a phantom tenth tick.
+            if(SnowSlice?(1+MathF.Ceiling(dash/dt))*dt<=.1500001f:dash<.074f)
             {
                 if((commands&Cut)!=0 && (buffered&Cut)==0)dashGesture=gesture;
                 if((commands&Crush)!=0 && (buffered&Crush)==0)dashHeavyGesture=heavyGesture??gesture;
@@ -86,7 +89,9 @@ public partial class Game
             if(preferHeavy)gesture=(buffered&Crush)!=0?dashHeavyGesture:heavyGesture??gesture;
             else if((buffered&Cut)!=0)gesture=dashGesture;
             commands|=buffered;buffered=0;dashGesture=dashHeavyGesture=null;
-            sword.Tick(held,(commands&Cut)!=0,preferHeavy,gesture,dt);
+            if(SnowSlice && sword is LoomClock clock)
+                clock.SnowTick(held,(commands&Cut)!=0,preferHeavy,gesture,dt,impactTicks>0);
+            else sword.Tick(held,(commands&Cut)!=0,preferHeavy,gesture,dt);
             if(sword.Sweeping)PlayAir();
             if(sword.Started)
             {
@@ -103,7 +108,8 @@ public partial class Game
             float accel=move==V.Zero?54:move.Dot(gait)<0?51:34;
             gait=gait.MoveToward(move*Speed*drive,dt*accel);
             if(impactTicks<=0)hero.Position=Limits(hero.Position+gait*dt);
-            else impactTicks--;
+            else if(!SnowSlice)impactTicks--;
+            if(SnowSlice && sword is LoomClock cut)SnowDrive(cut,dt,move);
             if((commands&Skill)!=0 && skillCd<=0)
             {
                 skillCd=7;Protect(Protection.Skill,.18f);Note(Cue.Rain);
@@ -115,9 +121,13 @@ public partial class Game
                 {
                     float before=f.Hp;
                     if(!FrostRoad && !simple && !swordVerifying)RainBlade(f.Position,f.Ordinal);
-                    Hurt(f,styled ? bloom.RainDamage : 128,hero.Position.DirectionTo(f.Position));
+                    Hurt(f,SnowSlice?NightFlightDamage:styled?bloom.RainDamage:128,hero.Position.DirectionTo(f.Position));
                     if(FrostRoad)MarkRain(f,before-f.Hp);
-                    if(styled && before>f.Hp)BuildSkillHit(f);
+                    if(styled && before>f.Hp)
+                    {
+                        if(SnowSlice)NightRecordFlight(f,before);
+                        BuildSkillHit(f);
+                    }
                 }
                 if(styled)EndBuildSkill(paidDrops);
             }

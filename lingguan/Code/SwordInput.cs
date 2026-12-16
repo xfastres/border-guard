@@ -46,7 +46,7 @@ public partial class Game
             if(!FrostRoad && fieldButton!=0)return;
         }
         int bit=button==MouseButton.Left?Cut:Crush;
-        var dir=hero.Position.DirectionTo(Aim(point));
+        var dir=BladeCursor(point);
         if(dir.LengthSquared()<.01f)dir=look;
         if(FrostRoad)
         {
@@ -87,7 +87,7 @@ public partial class Game
             // Ignore cursor jitter within 5 cm of our feet.
             evadeBearing=retreat.LengthSquared()>.0025f?retreat.Normalized():look;
         }
-        var cursor=hero.Position.DirectionTo(Aim(mouse));
+        var cursor=BladeCursor(mouse);
         return ReadBattleAim(key,left,overUi,cursor,commands,travelAxis);
     }
 

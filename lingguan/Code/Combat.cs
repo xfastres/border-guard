@@ -119,12 +119,14 @@ public partial class Game
         if (attack!=null && f.OpenTime>0)
         {
             amount*=f.Breached?1.40f:1.25f;
+            if(SnowSlice && amount>0)NightCritical(f);
             if(!f.Breached)OpenCounter(f,0);
         }
         f.Hp -= amount;
         f.Flash = .11f;
         if(SwordReview) React(f,attack,direction);
         else f.Push += direction * (attack?.Knockback ?? 1) * (f.Boss ? .09f : 1);
+        if(SnowSlice && amount>0)SnowPaid(f,attack);
         Hit?.Invoke(new HitEvent(f, touch ?? f.Position + V.Up * (f.Boss ? 2.4f : 1), direction, amount, attack));
     }
 

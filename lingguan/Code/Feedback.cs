@@ -10,6 +10,7 @@ public partial class Game
     {
         public Node3D Node = node;
         public float Length = duration, Age;
+        public bool LooseInk;
         public Action<float> Update = step;
     }
     readonly List<Effect> effects = new();
@@ -20,10 +21,26 @@ public partial class Game
         if (node.GetParent() == null) AddChild(node);
         effects.Add(new(node, duration, update));
     }
+    // GeometryInstance3D.Transparency only works in Forward+. These gestures
+    // each own a fresh ImmediateMesh and one Ink material across its bands.
+    // Cache that paint on spawn. Never opt shared actor art or omens in.
+    readonly struct TransientFade(MeshInstance3D geometry, StandardMaterial3D? paint)
+    {
+        readonly Color tint = paint?.AlbedoColor ?? Colors.White;
+        public void Set(float amount)
+        {
+            if (paint == null) geometry.Transparency = amount;
+            else paint.AlbedoColor = new Color(tint, tint.A * (1 - Math.Clamp(amount, 0, 1)));
+        }
+    }
+    TransientFade FadeTransient(MeshInstance3D node) => new(node,
+        SnowSlice && node.Mesh is ImmediateMesh mesh ? mesh.SurfaceGetMaterial(0) as StandardMaterial3D : null);
+
     void ClearFX()
     {
         foreach (var e in effects) e.Node.QueueFree();
         effects.Clear();
+        nightSuspension=0;
         shake = kickAge = kickSpan = 0;
         camera.HOffset = camera.VOffset = 0;
     }
@@ -42,10 +59,13 @@ public partial class Game
             camera.HOffset = shake * MathF.Sin(elapsed * 127);
             camera.VOffset = shake * MathF.Cos(elapsed * 173) * .7f;
         }
+        float inkDt=nightSuspension>0?dt*(1-.84f*Mathf.SmoothStep(0,.085f,nightSuspension)):dt;
+        nightSuspension=Math.Max(0,nightSuspension-dt);
         for (int i = effects.Count - 1; i >= 0; i--)
         {
             var e = effects[i];
-            e.Age += dt;
+            if(e.LooseInk && simple)e.Age=e.Length;
+            else e.Age += e.LooseInk?inkDt:dt;
             if (e.Age >= e.Length) { e.Node.QueueFree(); effects.RemoveAt(i); }
             else e.Update(e.Age / e.Length);
         }
@@ -90,7 +110,9 @@ public partial class Game
         var paint = new ShaderMaterial
         {
             Shader = warningShader ??= GD.Load<Shader>("res://art/Frost/Omen.gdshader"),
-            RenderPriority = -1
+            // Above rain (9), school seals (10), damage labels (20) and
+            // cut-ins. Same immutable polar support and low-alpha fill.
+            RenderPriority = SnowSlice?NightDangerLayer:-1
         };
         paint.SetShaderParameter("heading", MathF.Atan2(direction.Z, direction.X));
         paint.SetShaderParameter("half_arc", f.Mark.HalfArc);

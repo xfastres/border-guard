@@ -89,7 +89,7 @@ public partial class Game
         }
     }
 
-    static EnemyIntent WardenIntent(Foe f)
+    static EnemyIntent WardenIntent(Foe f,int? snowBeat=null)
     {
         // Three encounter rhythms: teach the fan, interrupt with a placed
         // seal, then punish a habitual backdash. Crossing half life can only
@@ -101,7 +101,7 @@ public partial class Game
         var narrow=new EnemyIntent(3.43f,4.10f,.72f,pressed?.62f:.71f,.44f);
         var seal=new EnemyIntent(pressed?5.26f:4.6f,region==0?3.45f:3.25f,
             Mathf.Pi,pressed?.96f:1.08f,1.25f,region==2 && pressed?.88f:0);
-        int beat=f.Pattern%4;
+        int beat=snowBeat??(f.Pattern%4);
         return region switch
         {
             0=>beat switch {1=>narrow,3=>seal,_=>sweep},
@@ -145,7 +145,7 @@ public partial class Game
         if(MissedRiftStep(f,dt,out var follow))return follow;
         if(f.Boss && f.Plan.Battle==20 && f.Plan.Bank==0 && FloodGate)
             f.Plan=f.Plan with {Bank=TideSign>0?1:-1};
-        var next=NextIntent(f);
+        var next=SnowSlice && f.Boss && f.Plan.Battle==10?SnowIntent(f):NextIntent(f);
         var plan=f.Plan;
         if(ReturningTide(f))
         {

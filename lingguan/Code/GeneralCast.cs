@@ -44,7 +44,7 @@ public partial class Game
 
         // Constrain the projected silhouette to this page, including the tip
         // when recoiling. The hand and the edge share the same moving wrist.
-        float pulse=Math.Clamp((f.Recoil-ahead)/.15f,0,1);
+        float pulse=Math.Clamp((f.Recoil-(SnowBrace(f)>0?0:ahead))/.15f,0,1);
         var push=new Vector2(f.HitFrom.X*sign,f.HitFrom.Z)*pulse;
         bool fixedFeet=f.Wind>0 || f.Stun>0 || Mathf.SmoothStep(0,.24f,f.ReleaseTime)>.24f;
         float walk=fixedFeet ? 0 : MathF.Sin(f.Stride)*f.Moving;
@@ -78,10 +78,14 @@ public partial class Game
 
     void SampleGeneral(double ahead)
     {
+        SampleGuardInk(ahead);
         if(road!=Road.General || ahead<=0)return;
         foreach(var f in foes)
+        {
+            if(PaintNightWarden(f,ahead))continue;
             if(f.Boss && f.Arrival<=0 && f.Hp>0 && (f.Wind>0 || f.GeneralFollow>0 || f.Recoil>0) &&
                 f.Body.MaterialOverride is ShaderMaterial ink)
                 GeneralStroke(f,ink,(float)ahead);
+        }
     }
 }

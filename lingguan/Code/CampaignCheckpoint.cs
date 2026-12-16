@@ -39,7 +39,8 @@ internal static class CampaignJournal
 public partial class Game
 {
     string? campaignTestPath;
-    string? CampaignPath=>CampaignTesting?campaignTestPath:ProjectSettings.GlobalizePath("user://lingguan-road-1.sav");
+    string? CampaignPath=>CampaignTesting?campaignTestPath:ProjectSettings.GlobalizePath(SnowSlice?
+        "user://lingguan-snow-road-1.sav":"user://lingguan-road-1.sav");
     string campaignSaveWarning="";
     bool campaignBlocked;
 
@@ -61,6 +62,11 @@ public partial class Game
         using var state=new ConfigFile();
         void Put(string key,Variant value)=>state.SetValue("road",key,value);
         Put("v",1);Put("run",CampaignRunId);Put("seed",CampaignSeed);
+        if(SnowSlice)
+        {
+            Put("span",CampaignLength); // a renamed legacy journal is still not a snow run
+            Put("snow_fork",snowFork);
+        }
         Put("battle",CampaignBattle);Put("road",road.ToString());Put("canal",TideSign);
         Put("position",hero.Position);Put("staging",campaignStaging);
         Put("hp",hp);Put("gold",gold);Put("kills",kills);
@@ -68,6 +74,7 @@ public partial class Game
         Put("clock",roadClock);Put("heavy",Math.Max(0,heavyCd));
         Put("dodge",Math.Max(0,dashCd));Put("rain",Math.Max(0,skillCd));
         WriteBuildCheckpoint(state);
+        WriteNightManual(state);
         return state.EncodeToText();
     }
 
@@ -122,7 +129,7 @@ public partial class Game
         float Real(string k)=>(float)state.GetValue("road",k,-1f).AsDouble();
         string token=state.GetValue("road","run","").AsString();
         int n=Number("battle");
-        if(Number("v")!=1 || !Guid.TryParseExact(token,"N",out _) || n<1 || n>Pilgrimage.Length ||
+        if(Number("v")!=1 || !Guid.TryParseExact(token,"N",out _) || n<1 || n>CampaignLength || Number("span")!=(SnowSlice?CampaignLength:-1) ||
             !state.HasSectionKey("road","seed") ||
             !Enum.TryParse<Road>(state.GetValue("road","road","").AsString(),out var mode))return false;
         bool valid=mode switch {
@@ -130,8 +137,8 @@ public partial class Game
             Road.Approach=>n>1 && !AtThrone(n),
             Road.Arch=>AtThrone(n),
             Road.Decision=>n is >1 and <29 && !AtThrone(n),
-            Road.Bargain=>n<Pilgrimage.Length,
-            Road.Crossing=>n is 10 or 20,
+            Road.Bargain=>n<CampaignLength,
+            Road.Crossing=>!SnowSlice && n is (10 or 20),
             _=>false
         };
         if(!valid)return false;
@@ -165,8 +172,8 @@ public partial class Game
         if(n<16 && bank!=0 || passed && bank==0)return false;
         if(n==16 && mode==Road.Approach && bank!=0 &&
             feet.DistanceTo(CanalDoor(16,bank))>CanalReach+.001f)return false;
-        if(!ReadBuildCheckpoint(state))return false;
-        TideSign=bank;
+        if(!ReadSnowFork(state,n,mode,feet,out int fork) || !ReadBuildCheckpoint(state))return false;
+        TideSign=bank;snowFork=fork;
         CampaignRunId=token;CampaignSeed=Number("seed");CampaignBattle=n;
         hp=Real("hp");gold=Number("gold");kills=Number("kills");
         silverSpent=Number("spent");purchases=Number("bought");

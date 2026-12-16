@@ -5,10 +5,12 @@ public partial class Game
 {
     string CampaignTravel(V feet,bool near)
     {
+        if(SnowForkText(feet,near) is {Length:>0} fork)return fork;
         string way=near?"已抵":$"向{RoadBearing(Waypoint-feet)}";
         var next=Pilgrimage[DestinationBattle-1];
         if(road==Road.Decision)
         {
+            if(SnowSlice)return SnowRoadChoice();
             if(CampaignBattle==2)return "F  选诀    /    Enter  饮茶，不取诀";
             if(CampaignBattle==15)return "F  选诀   /   Enter  歇脚    ·    过楼选闸，决定双阙退路";
             if(CampaignBattle==16 && TideSign>0)return "赏银 +12    ·    F  选诀   /   Enter  歇脚赶路";
@@ -28,11 +30,14 @@ public partial class Game
         return near?"剑印已亮    ·    准备迎敌":$"{way}  {next.Title}    ·    踏印迎敌";
     }
 
+    string CampaignVictory=>SnowSlice?"霜关雪霁":"三关雪霁";
+
     void CampaignReadout()
     {
+        if(SnowSlice)InstallSnowBook();
         var here=Pilgrimage[CampaignBattle-1];
         bool end=phase==Phase.End;
-        Text("Chapter").Text=end?(won?"三关雪霁":"剑折关前"):
+        Text("Chapter").Text=end?(won?CampaignVictory:"剑折关前"):
             ResumingRoad?$"续行  ·  {CampaignTitle}":CampaignTitle;
         string status=DeparturePending?"启程":end?$"斩妖 {kills}":road switch {
             Road.Decision or Road.Bargain=>"战后",
@@ -41,7 +46,7 @@ public partial class Game
             _=>LastBand>0?$"{band+1}/{LastBand+1} 阵  余{foes.Count}":
                 foes.Count>0?$"余敌 {foes.Count}":"已破"
         };
-        Text("WaveText").Text=$"{CampaignBattle:00} / {Pilgrimage.Length}  ·  {here.Title}  ·  {status}";
+        Text("WaveText").Text=$"{CampaignBattle:00} / {CampaignLength}  ·  {here.Title}  ·  {status}";
         if(road==Road.General)Text("BossName").Text=CampaignRegion switch {
             0=>"守门    ·    血狱鬼将",1=>"双阙    ·    镇潮将",_=>"王座    ·    血狱鬼将"
         };
@@ -56,7 +61,8 @@ public partial class Game
             ?"已离回潮    ·    浪退后还击":$"回潮    ·    退至{OpenBank}，或迎浪闪避破甲";
         else Text("Notice").Text=phase==Phase.Battle?CombatNotice():"";
         // The prompt owns only the caption. Keep the foot target live while moving.
-        if(restartDeadline>Godot.Time.GetTicksMsec())Text("Notice").Text="再按 R 放弃本局    ·    局外传承保留";
+        if(restartDeadline>Godot.Time.GetTicksMsec() && (!SnowSlice || !ThreatAtFeet()))
+            Text("Notice").Text="再按 R 放弃本局    ·    局外传承保留";
     }
 
     string CombatNotice()
@@ -74,8 +80,9 @@ public partial class Game
 
     void ShowSettlement()
     {
-        string outcome=won?"三关雪霁":"剑折"+Pilgrimage[CampaignBattle-1].Title;
-        Text("DraftHint").Text=$"{CampaignTitle}   ·   第 {CampaignBattle} 战    /    斩妖 {kills}    /    余银 {gold}    /    {roadClock:0} 秒";
+        string outcome=won?CampaignVictory:"剑折"+Pilgrimage[CampaignBattle-1].Title;
+        string fork=SnowRouteLabel.Length>0?" · "+SnowRouteLabel:"";
+        Text("DraftHint").Text=$"{CampaignTitle}{fork}   ·   第 {CampaignBattle} 战    /    斩妖 {kills}    /    余银 {gold}    /    {roadClock:0} 秒";
         if(bankedFrom is not { } before)
         {
             Text("DraftTitle").Text=outcome+"    ·    传承未保存";
@@ -102,10 +109,13 @@ public partial class Game
         {
             string passage=AtThrone(CampaignBattle)?"  ·  已调息，步行过门":"";
             string at=ResumingRoad && phase==Phase.Draft?$"续行  ·  {Pilgrimage[CampaignBattle-1].Title}战后    /    ":"";
-            Text("DraftTitle").Text=opening?"雪径启程 · 临关立誓":at+BuildDraftTitle;
-            Text("DraftSub").Text=opening?$"传承余烬 {lineage.Ash}    ·    只改变本局万剑，不耗余烬":BuildPrompt+passage;
+            Text("DraftTitle").Text=opening?"雪径启程 · 临关立誓":at+(NightOffersActive?NightNodeName:BuildDraftTitle);
+            Text("DraftSub").Text=opening?$"传承余烬 {lineage.Ash}    ·    只改变本局万剑，不耗余烬":
+                SnowSlice?SnowDraftPrompt():BuildPrompt+passage;
             Text("DraftHint").Text=opening?"数字键或点击立誓    ·    Enter  素行，无需立誓":CampaignBattle==1
                 ?"数字键或点击选佩    ·    之后 F 选诀 / Enter  饮茶不取诀"
+                :SnowSlice && CampaignBattle+1==SnowForkBattle
+                    ?$"下战分路    ·    上 绕池三阵   /   下 破阵四阵，裂霜狼额外 +{SnowBounty} 银"
                 :$"数字键或点击选择    ·    下战   {Pilgrimage[CampaignBattle].Title}   /   {Pilgrimage[CampaignBattle].Hint}";
         }
         for(int i=0;i<3;i++)
@@ -119,11 +129,13 @@ public partial class Game
             card.OffsetLeft=320*i;card.OffsetRight=320*i+304;
             card.AddThemeFontSizeOverride("font_size",end?20:17);
             var rune=Ui<TextureRect>("Rune"+i);
+            if(SnowSlice)rune.Modulate=Colors.White;
             rune.OffsetLeft=91;rune.OffsetRight=213;
             var rule=card.GetNode<Control>("Rule");
             rule.OffsetLeft=47;rule.OffsetRight=257;
             Rune(i,end?4:opening?i==0?0:i==1?3:4:i==0?1:i==1?3:6);
             card.Text=opening?DepartureCard(i):end?$"重踏雪径   /   Enter\n{BuildStatus}\n行路印   {CampaignSeed}":BuildCard(i);
+            if(SnowSlice && !end && !opening)SnowDraft(i,card);
         }
     }
 }

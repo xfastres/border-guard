@@ -91,7 +91,12 @@ public partial class Game
             3=>.098f,
             _=>stroke.Heavy ? .207f:.183f
         };
-        float width=Math.Clamp(length*.128f,.027f,limit)*(close ? .48f:1f);
+        // Broaden inward from the recorded edge; never enlarge damage or
+        // paint an extra invented arc through cover on a miss.
+        bool snow=SnowSlice && !close;
+        bool stamp=snow && (stroke.Heavy || stroke.Final);
+        float brush=stamp?2.14f:snow?1.42f:1;
+        float width=Math.Clamp(length*.128f,.027f,limit)*brush*(close ? .48f:1f);
         float strength=close ? .25f:stroke.Count>0 ? .71f:.43f;
         var paint=Ink(Colors.White);
         int strips=!close && length>.19f && stroke.Count>0?2:1;
@@ -109,7 +114,7 @@ public partial class Game
                 var outward=EdgeRay(pin,basis);
                 var edge=pin.Grip+outward*pin.Reach;
                 float taper=MathF.Sin(Mathf.Pi*phase);
-                float breadth=(bright ? .031f:width)*MathF.Max(0,taper);
+                float breadth=(bright ? .031f*brush:width)*MathF.Max(0,taper);
                 float density=(bright ? .53f:strength)*(.15f+.85f*phase);
                 mesh.SurfaceSetColor(new Color(hue,density));
                 mesh.SurfaceAddVertex(edge);
@@ -132,7 +137,9 @@ public partial class Game
         }
         var wake=new MeshInstance3D { Mesh=mesh,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off };
         float span=stroke.Rank switch { 1=>.078f, 2=>.090f, 3=>.067f, _=>.109f };
-        Animate(wake,span,t=>wake.Transparency=t*t);
+        if(SnowSlice && !close)span*=stroke.Heavy || stroke.Final?1.45f:1.18f;
+        var fade=FadeTransient(wake);
+        Animate(wake,span,t=>fade.Set(t*t));
         if(swordTape && !wallPass)
             GD.Print(FormattableString.Invariant(
                 $"WAKE id={loomNumber} t={clockTick} rank={stroke.Rank} pins={inkCount} live={stroke.Count} thin={(close?1:0)} bands={strips} reach={length:F3} ms={span*1000:F1}"));

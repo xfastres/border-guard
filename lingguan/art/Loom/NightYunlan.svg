@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 520" width="780" height="520">
+  <title>云澜 · 雪关绝技</title>
+  <!-- Original vector portrait for this game, drawn in local path coordinates.
+       Palette and character continuity: our existing Loom Side costume.
+       No embedded image, external URL, game-extracted art or font required. -->
+  <defs>
+    <linearGradient id="wash" x1="0%" y1="80%" x2="87%" y2="0%">
+      <stop stop-color="#131e29"/><stop offset="1" stop-color="#294755"/>
+    </linearGradient>
+    <linearGradient id="rice" x1="10%" y1="30%" x2="80%" y2="80%">
+      <stop stop-color="#fff6df"/><stop offset=".43" stop-color="#eae2cf"/>
+      <stop offset="1" stop-color="#798b91"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0%" y1="35%" x2="85%" y2="74%">
+      <stop stop-color="#ffdfb3"/><stop offset="1" stop-color="#c27a61"/>
+    </linearGradient>
+    <linearGradient id="cord" x1="0%" y1="100%" x2="88%" y2="0%">
+      <stop stop-color="#6e2b2b"/><stop offset=".5" stop-color="#c04432"/>
+      <stop offset="1" stop-color="#ef7851"/>
+    </linearGradient>
+  </defs>
+  <!-- Dry brush silhouettes leave clear gutters. -->
+  <path fill="#1d2b35" opacity=".52" d="M93 381L438 184 710 98 673 129 777 103 707 148 775 131 742 211 775 225 588 378 677 365 325 451 351 427 117 460 333 362 6 417Z"/>
+  <path fill="url(#wash)" d="M15 345L356 188 185 228 572 91 409 168 727 90 651 137 779 116 738 175 772 166 651 245 757 220 607 320 708 308 266 445 285 424 64 483 217 403 93 421 312 309Z"/>
+  <path fill="#729392" d="M2 362L233 292 376 227 207 312ZM53 313L179 268 125 295ZM64 440L259 380 178 417ZM496 120L738 60 603 111Z"/>
+  <path fill="#e7be7a" d="M36 335L261 250 181 284ZM82 386L109 372 131 369ZM477 138L651 78 530 112ZM158 463L274 421 247 438Z"/>
+  <!-- High knot and wind-driven hair. -->
+  <path fill="#111924" stroke="#a69881" stroke-width="3" d="M392 105Q441 12 539 43C617 76 632 158 760 113Q722 171 654 153Q721 195 778 159C730 242 619 224 551 180Q618 250 748 236Q661 285 520 220L453 165Z"/>
+  <path fill="#35414f" d="M434 89C528 7 575 107 657 138C585 133 556 84 523 88Q501 90 497 114Z"/>
+  <path fill="#62717a" d="M464 72Q504 39 555 72L524 64 538 72Q488 62 464 86ZM553 99Q643 190 716 167Q601 187 553 99Z"/>
+  <path fill="#27313e" d="M461 98Q603 182 655 205Q557 190 499 148Q542 226 661 237Q556 245 511 212Z"/>
+  <path fill="none" stroke="#bac1b6" stroke-width="2" d="M448 61C590 -12 620 190 770 81M561 177Q677 269 771 191"/>
+  <!-- Two independent crimson tails. -->
+  <path fill="#702f2b" d="M420 93C475 74 590 22 641 50C704 82 734 42 778 17L734 74Q677 114 625 78C570 57 512 111 460 128Z"/>
+  <path fill="url(#cord)" d="M422 90C509 94 579 12 651 43C714 70 750 19 779 1L747 53Q709 86 657 61C603 32 526 131 446 116Z"/>
+  <path fill="#ff956a" d="M475 88Q565 34 611 39Q578 41 549 57L574 52Z"/>
+  <path fill="url(#cord)" d="M446 104C576 90 551 239 739 202L691 229 776 216C694 260 620 255 570 218Q493 143 446 126Z"/>
+  <path fill="#f99160" d="M531 134Q594 220 645 218Q599 224 563 187Z"/>
+  <path fill="#141c26" d="M421 110Q432 8 493 42Q517 60 477 112L449 125Z"/>
+  <path fill="#59606a" d="M433 95Q447 30 483 45Q450 46 433 95Z"/>
+  <path fill="#af372a" stroke="#e8b072" stroke-width="3" d="M407 85L445 69 477 116 452 131Z"/>
+  <path fill="#fad894" d="M426 77L431 76 462 125 456 127Z"/>
+  <!-- Body leaning into the cut, back sleeve and folded robe. -->
+  <path fill="#192333" d="M289 312Q380 220 508 255L663 329 549 374 388 415 184 428Z"/>
+  <path fill="url(#rice)" stroke="#344456" stroke-width="5" d="M332 320Q397 232 492 246L644 319 584 338 612 347 409 409 241 429Z"/>
+  <path fill="#fff9e7" d="M406 283Q477 219 559 290L490 275 526 309Q462 269 406 296Z"/>
+  <path fill="#8e999d" d="M399 376L488 278 475 319 523 298 500 342 573 333Z"/>
+  <path fill="#5a626e" d="M436 244L404 269 441 296 354 372 303 322Z"/>
+  <path fill="#d39e7e" d="M333 257L394 193 419 262 335 345 317 307Z"/>
+  <path fill="#8f544e" d="M356 285L398 208 416 243Z"/>
+  <path fill="#151f2d" d="M297 302L334 338 419 251 445 254 332 379Z"/>
+  <path fill="#fff1d6" d="M432 226L467 254 331 368 352 332Z"/>
+  <path fill="#9a6351" d="M460 253L470 262 339 378 327 370Z"/>
+  <path fill="#ebc790" d="M466 258L471 263 365 355Z"/>
+  <path fill="url(#rice)" stroke="#374454" stroke-width="4" d="M376 379L286 309 228 349 110 413 170 402 132 430 284 421Z"/>
+  <!-- Cheek and neck. -->
+  <path fill="url(#face)" stroke="#392a30" stroke-width="4" d="M280 155L398 149 383 239 357 284 297 319Q285 322 281 308L273 291 266 284 268 275 262 272 261 260 242 254Q237 252 243 244L265 218 261 202Z"/>
+  <path fill="#ffe6bf" d="M267 220L281 223 278 230 303 244 261 254 244 250Z"/>
+  <path fill="#fcd3a9" d="M275 259L331 247 350 271 289 308 278 289 303 269Z"/>
+  <path fill="#b46f5a" d="M265 211Q284 212 308 201L293 220 321 225 276 221ZM262 255L273 254 279 258Z"/>
+  <path fill="#532d31" d="M265 274Q278 271 292 277L275 276 266 279ZM273 288L282 286 278 290Z"/>
+  <!-- Narrow, deliberate eye. -->
+  <path fill="#ffffee" d="M268 204L307 195 278 213Z"/>
+  <path fill="#1e1e2a" d="M256 195L270 201 310 190 296 199 278 207 269 205Z"/>
+  <path fill="#281f28" d="M271 203L285 199Q286 214 276 212Z"/>
+  <path fill="#ffcf76" d="M276 206L281 205 278 211Z"/>
+  <path fill="#191e2a" d="M266 185L312 166 288 182 268 190Z"/>
+  <!-- Fringe breaks at the brow; small bronze earring. -->
+  <path fill="#161d2a" stroke="#ab977d" stroke-width="2" d="M264 206Q240 161 287 114Q318 74 385 75Q460 76 476 145L496 188 474 173Q462 215 432 237L440 261 400 239 388 222 379 246 359 232 350 257 327 225 318 198 344 134Q310 190 274 197L307 154Q271 181 264 206Z"/>
+  <path fill="#373f4e" d="M264 181Q270 111 358 95L310 121 328 119Q287 138 264 181ZM349 134Q430 90 458 150L421 132 429 148 387 131 355 180Z"/>
+  <path fill="#99908a" d="M269 162Q294 108 362 98L320 111 329 112 293 130ZM388 112Q427 109 446 136L432 125Z"/>
+  <path fill="#eac292" d="M292 117Q319 88 371 85L344 89 354 91Z"/>
+  <path fill="#2e3748" d="M329 194Q343 151 393 144Q348 177 351 223L347 207 350 236Z"/>
+  <path fill="url(#face)" stroke="#2c2530" stroke-width="3" d="M362 222Q365 181 388 189Q406 209 372 231L365 226Z"/>
+  <path fill="#9d5a4a" d="M370 214Q371 191 386 197L379 209 373 221Z"/>
+  <path fill="#fbc472" d="M365 223L372 226 370 234 366 233 360 263Z"/>
+  <path fill="#14212b" d="M362 147Q315 171 316 222Q323 317 199 341Q282 312 295 268Q264 316 163 311Q308 297 303 202Z"/>
+  <path fill="#4a5362" d="M339 166Q302 197 312 232Q306 294 243 321Q305 287 305 231Z"/>
+  <path fill="none" stroke="#171c28" stroke-width="3" d="M316 129Q209 181 259 277M435 215Q489 270 584 218"/>
+  <!-- Forward shoulder, steel, fractured highlights. -->
+  <path fill="url(#rice)" stroke="#2a3543" stroke-width="4" d="M417 347Q525 236 588 314L703 371 669 379 710 384 491 407 398 403Z"/>
+  <path fill="#fff4d8" d="M450 337Q540 257 601 328L563 313 599 338 544 322 550 304Z"/>
+  <path fill="#74828d" d="M467 350L527 328 494 359 578 344 530 369Z"/>
+  <path fill="#742e2d" d="M325 370L476 323 389 376 420 381 260 428Z"/>
+  <path fill="#df6750" d="M305 391L461 337 323 403Z"/>
+  <path fill="#152230" d="M68 462L618 301 626 339 285 423Z"/>
+  <path fill="#e3e7da" d="M36 461L604 310 609 322 182 435Z"/>
+  <path fill="#829a9f" d="M73 454L603 315 608 320 166 438Z"/>
+  <path fill="#fff4c3" d="M65 454L596 309 603 311 289 398Z"/>
+  <path fill="#dcb074" stroke="#3a2e32" stroke-width="4" d="M581 283L591 264 598 302 619 314 606 322 616 356 602 374 596 331 579 315 591 311Z"/>
+  <path fill="#282532" d="M603 302L762 266 752 285 612 321Z"/>
+  <path fill="#53606a" d="M636 301L646 293 656 297 647 304ZM672 291L681 285 694 287 683 296Z"/>
+  <path fill="#fff5d9" d="M226 387L234 405 298 391 235 411 241 443 229 413 184 424 226 408Z"/>
+  <path fill="#b1ccc7" d="M118 477L428 406 287 445ZM172 489L341 448 255 475ZM632 393L744 351 707 381Z"/>
+  <path fill="#e9ba70" d="M91 376L108 365 105 374ZM198 258L212 249 210 255ZM179 325L191 319 188 323ZM503 432L566 411 540 425ZM662 98L683 91 667 98Z"/>
+</svg>

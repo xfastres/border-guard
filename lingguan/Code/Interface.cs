@@ -325,9 +325,13 @@ public partial class Game
         SetCooldown(3,skillCd/(CampaignActive ? bloom.RainCooldown : arts.Contains(Art.Storm) ? 4f : 7f));
         if(CampaignActive && paused)ShowBloomRecap();
         static string CD(float t, string key) => t > 0 ? $"{t:0.0}s" : key;
-        Text("Key1").Text = CD(heavyCd, SwordReview ? "右键 / K" : "右键");
-        Text("Key2").Text = CD(dashCd, "Space");
-        Text("Key3").Text = CD(skillCd, "E");
+        if(SnowSlice)ReadSnowSlots();
+        else
+        {
+            Text("Key1").Text = CD(heavyCd, SwordReview ? "右键 / K" : "右键");
+            Text("Key2").Text = CD(dashCd, "Space");
+            Text("Key3").Text = CD(skillCd, "E");
+        }
         Btn("Act4").Text = auto ? "自动  T" : "手动  T";
     }
 }

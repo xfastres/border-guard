@@ -6,6 +6,8 @@ public partial class Game
     // Ordinary play is the pilgrimage. AF31's shorter routes are frozen,
     // opt-in regression fixtures, not a fallback game or a campaign pass.
     bool CampaignActive { get; set; }
+    bool SnowSlice { get; set; }
+    int CampaignLength=>SnowSlice?ChapterLength:Pilgrimage.Length;
     bool CampaignTesting=>campaignCheck || campaignTape;
     int CampaignBattle { get; set; }=1;
     int CampaignRegion=>ChapterOf(CampaignBattle);
@@ -24,6 +26,7 @@ public partial class Game
     {
         CampaignActive=FrostRoad && !swordVerifying && !swordTape;
         if(!CampaignActive)return;
+        SnowSlice=args.Contains("--snow-campaign");
         campaignCheck=args.Contains("--campaign-check");
         campaignTape=!campaignCheck && args.Contains("--campaign-tape");
         swordVerifying=campaignCheck;
@@ -61,6 +64,8 @@ public partial class Game
     string OpenBank=>TideSign>0?"南岸（下）":"北岸（上）";
     int DestinationBattle=>road==Road.Decision?CampaignBattle+1:CampaignBattle;
     V CampaignWaypoint=>road==Road.Crossing?ExitStone(CampaignRegion):DestinationBattle switch {
+        SnowForkBattle when ChoosingSnow=>SnowDoor(NearestBank(hero.Position)),
+        SnowForkBattle when SnowSlice && snowFork!=0=>SnowDoor(snowFork),
         16 when ChoosingCanal=>CanalDoor(16,NearestBank(hero.Position)),
         16 or 20 when TideSign!=0=>CanalDoor(DestinationBattle,TideSign),
         _=>Pilgrimage[DestinationBattle-1].At
@@ -73,10 +78,12 @@ public partial class Game
         restartDeadline=0;
         ClearGuide();
         CloseContract();
-        quietTime=campaignSignal=0;inviting=false;sealedSide=TideSign=0;
+        quietTime=campaignSignal=0;inviting=false;sealedSide=TideSign=snowFork=0;
         CampaignRunId=Guid.NewGuid().ToString("N");
         CampaignSeed=forcedSeed??(CampaignTesting?6121:Random.Shared.Next());
         CampaignBattle=1;
+        ResetNightEncounter();
+        Array.Clear(nightRanks);nightOffers=[];
         BeginBuildRun();
         bool firstStart=!campaignLoaded;
         campaignLoaded=true;
@@ -100,6 +107,7 @@ public partial class Game
     {
         quietTime=campaignSignal=0;inviting=false;
         ForgetBattleInput();
+        if(SnowSlice)ResetNightEncounter();
         RoadPack(EncounterSite(CampaignBattle));
         wave=CampaignBattle-1;
         GiveOrders();
@@ -152,7 +160,7 @@ public partial class Game
         {
             // No time-based encounter transitions. A build decision must
             // be explicit, and a general still waits for an explicit challenge.
-            if(road is Road.Approach or Road.Crossing && !ChoosingCanal && roadAge>=12 &&
+            if(road is Road.Approach or Road.Crossing && !ChoosingCanal && !ChoosingSnow && roadAge>=12 &&
                 campaignSignal<=0 && AtStop(hero.Position))VisitRoad();
             return;
         }
@@ -160,6 +168,12 @@ public partial class Game
         if(!inviting)
         {
             inviting=true;
+            if(SnowElite)
+            {
+                gold+=SnowBounty;
+                ReviewMessage("破阵尽敌    ·    赏银 +8",84);
+                CampaignRecord("snow-paid");
+            }
             if(CampaignBattle==16 && TideSign>0)
             {
                 gold+=12;
@@ -173,7 +187,7 @@ public partial class Game
         if(CampaignBattle==20)PaintCanalGuide(Mathf.SmoothStep(0,.36f,quietTime));
         if(quietTime>0)return; // Let the last stagger, dissolve and rewards read.
         inviting=false;
-        if(CampaignBattle==Pilgrimage.Length){FinishCampaign(true);return;}
+        if(CampaignBattle==CampaignLength){FinishCampaign(true);return;}
         if(AtThrone(CampaignBattle))hp=Math.Min(PlayerHealth,hp+.15f*PlayerHealth);
         OfferBuild(CampaignBattle);
         ForgetBattleInput();
@@ -222,6 +236,7 @@ public partial class Game
             return true;
         }
         if(road is not (Road.Arch or Road.Approach))return false;
+        if(ChoosingSnow && !SelectSnowFork())return false;
         if(ChoosingCanal)
         {
             if(roadAge<12)return false; // don't double-tap through a rest

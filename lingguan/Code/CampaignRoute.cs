@@ -80,7 +80,7 @@ public partial class Game
 
     // Search a short arc for a legal pad instead of clamping several units
     // to the same railing. The caster gets a genuinely different rear line.
-    static V[] Muster(Station camp,string pack,uint key,int chapter,V approach,List<Foe>? occupied=null,int entryBattle=0)
+    static V[] Muster(Station camp,string pack,uint key,int chapter,V approach,List<Foe>? occupied=null,int entryBattle=0,bool keepSnowDoors=false)
     {
         var pads=new V[pack.Length];
         float side=MarchSide(chapter);
@@ -115,6 +115,7 @@ public partial class Game
                 // one approached. Neither sentry may materialise atop a boot.
                 if(entryBattle is 16 or 20 && p.DistanceSquaredTo(CanalDoor(entryBattle,NearestBank(p)))<3.05f*3.05f)
                     continue;
+                if(keepSnowDoors && BlocksSnowFork(p))continue;
                 bool clear=true;
                 for(int k=0;k<i;k++)if(pads[k].DistanceSquaredTo(p)<2.56f){clear=false;break;}
                 if(clear && occupied!=null)
@@ -135,10 +136,12 @@ public partial class Game
         if(foes.Count>0 || sentries.Count>0)throw new InvalidOperationException("Previous company is still present");
         int region=ChapterOf(battle);
         var camp=Pilgrimage[battle-1];
+        bool keepSnowDoors=SnowSlice && battle==SnowForkBattle;
+        if(keepSnowDoors)camp=camp with {Z=0};
         uint key=MusterKey(CampaignSeed,battle);
         string company=(key&1)==0?camp.Pack:camp.Variant;
         campaignStaging=stagedAt??hero.Position;
-        var pads=Muster(camp,company,key,region,campaignStaging,entryBattle:battle);
+        var pads=Muster(camp,company,key,region,campaignStaging,entryBattle:battle,keepSnowDoors:keepSnowDoors);
         CreateCompany(battle,camp,company,pads);
     }
 

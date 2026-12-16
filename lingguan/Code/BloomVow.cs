@@ -71,9 +71,10 @@ public partial class Game
             var rim=Band(center+V.Up*.022f,radius,heading,size,focused?.105f:.070f,frost);
             rim.Name="VowBrush";
             if(rim.Mesh.SurfaceGetMaterial(0) is BaseMaterial3D material)material.RenderPriority=-2;
+            var fade=FadeTransient(rim);
             Animate(rim,.19f,t=>
             {
-                rim.Transparency=Mathf.SmoothStep(.04f,1f,t);
+                fade.Set(Mathf.SmoothStep(.04f,1f,t));
                 if(rim.Visible && Contested())rim.Hide();
             });
         }

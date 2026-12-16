@@ -187,6 +187,8 @@ public partial class Game
         {
             lane.SetShaderParameter("reach",MarkerReach);
             SetCanalChoice(ChoosingCanal);
+            PaintSnowFork();
+            if(ChoosingSnow)lane.SetShaderParameter("guided",0f);
             ResetCanalGuide();
         }
         lane.SetShaderParameter("seal_id",CampaignActive?CampaignSeal:road==Road.Stall?1f:road==Road.Approach?2f:road==Road.Arch?3f:0f);

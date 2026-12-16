@@ -29,6 +29,7 @@ public partial class Footing : Node3D
     bool retinue;
     internal Vector4 InkTile {get;private set;}
     Vector2 heelA,heelB;
+    internal Vector2 PaperMargin;
     public void UseEnemy(int kind)
     {
         retinue=true;
@@ -231,7 +232,7 @@ public partial class Footing : Node3D
     {
         mesh.Visible = uv != Vector2.Zero;
         if (!mesh.Visible) return;
-        var local = uv - Figure.RegionRect.Size * .5f;
+        var local = uv + PaperMargin - Figure.RegionRect.Size * .5f;
         local.Y *= -1;
         local += Figure.Offset;
         if (Figure.FlipH) local.X = -local.X;

@@ -71,7 +71,12 @@ public partial class Game
     void SampleJade(double ahead)
     {
         float delta=(float)ahead;
-        if(phase==Phase.Battle && echoTarget is {Hp:>0, Arrival:<=0} keeper && echoTimer>0)
+        if(SnowSlice && phase==Phase.Battle && NightLiveMark is { } marked)
+        {
+            float gather=Math.Clamp(1-(nightMarkEnd-roadClock-delta)/NightMarkDuration,0,.98f);
+            PaintJade(jadeMark,marked.Position,JadeHeight(marked),markSide,0,gather);
+        }
+        else if(!SnowSlice && phase==Phase.Battle && echoTarget is {Hp:>0, Arrival:<=0} keeper && echoTimer>0)
         {
             // The closing hook waits for the real damage tick. A projection
             // may never show a strike before CampReturn admits that opponent.

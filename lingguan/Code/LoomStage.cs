@@ -223,6 +223,13 @@ internal sealed partial class LoomStage
                 Player.Seek(cue,true,true);
                 Compass[slot]=(Tip.GlobalPosition-Hand.GlobalPosition).Angle();
             }
+            if(direction is Look.Left or Look.Right)
+            {
+                var heavy=CutHeavySide(Player.GetAnimation("attack4"));
+                if(CutMark.Read(heavy)!=marks[3])
+                    throw new InvalidOperationException("Independent heavy pose changed a combat mark");
+                Player.GetAnimationLibrary("").AddAnimation(SideHeavy,heavy);
+            }
             Player.Stop();
         }
         public void SetLayer(bool departing)
@@ -275,7 +282,7 @@ internal sealed partial class LoomStage
     public void Reset()
     {
         current=trailing=null;action="";
-        northFinishFrom=null;
+        northFinishFrom=null;sideHeavy=false;
         turnTime=clipTime=blendTime=0;
         projected=false;stance=source=default;reaction=default;pass.Clear();
         foreach(var v in views){v.Entity.Hide();v.SetLayer(false);}
@@ -291,6 +298,8 @@ internal sealed partial class LoomStage
         var facing=Heading(aim);
         if(!strike && current!=null && aim.Dot(Axis(Face))>.65f)facing=Face;
         bool changing=current==null || Face!=facing;
+        bool dedicated=heavy && clip=="attack4" && facing is Look.Left or Look.Right;
+        bool bridge=sideHeavy || dedicated;
         if(changing || action!=clip || newCut)
         {
             // A 120 Hz render between steps must not become the next 60 Hz
@@ -318,7 +327,7 @@ internal sealed partial class LoomStage
         {
             // Every chained stroke begins at the previous stroke's endpoint.
             // Never smooth away the first few milliseconds of a real attack.
-            bool linked=strike && action.StartsWith("attack",StringComparison.Ordinal)
+            bool linked=!bridge && strike && action.StartsWith("attack",StringComparison.Ordinal)
                 && ((action[^1]=='4' && clip[^1]=='1') || clip[^1]==action[^1]+1);
             // An action can arrive on the next input tick after the facing
             // changed. A fresh stroke, dodge or large oblique redirect must
@@ -334,8 +343,8 @@ internal sealed partial class LoomStage
             if(catchGuard)pass.Depart(current!);
             blendTime=changing || linked || catchGuard ? 0 : StrideBlend(clip);
             if(blendTime>0)current!.Remember();
-            action=clip;clipTime=now;
-            current!.Player.Play(action);
+            action=clip;clipTime=now;sideHeavy=dedicated;
+            current!.Player.Play(sideHeavy?SideHeavy:action);
         }
         static double StrideBlend(string clip)=>clip=="hit" ? .04 : clip=="fall" ? .06 : .078;
     }
@@ -377,7 +386,7 @@ internal sealed partial class LoomStage
         // wrist rotation, not a rotation of the character or a flipped camera.
         if(action.StartsWith("attack",StringComparison.Ordinal))
         {
-            hip=ApplyStrokeWeight(pose,aim);
+            hip=sideHeavy?PressHeavy(pose,at):ApplyStrokeWeight(pose,aim);
             pose.Blade.Rotation+=pose.Sign*Math.Clamp(skew,-.786f,.786f);
         }
         var drift=new Vector2(1.8f*turn-1.55f*aim.X*launch+2.4f*aim.X*brake,
@@ -400,7 +409,7 @@ internal sealed partial class LoomStage
         // A render fraction instead starts at the most recent committed pose.
         var next=Weigh(pose,frame,present?stance:source,idleA,idleB,mix,present,hip);
         float angle=action.StartsWith("attack",StringComparison.Ordinal)?Math.Clamp(skew,-.786f,.786f):0;
-        pass.Carry(pose,action,now,at,angle-.060f*sideHit,Marks);
+        pass.Carry(pose,action,now,at,angle-.060f*sideHit,Marks,sideHeavy);
         CarryNorthGuard(pose,at);
         return next;
     }

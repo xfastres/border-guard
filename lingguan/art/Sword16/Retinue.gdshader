@@ -38,6 +38,10 @@ uniform float court_ink=0.;
 uniform float company_trim=0.;
 uniform float counter_gap=0.;
 uniform vec4 death_pose=vec4(0.);
+uniform float folio_alive=0.;
+uniform float folio_phase=0.;
+uniform vec2 folio_border=vec2(0.);
+uniform vec2 folio_size=vec2(690.,588.);
 varying vec2 hero_coord;
 #include "res://art/Sword16/HeroInk.gdshaderinc"
 #include "res://art/Sword16/CourtLight.gdshaderinc"
@@ -70,7 +74,7 @@ varying vec2 local;
 void vertex(){
     // Extend this drawn quad, never the body, target or atlas rectangle.
     // UV already accounts for the original left/right sheet orientation.
-    if(tread_pad.y>0.){
+    if(tread_pad.y>0. && folio_alive<.5){
         vec2 cell=(UV*vec2(textureSize(atlas,0))-sheet.xy)/sheet.zw;
         vec2 border=(2.*cell-1.)*tread_pad.y;
         VERTEX.xy+=border*vec2(tread_pad.x,-abs(tread_pad.x));
@@ -183,9 +187,34 @@ vec4 lantern_ink(vec2 s,vec2 page,float level) {
 }
 
 void fragment(){
+    if(folio_alive>.5){
+        // The assembled 2D parts are already on this one page. This branch
+        // only lights their actual color and coverage; it does not bend it.
+        vec4 c=texture(atlas,UV);
+        vec2 p=UV*vec2(textureSize(atlas,0))-folio_border;
+        vec2 u=p/folio_size;
+        float rim=smoothstep(.075,.672,fwidth(c.a))*.73;
+        float key=smoothstep(-1.25,2.5,local.y*.72-local.x*.68);
+        vec3 ink=retinue_paint(c.rgb,u,p,unit_kind,key,rim);
+        vec3 pigment=court_actor(ink*tint.rgb,root.xz,court_ink);
+        float crest=(1.-smoothstep(.07,.43,abs(u.x-.43)))*(1.-smoothstep(.64,.90,u.y));
+        pigment+=vec3(.122,.052,.026)*crest*rim*folio_phase;
+        if(counter_gap>.5)
+            pigment=mix(pigment,vec3(1.,.76,.37),.52*rim*(1.-smoothstep(.47,.78,u.y)));
+        vec2 pulse=(u-vec2(.42-.12*force.x,.43-.10*force.y))*vec2(1.07,1.);
+        float blow=(1.-smoothstep(.064,.231,length(pulse)));
+        pigment+=vec3(.29,.235,.18)*reaction*blow;
+        float density=body_density(c.a,unit_kind);
+        vec2 stride=fwidth(hero_coord)*1.23;
+        if(hero_relief>.001 && density>.29 && all(greaterThan(hero_coord,vec2(0.))) &&
+           all(lessThan(hero_coord,vec2(1.))))
+            pigment=mix(pigment,edge_of_silk(pigment,hero_coord,stride),hero_relief);
+        ALBEDO=pigment;
+        ALPHA=density*tint.a;
+    }else{
     vec2 page=vec2(textureSize(atlas,0));
     vec2 p=UV*page-sheet.xy;
-    if(tread_pad.y>0.)p+=(2.*p/sheet.zw-1.)*tread_pad.y;
+    if(tread_pad.y>0. && folio_alive<.5)p+=(2.*p/sheet.zw-1.)*tread_pad.y;
     vec2 u=p/sheet.zw;
     float mip=clamp(log2(max(1.,length(dFdx(p)))),0.,3.);
     vec2 q=p;
@@ -313,7 +342,7 @@ void fragment(){
             +force*vec2(17.,11.);
         fore+=vec2(mix(22.,11.,round_hit)*cast_body.x-mix(30.,18.,round_hit)*cast_body.y,
             mix(9.,-19.,round_hit)*cast_body.x+mix(12.,21.,round_hit)*cast_body.y+cast_body.z*36.);
-        if(tread_pad.y>0.)fore+=vec2(-5.5*movement.x,-4.1*movement.y);
+        if(tread_pad.y>0. && folio_alive<.5)fore+=vec2(-5.5*movement.x,-4.1*movement.y);
         vec2 hinge=base_centre+fore;
         vec2 grip=hinge+hinge_point(base_grip-base_centre,cast_limb.x);
         vec2 arm=base_centre+hinge_point(p-hinge,-cast_limb.x);
@@ -374,4 +403,5 @@ void fragment(){
         pigment=mix(pigment,edge_of_silk(pigment,hero_coord,stride),hero_relief);
     ALBEDO=pigment;
     ALPHA=density*tint.a;
+    }
 }

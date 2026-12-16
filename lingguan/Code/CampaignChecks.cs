@@ -19,6 +19,11 @@ public partial class Game
             {
                 Demand(Math.Abs(pads[i].X)<=17.82f && Math.Abs(pads[i].Z)<=4.92f &&
                     pads[i].DistanceTo(approach)>=1.499f,"post clipping");
+                if(n==SnowForkBattle)
+                {
+                    var fork=Muster(station with {Z=0},pack,key,0,approach,entryBattle:n,keepSnowDoors:true);
+                    Demand(!BlocksSnowFork(fork[i]),"snow stone occupied");
+                }
                 for(int j=0;j<i;j++)Demand(pads[j].DistanceTo(pads[i])>=1.599f,"overlap");
                 if(n is 16 or 20)
                     foreach(int side in new[]{-1,1})
@@ -33,7 +38,7 @@ public partial class Game
     void CheckResume()
     {
         var stage=road;
-        int n=CampaignBattle,bank=TideSign,paid=silverSpent,coins=gold,count=kills;
+        int n=CampaignBattle,bank=TideSign,fork=snowFork,paid=silverSpent,coins=gold,count=kills;
         var run=CampaignRunId;
         var foot=hero.Position;
         var life=hp;
@@ -42,7 +47,7 @@ public partial class Game
         var placements=sentries.Select(f=>f.Home).ToArray();
         campaignLoaded=false;
         ResetSword();
-        Demand(bank==TideSign && run==CampaignRunId && n==CampaignBattle && stage==road && count==kills,"resume lost route");
+        Demand(bank==TideSign && fork==snowFork && run==CampaignRunId && n==CampaignBattle && stage==road && count==kills,"resume lost route");
         Demand(foot.DistanceTo(hero.Position)<.001f && Math.Abs(life-hp)<.01f,"resume moved or healed");
         Demand(paid==silverSpent && coins==gold && build==BuildStatus && vow==bloom.Opening,"resume changed build or price");
         Demand(placements.Length==sentries.Count && placements.Zip(sentries).All(pair=>
@@ -76,8 +81,8 @@ public partial class Game
             var start=hero.Position;
             bool gate=road==Road.Crossing;
             float stone=gate && n==20?LandingMaterial():0;
-            V goal=ChoosingCanal?CanalDoor(16,1):Waypoint;
-            if((road==Road.Arch || ChoosingCanal) && start.DistanceTo(goal)<MarkerReach &&
+            V goal=ChoosingCanal?CanalDoor(16,1):ChoosingSnow?SnowDoor(-1):Waypoint;
+            if((road==Road.Arch || ChoosingCanal || ChoosingSnow) && start.DistanceTo(goal)<MarkerReach &&
                 roadAge>=12 && campaignSignal<=0)FrostInput(Key.F);
             else
             {
@@ -248,7 +253,7 @@ public partial class Game
             SaveCampaign();
             CheckGuideControls();
             Demand(foes.Count==3 && CampaignBattle==1 && road==Road.Watch,"first formation");
-            for(int n=1;n<=Pilgrimage.Length;n++)
+            for(int n=1;n<=CampaignLength;n++)
             {
                 Demand(CampaignBattle==n && CampaignRegion==ChapterOf(n) && phase==Phase.Battle &&
                     foes.Count==Pilgrimage[n-1].Pack.Length && foes.Any(f=>f.Boss)==AtThrone(n),"wrong battle "+n);
@@ -276,7 +281,7 @@ public partial class Game
                 }
                 Demand(kills==expected,"unexpected company count");
                 if(sparse){simple=wasSimple;figures=hadFigures;}
-                if(n==Pilgrimage.Length)break;
+                if(n==CampaignLength)break;
                 Demand(FullOffer==(phase==Phase.Draft) && foes.Count==0 &&
                     sentries.Count==Pilgrimage[n].Pack.Length && sentries.All(f=>f.Post.HasValue),"wrong draft stage");
                 if(AtThrone(n))Demand(Math.Abs(hp-PlayerHealth*.65f)<.01f,"missing boss recovery");
@@ -322,8 +327,8 @@ public partial class Game
                 if(n==1)CheckGuideBounty();
                 if(n==2)CheckGuideRift();
             }
-            Demand(won && phase==Phase.End && CampaignBattle==30 && kills==expected &&
-                !File.Exists(campaignTestPath),"W30 or victory retirement");
+            Demand(won && phase==Phase.End && CampaignBattle==CampaignLength && kills==expected &&
+                !File.Exists(campaignTestPath),"final battle or victory retirement");
             string old=CampaignRunId;
             FrostInput(Key.Enter);
             Demand(old!=CampaignRunId && CampaignBattle==1 && hp==PlayerHealth && kills==0 && sealedSide==0 && TideSign==0 && !FloodGate,"restart");
@@ -331,10 +336,12 @@ public partial class Game
             RoadClear(1/60f);
             Demand(!won && phase==Phase.End && !File.Exists(campaignTestPath),"defeat retirement");
             campaignTestPath=null;
-            GD.Print("CANAL PASS walk + confirm + north 11 kills/11 silver + south 16/28 + bad bank + v1 + both dry lines + reset");
+            if(!SnowSlice)
+                GD.Print("CANAL PASS walk + confirm + north 11 kills/11 silver + south 16/28 + bad bank + v1 + both dry lines + reset");
             GD.Print("GUIDE PASS first movement/strike/dodge + lamp option + rest + first rift + reload station");
-            CheckBuildContacts();
-            GD.Print("CAMPAIGN PASS route-fixture 30 battles / 29 rewards / 2 safe crossings / resume + torn-write + restart");
+            if(!SnowSlice)CheckBuildContacts();
+            GD.Print(SnowSlice?"SNOW PASS route-fixture 10 battles / 9 rewards / resume + torn-write + restart":
+                "CAMPAIGN PASS route-fixture 30 battles / 29 rewards / 2 safe crossings / resume + torn-write + restart");
             GetTree().Quit();
         }
         catch(Exception e){GD.PushError(e.ToString());GetTree().Quit(1);}
