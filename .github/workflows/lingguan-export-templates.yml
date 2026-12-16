@@ -19,11 +19,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
+      # The stock archive was already verified in run 49773013740. Enable to regenerate it.
+      INCLUDE_STOCK_TEMPLATES: 'false'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: '1'
     steps:
       - name: Pin Godot Mono 4.7.2 and retain only its stock desktop release templates
+        if: env.INCLUDE_STOCK_TEMPLATES == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -66,6 +69,7 @@ jobs:
           sha256sum stock-desktop-x64.tpz godot-*.txt entries.sha256 upstream.sha256 | tee SHA256SUMS
 
       - name: Save the stock templates with the engine license and third-party notices
+        if: env.INCLUDE_STOCK_TEMPLATES == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: lingguan-stock-templates-4.7.2-x64
@@ -87,8 +91,19 @@ jobs:
             file="$id.$v.nupkg"
             curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 120 -o "$file" \
               "https://api.nuget.org/v3-flatcontainer/$id/$v/$file"
-            dotnet nuget verify --all "$file"
+            dotnet nuget verify --all --certificate-fingerprint 9A1B131BEE0605433056A4EA3815478A8E177961A968C6C0027C1093D1FEB630 "$file"
           done
+          # Both projects publish the identical MIT text. Keep their distinct
+          # third-party notices outside the signed and unmodified nupkg files.
+          fetch_note() {
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 90 -o "$2" \
+              "https://raw.githubusercontent.com/dotnet/${1%%/*}/v$v/${1#*/}"
+            test "$(git hash-object "$2")" = "$3"
+          }
+          fetch_note runtime/LICENSE.TXT dotnet-LICENSE.txt 984713a49622a96da110443c15477613bc12656b
+          fetch_note aspnetcore/LICENSE.txt aspnetcore-LICENSE.txt 984713a49622a96da110443c15477613bc12656b
+          fetch_note runtime/THIRD-PARTY-NOTICES.TXT dotnet-NOTICES.txt 9b4e777ca47a98312b4312d349ce1a7410493c71
+          fetch_note aspnetcore/THIRD-PARTY-NOTICES.txt aspnetcore-NOTICES.txt 484f2d5485153f66280acb8646f1e019a58b069c
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
@@ -102,10 +117,16 @@ jobs:
                   ident = meta.findtext('{*}id')+'.'+meta.findtext('{*}version')+'.nupkg'
                   if ident.lower()!=pack.name or meta.findtext('{*}authors') not in ('Microsoft','Microsoft Corporation'):
                       raise SystemExit('Unexpected NuGet identity: '+pack.name)
-                  if not any(Path(n).name.lower().startswith('license') for n in z.namelist()):
-                      raise SystemExit('Missing license: '+pack.name)
+                  declared = meta.find('{*}license')
+                  has_file = any(Path(n).name.lower().startswith('license') and z.getinfo(n).file_size > 0
+                                 for n in z.namelist())
+                  has_mit = (declared is not None and declared.get('type')=='expression'
+                             and (declared.text or '').strip()=='MIT')
+                  if not has_file and not has_mit:
+                      raise SystemExit('No license file or explicit MIT expression: '+pack.name)
+                  print(pack.name, 'license file' if has_file else 'MIT expression + verified MIT text')
           PY
-          sha256sum *.nupkg | tee SHA256SUMS
+          sha256sum *.nupkg *.txt | tee SHA256SUMS
 
       - name: Save intact signed runtime packs including the license files
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
