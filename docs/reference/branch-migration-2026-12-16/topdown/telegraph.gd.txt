@@ -1,0 +1,47 @@
+extends SceneTree
+## A coverage check against the simulation, not just an SVG unit test. Leave a
+## fourteen-world-unit margin for brush width, tick ornaments and antialiasing.
+const Run=preload("res://TopDown/Run.gd")
+const Effects=preload("res://TopDown/Effects.gd")
+
+func _initialize():
+	var img:=Image.create(1280,720,false,Image.FORMAT_RGBA8)
+	var fx:=Effects.new()
+	fx.start(img,Vector2.ZERO,null,false,false)
+	var at:=Vector2(640,360/Run.GROUND_Y)
+	var body:=Run.Body.new(Run.GENERAL,at)
+	var inside:=0
+	var outside:=0
+	var misses:=0
+	var drift:=0
+	body.wind=54
+	body.timer=7
+	for kind in [Run.Danger.DISK,Run.Danger.FAN,Run.Danger.RUSH,Run.Danger.RING]:
+		for step in 8:
+			var axis:=Vector2.from_angle(step*PI/4+0.11)
+			var radius: float=[154,203,344,247][kind]
+			var half: float=[0,0.9,49,89][kind]
+			body.warning=Run.Danger.new(kind,at,axis,radius,half,32)
+			img.fill(Color.BLACK)
+			fx.paint_warning(body)
+			for y in range(12,710,11):
+				for x in range(233,1058,11):
+					var sample:=Vector2(x,y/Run.GROUND_Y)
+					var danger:=body.warning.contains(sample)
+					var near:=false
+					for n in 8:
+						if danger!=body.warning.contains(sample+Vector2.from_angle(n*PI/4)*14):
+							near=true
+							break
+					if near:continue
+					if danger:inside+=1
+					else:outside+=1
+					if (img.get_pixel(x,y).r>0.06)!=danger:misses+=1
+			img.fill(Color.BLACK)
+			fx.paint_warning(body,true)
+			var first:=img.get_data()
+			img.fill(Color.BLACK)
+			fx.paint_warning(body,true)
+			if first!=img.get_data():drift+=1
+	print("TELEGRAPH interior=",inside," exterior=",outside," mismatches=",misses," cached edge drift=",drift)
+	quit(0 if misses==0 and drift==0 and inside>10000 and outside>10000 else 1)

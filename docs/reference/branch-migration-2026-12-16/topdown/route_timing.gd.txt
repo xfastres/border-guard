@@ -1,0 +1,72 @@
+extends SceneTree
+## Ungated fixed-step replay. "wait=1" chooses a card on the first allowed
+## input, not a measured human reaction time; video normally holds 40 ticks.
+const Pilot=preload("Pilot.gd")
+func _initialize():call_deferred("play")
+
+func play():
+	var seed_value:=6121
+	var wait:=1
+	var stride:=2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
+		if arg.begins_with("--wait="):wait=clampi(int(arg.trim_prefix("--wait=")),1,120)
+		if arg.begins_with("--stride="):stride=clampi(int(arg.trim_prefix("--stride=")),1,2)
+	var game=load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.world.start(seed_value)
+	var bot:=Pilot.new()
+	var s=game.world
+	var hold:=0
+	var views:=0
+	var prev:=""
+	var peak:=0
+	var worst:=0
+	var picks:=0
+	var total:=0
+	var times: Array[int]=[]
+	print("TIMING seed=",seed_value," menu_ticks=",wait," sample_every=",stride," simulation_hz=60 native=",DisplayServer.get_name())
+	for i in 11200:
+		if s.phase=="play":
+			hold=0
+			var cmd=bot.decide(s)
+			game.advance(cmd[0],cmd[1],cmd[2])
+		elif s.phase=="choose":
+			hold+=1
+			if hold==wait:
+				var key:=InputEventKey.new()
+				key.pressed=true
+				key.keycode=KEY_1+bot.choose(s)
+				game._unhandled_input(key)
+				picks+=1
+			game.score.play_block([],true)
+		var view:=str(s.zone)+str(s.phase)
+		if i%stride==0 or view!=prev:
+			var was_pending: bool=game.screen.warming>=0 and not WorkerThreadPool.is_task_completed(game.screen.warming)
+			var t:=Time.get_ticks_usec()
+			game.paint()
+			var usec:=Time.get_ticks_usec()-t
+			if not game.screen.terrain.ready or game.screen.terrain.signature!=s.layout.signature or game.screen.terrain.theme!=s.zone:
+				printerr("FAIL stale map at tick ",i)
+				quit(1)
+				return
+			if view!=prev:
+				print("DRAW tick ",i," chapter ",s.zone+1," ",s.phase," incoming pending ",was_pending," paint_ms ",usec/1000.0," layout ",s.layout.signature)
+				if s.zone>0 and s.phase=="play":worst=maxi(worst,usec)
+				prev=view
+			elif s.phase=="play":
+				times.append(usec)
+				peak=maxi(peak,usec)
+				total+=usec
+			views+=1
+		if s.phase in ["won","fallen"]:break
+	times.sort()
+	var n:=times.size()
+	if n:
+		print("COMBAT n=",n," mean_ms=",total/1000.0/n," p50_ms=",times[n/2]/1000.0," p95_ms=",times[int(n*.95)]/1000.0," max_ms=",peak/1000.0)
+	print("RESULT ",s.phase," kills=",s.kills," hp=",s.hero.hp," picks=",picks," paints=",views," worst_swap_ms=",worst/1000.0)
+	var ok:bool=s.phase=="won" and s.kills==137 and picks==4
+	game.queue_free()
+	quit(0 if ok else 1)

@@ -1,0 +1,129 @@
+using Godot;
+using Mode = Godot.DisplayServer.WindowMode;
+
+public partial class Game
+{
+    bool fieldAttack, keyAttack;
+    readonly HashSet<Key> keysDown = new();
+    void CancelActions()
+    {
+        fieldAttack = keyAttack = false;
+        queued = buffered = 0;
+        hoveredSite = -1;
+        placing = sitePicked = false;
+        Text("SkillHint").Text = "";
+        GetViewport().GuiReleaseFocus();
+    }
+    void LostFocus()
+    {
+        if (Testing) return;
+        keysDown.Clear();
+        CancelActions();
+        if (phase == Phase.Battle && !paused) Pause();
+        else UpdateUI();
+    }
+
+    // Get the release even if it belongs to a HUD control. Only an unhandled
+    // battlefield press may acquire pointer ownership; dragging off a button cannot.
+    public override void _Input(InputEvent input)
+    {
+        if (Testing) return;
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+            fieldAttack = false;
+        if (input is not InputEventKey key) return;
+        Key k = key.Keycode;
+        if (!key.Pressed)
+        {
+            keysDown.Remove(k);
+            if (k == Key.J) keyAttack = false;
+            return;
+        }
+        void Used() => GetViewport().SetInputAsHandled();
+        if (key.Echo || !keysDown.Add(k))
+        {
+            // A held key must not accept a new modal or repeat a purchase.
+            if (k is Key.Enter or Key.Space or Key.Escape or Key.Tab or Key.Key1 or Key.Key2 or Key.Key3) Used();
+            return;
+        }
+        if (k == Key.F11 || k == Key.Enter && key.AltPressed)
+        {
+            Used();
+            Display(DisplayServer.WindowGetMode() == Mode.Windowed ? lastFull : Mode.Windowed);
+            return;
+        }
+        if (k == Key.Escape) {
+            Used();
+            if (phase == Phase.Plan && placing) { placing = false; UpdateUI(); }
+            else Pause();
+            return;
+        }
+        if (paused) return; // arrows, Tab and accept stay inside Options.
+        if (k == Key.T) { Used(); ToggleAuto(); return; }
+        int idx = (int)k - (int)Key.Key1;
+        if (idx is >= 0 and < 3)
+        {
+            Used();
+            if (phase == Phase.Plan) Build((Tower)(idx + 1));
+            else if (phase is Phase.Draft or Phase.End) Choose(idx);
+            return;
+        }
+        if (phase == Phase.Plan)
+        {
+            if (k == Key.Tab) { Used(); PointAt(-1); Cycle(); return; }
+            if (k == Key.Enter) { Used(); StartWave(); return; }
+            if (k is Key.Left or Key.Right)
+            {
+                Used();
+                int next = ((int)preview - 1 + (k == Key.Right ? 1 : 2)) % 3;
+                var button = Btn("Build" + next);
+                // Even unaffordable items remain inspectable without changing the purchase hotkeys.
+                if (button.Disabled) GetViewport().GuiReleaseFocus(); else button.GrabFocus();
+                Preview((Tower)(next + 1));
+                return;
+            }
+            if (k == Key.B && library.Count > 0 && wave == 0 && gold == BuildPrice + 15)
+            {
+                Used();
+                legacy = library.OrderBy(x => x).FirstOrDefault(x => x > legacy);
+                SaveProfile(); ResetRun();
+            }
+            return;
+        }
+        if (phase != Phase.Battle) return;
+        int bit = k switch { Key.Space => Evade, Key.K => Crush, Key.E => Skill, Key.J => Cut, _ => 0 };
+        if (bit == 0) return;
+        Used();
+        if (k == Key.J) keyAttack = true;
+        queued |= bit;
+    }
+
+    public override void _UnhandledInput(InputEvent input)
+    {
+        if (Testing || paused) return;
+        if (phase == Phase.Plan && input is InputEventMouseMotion motion)
+        {
+            PointAt(PickSite(motion.Position));
+            return;
+        }
+        if (input is not InputEventMouseButton { Pressed: true } m) return;
+        if (phase == Phase.Plan && m.ButtonIndex == MouseButton.Left)
+        {
+            int site = PickSite(m.Position);
+            if (site < 0) return;
+            GetViewport().SetInputAsHandled();
+            ConfirmSite(site);
+        }
+        else if (phase == Phase.Plan && m.ButtonIndex == MouseButton.Right)
+        {
+            placing = sitePicked = false;
+            UpdateUI();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (phase == Phase.Battle && m.ButtonIndex is MouseButton.Left or MouseButton.Right)
+        {
+            GetViewport().SetInputAsHandled();
+            if (m.ButtonIndex == MouseButton.Left) fieldAttack = true;
+            queued |= m.ButtonIndex == MouseButton.Left ? Cut : Crush;
+        }
+    }
+}

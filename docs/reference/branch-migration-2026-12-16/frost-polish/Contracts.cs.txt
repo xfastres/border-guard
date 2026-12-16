@@ -1,0 +1,147 @@
+using Godot;
+using V = Godot.Vector3;
+
+public partial class Game
+{
+    static void Require(bool ok, string message)
+    {
+        if (!ok) throw new Exception("Contract failed: " + message);
+    }
+    void VerifyCombat()
+    {
+        ClearField();
+        wave = Waves.Count - 1;
+        Plan();
+        phase = Phase.Battle;
+        Spawn(Enemy.General);
+        var boss = foes[0];
+        boss.Position = new(1.6f,0,-1);
+        var start = boss.Position;
+        foreach (bool circle in new[]{ false,true })
+        {
+            boss.Pattern = circle ? 2 : 0;
+            var focus = start + V.Left * 3;
+            var a = PrepareAttack(boss,focus);
+            Require(a.Disc == circle && a.Duration == 57,"duration and shape");
+            foreach (float d in new[] { 0f, a.Radius - .001f, a.Radius, a.Radius + .001f })
+            {
+                V spot = a.Center + a.Heading * d;
+                Require(a.Contains(spot) == (d <= a.Radius),"radial edge");
+                GD.Print($"GEOMETRY {(circle ? "disc" : "fan")} d={d:0.000} result={ResolveContact(a,spot)}");
+            }
+            foreach (int side in new[] { -1,1 })
+            foreach (float delta in new[] { -.001f, 0f, .001f })
+            {
+                V spot = a.Center + a.Heading.Rotated(V.Up,side*(a.HalfArc+delta)) * 3.8f;
+                Require(a.Contains(spot) == (circle || delta <= 0),"angular edge");
+                GD.Print($"GEOMETRY {(circle ? "disc" : "fan")} side={side} delta={delta:0.000} result={ResolveContact(a,spot)}");
+            }
+            foreach (var v in new[]{Verdict.Hit,Verdict.Outside,Verdict.Dodge,Verdict.Storm,Verdict.Grace})
+            {
+                ResetClocks();
+                hp = PlayerHealth;
+                boss.Pattern = circle ? 2 : 0;
+                boss.Position = start;
+                hero.Position = focus;
+                CommitAttack(boss,focus);
+                var attack = boss.Cast!.Value;
+                if (v == Verdict.Outside) hero.Position = attack.Center + attack.Heading * (attack.Radius + .01f);
+                for (int i = 1; i <= attack.Duration; ++i)
+                {
+                    actionTick++;
+                    if (i == attack.Duration)
+                    {
+                        if (v == Verdict.Dodge) dodgeUntil = actionTick + 1;
+                        if (v == Verdict.Storm) stormUntil = actionTick + 1;
+                        if (v == Verdict.Grace) graceUntil = actionTick + 1;
+                    }
+                    AdvanceThreats(1f/60);
+                    if (i < attack.Duration) Require(lastContact == null && hp == PlayerHealth,"premature release");
+                }
+                var contact = lastContact!.Value;
+                Require(contact.Result == v && contact.Tick == attack.Release && boss.Cast == null,"contact");
+                Require(hp == PlayerHealth - (v == Verdict.Hit ? 67 : 0),"actual hp loss");
+                if (v == Verdict.Hit)
+                {
+                    Require(graceUntil == actionTick + 20,"post-hit protection length");
+                    actionTick = graceUntil - 1;
+                    Require(ResolveContact(attack,focus) == Verdict.Grace, "penultimate protected frame");
+                }
+                actionTick++;
+                Require(ResolveContact(attack,focus) == Verdict.Hit, "protection expiry is exclusive");
+                GD.Print($"RESOLUTION {(circle ? "disc" : "fan")} due={attack.Release} tick={contact.Tick} verdict={v} loss={contact.Loss} hp={hp}");
+            }
+        }
+        ResetClocks();
+        boss.Position = start;
+        boss.Pattern = 0;
+        hero.Position = start + V.Left * 3;
+        hp = PlayerHealth;
+        facing = V.Right;
+        CommitAttack(boss,hero.Position);
+        long due = boss.Cast!.Value.Release;
+        float pre = boss.Hp;
+        Swing(Heavy);
+        Require(pre - boss.Hp == 100 && freeze == 4,"base heavy on armour");
+        AdvanceThreats(1f/60);
+        Require(threatTick == 0 && boss.Cast.Value.Release == due,"enemy advanced during impact");
+        int frozen = freeze;
+        for (int i=0;i<frozen;i++) Step(1f/60,V.Zero,V.Right,false,false,i==0?Evade:0);
+        Require(actionTick == 0 && threatTick == 0 && freeze == 0,"freeze clock");
+        Step(1f/60,V.Forward,V.Right,false,false,0);
+        Require(dash > 0 && Guarded && threatTick == 1,"buffer throughout hitstop");
+        GD.Print($"CLOCK heavy=100 held={frozen} resume={threatTick} dash={dash:0.000}");
+        ClearField();
+        ResetRun();
+        PickTower(Tower.Thunder);
+        Require(gold == 75 && placing, "selection never spends");
+        ConfirmSite(4);
+        Require(gold == 15 && sites[4].Kind == Tower.Thunder && !placing,"one purchase");
+        ConfirmSite(4);
+        PickTower(Tower.Thunder);
+        Require(gold == 15 && sites[4].Level == 1,"unaffordable upgrade");
+        Require(sites.All(s => s.Node.Position.DistanceTo(seal.Position)>3.2f),"seal clearance");
+        GD.Print("PASS: threat geometry, damage, guards, hit stop, input carry, build transaction, seal clearance");
+        GetTree().Quit();
+    }
+
+    // A deliberately controlled contact replay, never used for ordinary play or to
+    // claim a manual clear. Isolate the general and reset between announced tests.
+    void Judgement()
+    {
+        const int length = 103;
+        int scene = ticks / length;
+        int step = ticks++ % length;
+        if (scene == 5) { GD.Print("PASS: judgement reel"); GetTree().Quit(); return; }
+        Verdict[] expected = [Verdict.Hit, Verdict.Outside, Verdict.Hit, Verdict.Dodge, Verdict.Storm];
+        if (step == 0)
+        {
+            ClearField();
+            wave = Waves.Count - 1;
+            Plan();
+            phase = Phase.Battle;
+            hp = PlayerHealth;
+            Spawn(Enemy.General);
+            var f = foes[0];
+            f.Position = new V(1.9f,0,-.8f);
+            f.Pattern = scene >= 2 ? 2 : 0;
+            hero.Position = new V(-1.2f,0,-.8f);
+            CommitAttack(f,hero.Position);
+            UpdateUI();
+            GD.Print($"FIXTURE scene={scene} expected={expected[scene]} begin={ticks}");
+        }
+        // Walk beyond the fan during wind-up, or use an actual command at the
+        // last instant so the character is still inside the disc on discharge.
+        int buttons = scene == 3 && step == 53 ? Evade : scene == 4 && step == 49 ? Skill : 0;
+        var move = scene == 1 && step is >= 8 and < 36 ? V.Left : scene == 3 ? (step == 53 ? V.Back : V.Zero) : V.Zero;
+        StepFX(1f/60);
+        Step(1f/60,move,V.Right,false,false,buttons);
+        Refresh();
+        if (step == 57)
+        {
+            var c = lastContact!.Value;
+            Require(c.Result == expected[scene] && c.Tick == c.Cast.Release,"judgement frame");
+            Snap("contact-" + scene);
+        }
+    }
+}

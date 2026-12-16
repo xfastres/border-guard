@@ -1,0 +1,67 @@
+extends SceneTree
+const Run = preload("res://TopDown/Run.gd")
+var failures := 0
+func verify(ok: bool, display: String):
+	if not ok:
+		printerr("FAIL ",display)
+		failures+=1
+	else: print("PASS ",display)
+func _initialize():
+	var s=Run.new()
+	s.start(8)
+	if not "layout" in s:
+		printerr("FAIL chapters share one layout")
+		quit(1)
+		return
+	var markers={}
+	var starts={}
+	for n in 5:
+		s.start_zone(n)
+		markers[str(s.obstacles)]=true
+		starts[str(s.layout.camps)]=true
+		var counts=[0,0,0,0]
+		for e in s.foes:
+			counts[e.kind]+=1
+			if e.kind==3: verify(e.hp>0,"living chapter boss")
+			for p in s.obstacles:
+				if e.p.distance_to(Vector2(p.x,p.y))<p.z+e.radius-0.01:
+					failures+=1
+					printerr("FAIL spawn inside obstacle in chapter ",n+1)
+		verify(counts==Run.ROSTERS[n],"original roster %d"%(n+1))
+	verify(markers.size()==5 and starts.size()==5,"five different navigable routes")
+	s.start(112)
+	s.start_zone(4)
+	s.foes.clear()
+	var boss=s.spawn(3,s.hero.p+Vector2.RIGHT*155)
+	var forms={}
+	for pattern in 4:
+		boss.count=pattern
+		s.windup(boss)
+		var shape=boss.warning
+		forms[shape.form]=true
+		if pattern==2:
+			verify(not shape.contains(shape.center),"hollow wave has a safe center")
+			verify(shape.contains(shape.center+Vector2.RIGHT*165),"hollow wave damages its band")
+			verify(not shape.contains(shape.center+Vector2.RIGHT*(shape.reach+1)),"hollow wave respects outer edge")
+		if pattern==3:
+			var at=s.hero.p
+			for tick in boss.wind-1:
+				s.tick(Vector2.ZERO,Vector2.RIGHT,0)
+			verify(s.hero.hp==s.hero.max_hp,"jump anticipation is harmless")
+			s.tick(Vector2.ZERO,Vector2.RIGHT,0)
+			verify(s.hero.hp<s.hero.max_hp and boss.p.distance_to(at)<91,"jump lands at locked marker")
+	verify(forms.size()==4,"committed boss patterns use four distinct shapes")
+	s.start(8)
+	s.start_zone(2)
+	s.foes.clear()
+	var guard=s.spawn(0,s.hero.p+Vector2.RIGHT*100)
+	var mage=s.spawn(2,guard.p+Vector2.RIGHT*104)
+	var hp=guard.hp
+	s.hit_enemy(guard,50,false,Vector2.RIGHT)
+	verify(hp-guard.hp<50,"nearby lantern protects a guard")
+	mage.hp=0
+	hp=guard.hp
+	s.hit_enemy(guard,50,false,Vector2.RIGHT)
+	verify(hp-guard.hp==50,"breaking the lantern removes protection immediately")
+	print("CHAPTER_FAILURES ",failures)
+	quit(1 if failures else 0)

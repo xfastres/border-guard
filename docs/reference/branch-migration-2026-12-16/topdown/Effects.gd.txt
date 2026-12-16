@@ -1,0 +1,413 @@
+extends RefCounted
+const Ink = preload("res://TopDown/Ink.gd")
+const Run = preload("res://TopDown/Run.gd")
+const Y := Run.GROUND_Y
+var canvas: Image
+var origin: Vector2
+var labels
+var reduced := false
+var numbers := true
+var stamps:={}
+var geometries:={}
+var occupied: Array[Rect2i]=[]
+var live_rims: Array[Array]=[]
+var stamp_bytes:=0
+const LIMIT:=16*1024*1024
+
+func start(image: Image, top_left: Vector2, font, dim: bool, show: bool):
+	canvas = image
+	origin = top_left
+	labels = font
+	reduced = dim
+	numbers = show
+	occupied.clear()
+	live_rims.clear()
+
+func screen(world: Vector2) -> Vector2:
+	return Vector2(world.x,world.y*Y) - origin
+
+func reuse(key: Variant, at: Vector2) -> bool:
+	if not stamps.has(key):return false
+	var cached: Array=stamps[key]
+	canvas.blend_rect(cached[0],Rect2i(Vector2i.ZERO,cached[0].get_size()),Vector2i(at.round())+cached[1])
+	return true
+
+func stamp(b: Ink, at: Vector2, half: Vector2i, key: Variant=null, keep_rim:=false):
+	var size := half*2
+	var image := b.image(size.x,size.y)
+	var bounds := image.get_used_rect()
+	if bounds.has_area():
+		var offset:=Vector2i(at.round())-half
+		canvas.blend_rect(image,bounds,offset+bounds.position)
+		if keep_rim:live_rims.append([image,offset])
+		if key!=null:
+			var pixels:=image.get_region(bounds)
+			while stamp_bytes+pixels.get_data_size()>LIMIT and not stamps.is_empty():
+				var oldest=stamps.keys()[0]
+				stamp_bytes-=stamps[oldest][0].get_data_size()
+				stamps.erase(oldest)
+			stamps[key]=[pixels,bounds.position-half]
+			stamp_bytes+=pixels.get_data_size()
+
+func visibility(at: Vector2, extra: float) -> bool:
+	return at.x >= -extra and at.y >= -extra and at.x <= 1280+extra and at.y <= 720+extra
+
+func footprint(d: Run.Danger) -> Array:
+	# A tell locks at wind-up. Its shape and raster bounds need calculating
+	# once, even when the camera moves. Only progress and color vary later.
+	if geometries.has(d):return geometries[d]
+	var radius:=d.reach
+	var shape := []
+	var ticks := []
+	match d.form:
+		Run.Danger.FAN:
+			shape.append(Vector2.ZERO)
+			for i in 33:
+				shape.append(d.axis.rotated(lerpf(-d.half,d.half,i/32.0))*radius)
+			shape.append(Vector2.ZERO)
+			for j in 5: ticks.append(d.axis.rotated((j-2)*d.half*0.42))
+		Run.Danger.DISK:
+			for i in 57:
+				shape.append(Vector2.from_angle(TAU*i/56.0)*radius)
+			for i in 8: ticks.append(Vector2.from_angle(TAU*i/8.0))
+		Run.Danger.RING:
+			for i in 73:
+				shape.append(Vector2.from_angle(TAU*i/72.0)*radius)
+			for i in 73:
+				shape.append(Vector2.from_angle(-TAU*i/72.0)*d.half)
+			for i in 12: ticks.append(Vector2.from_angle(TAU*i/12))
+		Run.Danger.RUSH:
+			for i in 13:
+				shape.append(d.axis*radius+d.axis.rotated(-PI/2+i*PI/12)*d.half)
+			for i in 13:
+				shape.append(d.axis.rotated(PI/2+i*PI/12)*d.half)
+			shape.append(shape[0])
+	var vertices:=PackedStringArray()
+	var area:=Rect2(Vector2.ZERO,Vector2.ZERO)
+	for p in shape:
+		vertices.append(Ink.point(p))
+		area=area.expand(Vector2(p.x,p.y*Y))
+	var shift:=area.get_center().round()
+	var half:=Vector2i((area.size*0.5).ceil())+Vector2i(11,11)
+	var result:=[shift,half,"M"+" L".join(vertices)+" Z",ticks]
+	if geometries.size()>=56:
+		for old in geometries.keys().slice(0,16):geometries.erase(old)
+	geometries[d]=result
+	return result
+
+func paint_warning(e: Run.Body, edge_only := false):
+	var d:=e.warning
+	var center:=screen(d.center)
+	if not visibility(center,d.reach+d.half): return
+	var amount:=1.0-float(e.timer)/e.wind
+	var last:=amount>0.78
+	var radius:=d.reach
+	var spec:=footprint(d)
+	var half: Vector2i=spec[1]
+	var shift: Vector2=spec[0]
+	var shape: String=spec[2]
+	var ticks: Array=spec[3]
+	center+=shift
+	if not Rect2(center-Vector2(half),Vector2(half)*2).intersects(Rect2(0,0,1280,720)):return
+	var key: Variant=(d.get_instance_id()*2+int(last)) if edge_only else null
+	if edge_only and reuse(key,center):return
+	var b:=Ink.new()
+	b.begin(Vector2(half)-shift,0,Vector2(1,Y))
+	var bright := "ffdb8c" if last else "ff7747"
+	if d.form==Run.Danger.RING:
+		if not edge_only:
+			b.path(shape,"b12a1b","",1,0.31+amount*0.28)
+			var track := lerpf(radius,d.half,amount)
+			b.circle(Vector2.ZERO,track,"none",0.88,"ff8254",2.2)
+		b.circle(Vector2.ZERO,d.half,"none",0.91,"2b171c",6.3)
+		b.circle(Vector2.ZERO,radius,"none",0.81,"2b171c",6.0)
+		b.circle(Vector2.ZERO,d.half,"none",0.98,"ffd99a",3.8)
+		b.circle(Vector2.ZERO,radius,"none",0.96,bright,3.4)
+		for u in ticks:
+			var tip: Vector2=u*(d.half+17)
+			var wing: Vector2=u.orthogonal()*6
+			b.poly([tip-wing,tip-u*10,tip+wing],bright)
+	elif not edge_only:
+		b.path(shape,"b52218","4b1920",5.2,0.25+0.22*amount)
+		b.path(shape,"none","38181d",6.1,0.93)
+		b.path(shape,"none","fe5834",2.7,0.93)
+		if d.form != Run.Danger.RUSH:
+			var inset:=0.05+amount*0.95
+			b.begin(Vector2.ZERO,0,Vector2.ONE*inset)
+			b.path(shape,"f64325","ffba5f",1.6/inset,0.23+amount*0.40)
+			b.end()
+		else:
+			b.ribbon(Vector2.ZERO,d.axis*radius*amount,d.half*.95,d.half*.95,"bf3423")
+			for j in 4:
+				var sign_at := d.axis*radius*(j+0.5)/4
+				var arrow:=[sign_at-d.axis.orthogonal()*18,sign_at+d.axis*15,sign_at+d.axis.orthogonal()*18]
+				b.stroke(arrow,"37181d",5.3)
+				b.stroke(arrow,bright,2.1)
+	if d.form!=Run.Danger.RING:
+		if edge_only:b.path(shape,"none","311621",5.6,0.9)
+		b.path(shape,"none",bright,2.7 if last else 1.9,0.99 if last else 0.88)
+		if d.form==Run.Danger.FAN:
+			for k in [-1,1]:
+				var ray:=d.axis.rotated(k*d.half)
+				var side: Vector2=ray.orthogonal()*k
+				for step in [0.42,0.76]:
+					var at: Vector2=ray*radius*step
+					b.poly([at-ray*6,at+ray*6,at+side*9],"ffd88c" if last else "ed9161","351822",1.7)
+	for u in ticks:
+		var v: Vector2 = u.orthogonal()
+		b.poly([u*(radius+3)+v*5,u*(radius-10),u*(radius+3)-v*5],bright,"39181f",1.9,0.98)
+	b.end()
+	stamp(b,center,half,key)
+
+func paint_charge(d: Run.Danger, edge_only:=false):
+	# Fill stays under feet. The narrow ivory edge survives cloth, slash
+	# trails and reduced-effects mode; it never tints a fighter's whole body.
+	var center:=screen(d.center)
+	if not visibility(center,d.reach+d.half):return
+	var spec:=footprint(d)
+	var shift: Vector2=spec[0]
+	var half: Vector2i=spec[1]
+	var path: String=spec[2]
+	var b:=Ink.new()
+	b.begin(Vector2(half)-shift,0,Vector2(1,Y))
+	if edge_only:
+		b.path(path,"none","301517",6.3,.98)
+		for i in 8:
+			var normal:=d.axis.rotated(i*PI/4.0)
+			var cap:=d.axis*d.reach if normal.dot(d.axis)>0.001 else Vector2.ZERO
+			var at:=cap+normal*d.half
+			var side:=normal.orthogonal()*4.4
+			b.poly([at-side,at+side,at-normal*9],"ff7742","39181f",1.3)
+		# Keep the true edge continuous where the eight inward teeth meet it.
+		b.path(path,"none","ffe191",3.1,.99)
+	else:
+		b.path(path,"c72818","",1,.38)
+		if d.reach>=48:
+			var side:=d.axis.orthogonal()*12
+			var at:=d.axis*d.reach*.56
+			b.stroke([at-side,at+d.axis*11,at+side],"ffb05c",2.2)
+	b.end()
+	stamp(b,center+shift,half,null,edge_only)
+
+func damage_text(f: Dictionary, at: Vector2, t: float):
+	if not visibility(at,28):return
+	var wound: bool=f.id=="wound"
+	var strong: bool=f.power>0
+	var kind: int=Run.HERO if wound else f.tag
+	var high: float=[114,111,71,117,157][kind+1]
+	var size:=18 if not strong else (28 if f.age in [1,2,3] else 24)
+	var word:=("-" if wound else "")+str(int(f.amount))
+	var width: int=labels.measure(word,size)+6
+	var x:=roundi(at.x+f.dir.x*(9+t*24))
+	var y:=roundi(at.y-high-(37 if strong else 25)*sin(t*2.25))
+	var position:=Vector2i.ZERO
+	for offset in [Vector2i.ZERO,Vector2i(0,-25),Vector2i(41,0),Vector2i(-41,0),Vector2i(0,-54),Vector2i(50,-33),Vector2i(-50,-33)]:
+		var trial:=Vector2i(x,y)+Vector2i(offset)
+		trial=trial.clamp(Vector2i(38,40),Vector2i(1240,686))
+		var box:=Rect2i(trial.x-width/2,trial.y-size,width,size+6)
+		var blocked:=false
+		for other in occupied:
+			if box.intersects(other):
+				blocked=true
+				break
+		if not blocked:
+			position=trial
+			occupied.append(box)
+			break
+	if position==Vector2i.ZERO:return
+	var ink:="fa7650" if wound else ("ffdb84" if strong else "fff2d9")
+	labels.write(canvas,word,position.x-1,position.y-1,size,"15171f",1)
+	labels.write(canvas,word,position.x+1,position.y+2,size,"15171f",1)
+	labels.write(canvas,word,position.x,position.y,size,ink,1)
+
+func event(f: Dictionary):
+	var at := screen(f.p)
+	if not visibility(at,355): return
+	var key: Variant=null
+	if f.id in ["ward","ash","heal","bolt","storm","rupture"]:
+		if reduced and f.id!="ward":return
+		key="%s:%d:%d:%s:%s"%[f.id,f.age,f.life,f.amount,f.power]
+		if reuse(key,at):return
+	var t: float = float(f.age)/f.life
+	var b := Ink.new()
+	var bounds := Vector2i(64,69)
+	if f.id in ["sweep","storm","crash","rupture"]:
+		if reduced and f.id != "crash": return
+		var r := int(f.amount)+19
+		bounds = Vector2i(r,ceili(r*Y)+24)
+	elif f.id == "bolt":
+		bounds = Vector2i(55,205)
+	var center := Vector2(bounds)
+	var shade := 1.0-t*t
+	var angle: float = f.dir.angle()
+	match f.id:
+		"sweep":
+			# A moving ink edge rather than a complete luminous bullseye. Start
+			# on the approach side; break into fibres behind the physical tip.
+			var reach:float=f.amount
+			var strong:=reach>175.0
+			var finish:=1.0-pow(1.0-minf(t*1.55,1.0),2.1)
+			var front_angle:float=angle-f.tag*f.power*(0.07+0.93*finish)
+			var trail:float=f.tag*f.power*(1.06-0.30*t)
+			var radius:=minf(reach-5.0,142 if strong else 131)+14*t
+			var length:=18.0 if strong else 11.5
+			at.y-=31
+			b.begin(center,0,Vector2(1,Y),1.0-smoothstep(0.21,1.0,t))
+			var outer:=[]
+			var inner:=[]
+			var lit:=[]
+			for i in 19:
+				var p:=i/18.0
+				var radial:=Vector2.from_angle(front_angle+trail*p)
+				var width:=pow(1.0-p,0.60)*length*(1.0-t*0.63)
+				var distance:=radius-16*p*p
+				outer.append(radial*(distance+width*0.15))
+				inner.push_front(radial*(distance-width))
+				lit.append(radial*(distance-width*0.13))
+			b.poly(outer+inner,"2b554f","",1,0.76)
+			b.stroke(lit,"f4ffeb",3.8 if strong else 2.9,0.95)
+			for i in 4:
+				var r:=radius-5.0*i
+				var u:=Vector2.from_angle(front_angle+trail*(0.04+0.11*i))
+				var v:=u.rotated(trail*0.70)
+				var mid:=u.rotated(trail*0.35)*r*(2.0-cos(trail*0.35))
+				b.brush(u*r,mid,v*(r-14),3.8 if i<2 else 2.6,"92bdb7" if i%2 else "deffea",0.72-i*0.11)
+			if strong:
+				var u:=Vector2.from_angle(front_angle+trail*0.08)
+				b.taper(u*(reach-4.0),u.rotated(trail*0.28)*(reach*1.12),u.rotated(trail*0.57)*(reach-9.0),3.1,"aacac1",0.72)
+			b.end()
+		"storm":
+			b.begin(center,0,Vector2(1,Y),shade)
+			var radius: float = f.amount
+			for i in 19:
+				var u := Vector2.from_angle(TAU*i/19-t*0.45)
+				var p := u*radius*(0.54+0.43*fmod(0.43*i,1.0))
+				b.taper(p-u*92,p-u*25,p,11.4,"b7efe6")
+				b.taper(p-u*114,p-u*41,p,4,"fffbee")
+				b.line(p-u*68-u.orthogonal()*8,p-u*68+u.orthogonal()*8,"f3d087",2.2)
+			b.ellipse(Vector2.ZERO,radius-4,radius-4,"none",0.52,"c2ece2",1.9)
+			b.end()
+		"rupture":
+			b.begin(center,0,Vector2(1,Y),shade)
+			var ring: float=lerpf(f.power,f.amount,sqrt(t))
+			b.circle(Vector2.ZERO,ring,"none",0.89,"ffb35f",5.4)
+			b.circle(Vector2.ZERO,ring-8,"none",0.62,"d84e30",2.6)
+			for n in 28:
+				var u:=Vector2.from_angle(TAU*n/28)
+				b.taper(u*f.power,u*ring+u.orthogonal()*16,u*f.amount,6.0,"3d1719")
+				b.taper(u*f.power,u*ring+u.orthogonal()*15,u*f.amount,2.3,"ff8438")
+			b.end()
+		"ward":
+			b.begin(center+Vector2(0,-37),0,Vector2.ONE,shade)
+			b.path("M-21,-12 L0,-23 21,-12 17,5 0,21 -17,5Z","325f60","ffdb83",2.6,0.79)
+			b.path("M-8,-7 L0,-12 9,-7 0,12Z","ffe6ac")
+			b.end()
+		"crash":
+			b.begin(center,0,Vector2(1,Y),1.0-smoothstep(0.23,1.0,t))
+			ground_cut(b,f,t)
+			b.end()
+		"hit","wound":
+			var hero:bool=f.id=="wound"
+			if not reduced:
+				# Debris leaves the struck side of the silhouette in the actual
+				# force direction. A miss has no fracture, flash or camera lock.
+				var high:bool=f.power>0 and not hero
+				var height:float=38.0 if hero else (58 if f.tag==Run.GENERAL else (31 if f.tag==Run.HOUND else 40))
+				at.y-=height
+				at-=Vector2(f.dir.x,f.dir.y*Y)*11.0
+				var base:="641c29" if hero else "3e2027"
+				var bright:="ef6848" if hero else "f0c991"
+				b.begin(center,angle,Vector2.ONE,1.0-t)
+				var slide:=sqrt(t)
+				var cut:=Vector2(0.36,-0.93)
+				var cut_len:= (26.0 if high else 18.0)*(1.0-t)
+				b.brush(-cut*cut_len*0.6,Vector2(-4,1),cut*cut_len*1.22,11.4,base)
+				b.taper(-cut*cut_len,Vector2.ZERO,cut*cut_len,4.3,"fff7dd" if not hero else "ffc7a5")
+				for i in (8 if high else 5):
+					var side:= -1.0 if i%2 else 1.0
+					var u:=Vector2.from_angle(side*(0.18+0.17*i)+sin(angle*3)*0.21)
+					var r:float=22.0+fmod(i*11.3,21.0)+(12 if high else 0)
+					var end:=u*r*(0.43+0.65*slide)
+					var start:=end*(0.10+0.68*slide)
+					var bent:=start.lerp(end,0.5)+u.orthogonal()*side*1.7
+					b.brush(start,bent,end,3.4 if high else 2.9,bright if i%3 else "fff0c9")
+					if high and i%2==0:b.circle(end+u*4.2,1.5,base)
+				b.end()
+			if numbers:damage_text(f,screen(f.p),t)
+		"slip","dust","dodge","ash","heal":
+			if reduced: return
+			b.begin(center,0,Vector2.ONE,shade*0.78)
+			for i in 8:
+				var u := Vector2.from_angle(i*2.4)
+				var p := u*(8+t*25)*Vector2(1,0.55)
+				if f.id=="ash":
+					p += Vector2(0,-26-32*t)
+					b.ellipse(p,8*(1-t),6*(1-t),"1d1d25",0.66)
+					b.line(p,p+Vector2(3,-4),"dd6632",1.9)
+				elif f.id=="heal":
+					b.taper(p,p+Vector2(5,-22*t),p+Vector2(1,-62*t),3,"bfe7c4")
+				else:
+					var edge: Vector2 = f.dir*(37 if f.id=="slip" else 12)*(1-t)
+					b.taper(p,p-edge*0.5,p-edge,4 if f.id=="slip" else 2.8,"b3e9e2" if f.id!="dust" else "b3a38b")
+			b.end()
+		"bolt":
+			if reduced: return
+			b.begin(center,0,Vector2.ONE,shade)
+			var path := [Vector2(7,-181),Vector2(-8,-108),Vector2(5,-111),Vector2(-16,-57),Vector2(1,-62),Vector2(0,-21)]
+			b.stroke(path,"5c9eb3",9.0)
+			b.stroke(path,"d3ffff",3.4)
+			b.end()
+	if not b.paths.is_empty(): stamp(b,at,bounds,key)
+
+func silk_link(start_world: Vector2, end_world: Vector2, ticks: int):
+	var start_at := screen(start_world)-Vector2(0,44)
+	var end_at := screen(end_world)-Vector2(0,47)
+	if not visibility(start_at,250) or not Rect2(start_at,end_at-start_at).abs().grow(16).intersects(Rect2(0,0,1280,720)): return
+	var local := (end_at-start_at)*0.5
+	var half := Vector2i(int(absf(local.x))+9,int(absf(local.y))+18)
+	var b := Ink.new()
+	var center := Vector2(half)
+	var bend := center+Vector2(0,9)
+	b.taper(center-local,bend,center+local,4.6,"31534a")
+	b.taper(center-local,bend,center+local,1.8,"f5ce71")
+	var t := fposmod(ticks/49.0,1)
+	var glimmer := (center-local).lerp(center+local,t)+Vector2(0,sin(t*PI)*4)
+	b.circle(glimmer,2.7,"fff5ac")
+	stamp(b,start_at+local,half)
+
+
+func ground_cut(b:Ink, f:Dictionary, t:float):
+	# Point damage is settled before this drawing. A broken, blackened rim
+	# remains on the struck side, never another red charge or a growing disk.
+	var swept:bool=f.power>0
+	var strong:bool=f.tag==Run.GENERAL
+	var radius:float=f.amount
+	var axis:Vector2=f.dir
+	var angle:float=f.power if swept else PI
+	var impact:=axis*radius*(0.56 if strong else 0.54) if swept else Vector2.ZERO
+	var size:=radius*(0.37 if swept else 0.57)
+	var ash:=1.0-smoothstep(0.0,0.54,t)
+	for k in (6 if swept else 8):
+		var n:=6.0 if swept else 8.0
+		var start:=lerpf(-angle,angle,(k+0.04)/n)
+		var stop:=lerpf(-angle,angle,(k+0.92)/n)
+		var border:=[]
+		for j in 6:border.append(axis.rotated(lerpf(start,stop,j/5.0))*radius)
+		b.stroke(border,"281e21",5.0 if strong else 3.4,0.65)
+		if not reduced:b.stroke(border,"f2ae68",2.6 if strong else 1.7,ash*0.9)
+	for i in (9 if strong else 6):
+		var u:=axis.rotated(i*2.396+sin(i*3.04)*0.28)
+		var d:=size*(0.46+0.54*fmod(0.57*i,1.0))
+		var split:=impact+u*d*0.49+u.orthogonal()*(0.12*d)
+		var end:=impact+u*d
+		var branch:=split+u.rotated(-0.53)*d*0.49
+		b.brush(impact-u*d*0.15,split+u.orthogonal()*1.5,end,6.3 if strong else 4.0,"13181f",0.81)
+		b.stroke([impact,split,branch],"161923",2.4)
+		if reduced:continue
+		b.stroke([impact,split,end],"ff8b41",1.95,0.70*ash)
+		b.taper(split,split.lerp(branch,0.36),branch,2.7,"efbf7a",0.76*ash)
+		var airborne:=sin(PI*t)*(0.65+0.35*cos(i*3.73))
+		var chip:=end+u*size*t*0.64-Vector2(0,airborne*size*0.53)
+		var side:=u.orthogonal()*size*0.043
+		b.poly([chip,chip+side,chip+u*size*0.15,chip-side*0.39],"171a1c","",1,0.89)
+		b.line(chip+u*size*0.15,chip-side*0.39,"ffc278",1.6,0.73)

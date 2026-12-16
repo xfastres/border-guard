@@ -1,0 +1,66 @@
+extends RefCounted
+## The four camps are existing encounter populations, now distributed on a
+## traversable route. A map is generated from its own seed, not from combat RNG.
+const HEIGHT := 1856.0
+# Stone seals are permanent fixtures. Encounter centers still vary per seed.
+const GATE_SEALS := [Vector2(1145,912),Vector2(1725,692),Vector2(2220,1135),Vector2(2860,894)]
+var number := 0
+var signature := 0
+var start := Vector2(670,965)
+var camps: Array[Vector2] = []
+var obstacles: Array[Vector3] = []
+var props: Array[String] = []
+var mirrored := false
+var destination := Vector2.ZERO
+
+func _init(chapter: int, seed_for_run: int):
+	number = chapter
+	signature = seed_for_run * 11 + chapter
+	var gen := RandomNumberGenerator.new()
+	gen.seed = seed_for_run ^ (chapter * 7027)
+	mirrored = chapter!=0 and gen.randf()>0.5
+	match chapter:
+		0:
+			camps.assign(GATE_SEALS)
+			row("lamp",37,[422,646,982,1312,1618,1040,1550,1488,2124,1440,2610,870,3070,1400])
+			row("flag",36,[1010,574,1530,351,2072,587,3012,470])
+			row("maple",25,[92,1010,269,1528,785,411,1330,688,1916,1510,2548,432,3390,920,3180,1680,2240,470])
+		1:
+			start = Vector2(578,1179)
+			camps.assign([Vector2(1040,1250),Vector2(1532,740),Vector2(2314,649),Vector2(2925,1090)])
+			row("pine",31,[201,790,376,1510,739,859,1142,606,1268,1612,1638,1141,2074,335,2262,1200,2563,1046,3170,680,3308,1478])
+			row("rock",51,[674,831,1030,443,1489,1210,1868,895,1968,971,2539,1294,2776,471,3210,1357])
+			row("lamp",33,[685,1534,1380,451,1881,576,2330,910,3076,768])
+			row("flag",27,[991,979,2757,1431])
+		2:
+			start = Vector2(564,667)
+			camps.assign([Vector2(1060,614),Vector2(1436,1197),Vector2(2227,998),Vector2(2893,594)])
+			row("maple",31,[292,1249,482,416,901,1546,1314,378,1864,1611,2156,443,2430,1506,2833,1312,3341,899])
+			row("spirit",40,[772,912,921,319,1175,935,1575,831,1822,1425,2067,719,2538,1050,2788,311,3134,936])
+			row("pillar",45,[480,972,1086,1252,1699,505,1830,798,2432,647,2827,1075])
+		3:
+			start = Vector2(659,977)
+			camps.assign([Vector2(1103,839),Vector2(1790,1124),Vector2(2344,579),Vector2(2965,1079)])
+			row("pillar",40,[399,506,408,1354,1345,508,1351,1413,2172,1211,2660,404,2680,1484,3295,925])
+			row("fire",36,[757,547,833,1305,1438,684,1549,1327,2050,493,2260,1429,2580,851,3087,603,3265,1388])
+			row("flag",35,[411,923,1044,470,1110,1412,1633,514,1855,1509,2375,984,2824,1334,2980,323])
+			row("rock",48,[620,1425,1642,698,2072,1127,2743,827])
+		4:
+			start = Vector2(612,923)
+			camps.assign([Vector2(1086,906),Vector2(1578,713),Vector2(2054,1105),Vector2(2856,938)])
+			row("fire",42,[460,575,454,1300,1132,421,1166,1474,1603,1000,2057,584,2368,403,2374,1467,3262,456,3247,1458])
+			row("pillar",53,[811,643,836,1234,1804,389,1903,1466,2246,768,3389,938])
+			row("flag",32,[1128,1227,1353,643,1548,1431,2391,663,2364,1214,2928,341,2898,1528])
+			row("rock",46,[265,939,1921,592,1973,1322,2530,320,2519,1534])
+	if mirrored: start.y = HEIGHT - start.y
+	for i in camps.size():
+		if mirrored: camps[i].y = HEIGHT - camps[i].y
+		if i>0 and (chapter!=4 or i<3):
+			camps[i] += Vector2(gen.randf_range(-55,55),gen.randf_range(-102,102))
+	destination = camps[-1]
+
+func row(kind: String, radius: float, values: Array):
+	for i in range(0,values.size(),2):
+		var height := HEIGHT-float(values[i+1]) if mirrored else float(values[i+1])
+		obstacles.append(Vector3(values[i],height,radius))
+		props.append(kind)

@@ -1,0 +1,143 @@
+using Godot;
+
+// These read committed combat state; none of these interpolations feeds it back.
+public partial class Game
+{
+    Control sealMeter = null!, builtTowerMeter = null!;
+    Label builtTowerName = null!;
+    Site? recentlyBuilt;
+    float builtCueAge;
+    Label sealLabel = null!, towerLabel = null!;
+    TextureProgressBar sealHealth = null!, bossTrail = null!, bossHealthUi = null!;
+    ColorRect playerHurt = null!;
+    ShaderMaterial hurtInk = null!;
+    Foe? trackedBoss;
+    float lastPlayerHp, lastGateHp, lastBossPercent, lastSealDamage, hitPulse, sealPulse, bossHold, towerHold;
+    readonly Color sealIdle = new("e7d4a6"), sealThreat = new("ffb181");
+
+    void InitHudFeedback()
+    {
+        sealMeter = Ui<Control>("SealMeter");
+        builtTowerMeter = Ui<Control>("BuiltTowerMarker");
+        builtTowerName = Text("BuiltTowerName");
+        sealLabel = Text("SealLabel");
+        sealHealth = Ui<TextureProgressBar>("SealHealth");
+        bossTrail = Ui<TextureProgressBar>("BossTrail");
+        bossHealthUi = Ui<TextureProgressBar>("BossHealth");
+        playerHurt = Ui<ColorRect>("PlayerHurt");
+        hurtInk = (ShaderMaterial)playerHurt.Material;
+        towerLabel = Text("Link");
+    }
+
+    void ShowTowerBuilt(Site site)
+    {
+        if (simulating) return;
+        towerHold = builtCueAge = 1.65f;
+        recentlyBuilt = site;
+        builtTowerName.Text = Names[(int)site.Kind] + (site.Level > 1 ? " · 已进阶" : " · 已建造");
+        towerLabel.Text = builtTowerName.Text;
+        towerLabel.Modulate = new Color("f1d99e");
+    }
+
+    public override void _Process(double delta)
+    {
+        if (simulating || sealMeter == null) return;
+        float dt = (float)delta;
+        bool active = !paused && (phase == Phase.Plan || phase == Phase.Battle);
+        sealMeter.Visible = active;
+        if (!active) { playerHurt.Hide(); builtTowerMeter.Hide(); UpdateSignals(false,dt); return; }
+
+        if (phase == Phase.Battle && hp < lastPlayerHp) hitPulse = 1;
+        if (phase == Phase.Battle && gate < lastGateHp)
+        {
+            lastSealDamage = lastGateHp - gate;
+            sealPulse = 1;
+        }
+        if (phase != Phase.Battle) { sealPulse = 0; hitPulse = 0; }
+        lastPlayerHp = hp;
+        lastGateHp = gate;
+        hitPulse = Mathf.MoveToward(hitPulse, 0, 3.8f * dt);
+        sealPulse = Mathf.MoveToward(sealPulse, 0, 1.02f * dt);
+        UpdateSignals(true,dt);
+        playerHurt.Visible = phase == Phase.Battle && hitPulse > 0;
+        if (playerHurt.Visible) hurtInk.SetShaderParameter("strength", hitPulse);
+        sealLabel.Text = sealPulse > 0 ? $"关印  -{lastSealDamage:0}" : phase == Phase.Plan ? "守住关印" : "关印";
+        sealLabel.Modulate = sealIdle.Lerp(sealThreat, sealPulse);
+        sealHealth.TintProgress = Colors.White.Lerp(sealThreat, sealPulse);
+        sealHealth.Value = 100 * Mathf.Clamp(gate / GateHealth, 0, 1);
+
+        // Unproject into viewport pixels, then into the parent Control's scaled
+        // canvas. Leave room below the seal for the boss title and meter.
+        var parent = sealMeter.GetParent<Control>();
+        Vector2 ground = parent.GetGlobalTransformWithCanvas().AffineInverse() * camera.UnprojectPosition(seal.Position);
+        sealMeter.Position = new(ground.X - sealMeter.Size.X * .5f, Math.Min(ground.Y + 12, parent.Size.Y - 155));
+        PlaceBuildMarker(dt);
+        if (builtTowerMeter.Visible && builtTowerMeter.GetRect().Intersects(sealMeter.GetRect()))
+            builtTowerMeter.Position = new Vector2(builtTowerMeter.Position.X,
+                Mathf.Max(90, sealMeter.Position.Y - builtTowerMeter.Size.Y - 12));
+
+        Foe? boss = null;
+        if (phase == Phase.Battle)
+            foreach (var foe in foes)
+                if (foe.Boss) { boss = foe; break; }
+        if (boss != null)
+        {
+            float percent = Mathf.Clamp(boss.Hp / boss.Max * 100, 0, 100);
+            if (!ReferenceEquals(boss, trackedBoss) || percent > lastBossPercent) { bossTrail.Value = percent; bossHold = 0; }
+            else if (percent < lastBossPercent)
+            {
+                bossHold = .17f;
+                // Sustained multi-hits shouldn't pin the trail at full health.
+                bossTrail.Value = Math.Min(bossTrail.Value, percent + 14);
+            }
+            else bossHold -= dt;
+            if (bossHold <= 0) bossTrail.Value = Mathf.MoveToward((float)bossTrail.Value, percent, 44 * dt);
+            bossHealthUi.Value = percent;
+            lastBossPercent = percent;
+        }
+        trackedBoss = boss;
+        if (phase != Phase.Plan) towerHold = 0;
+        else if (towerHold > 0)
+        {
+            towerHold -= dt;
+            if (towerHold <= 0) Preview(preview);
+        }
+    }
+
+    void PlaceBuildMarker(float dt)
+    {
+        if (phase != Phase.Plan) { builtCueAge = 0; recentlyBuilt = null; }
+        builtCueAge = Math.Max(0, builtCueAge - dt);
+        if (builtCueAge > 0 && recentlyBuilt != null && (hoveredSite < 0 || sites[hoveredSite] == recentlyBuilt))
+        {
+            builtTowerName.Text = Names[(int)recentlyBuilt.Kind] + (recentlyBuilt.Level > 1 ? " · 已进阶" : " · 已建造");
+            builtTowerMeter.Show();
+            builtTowerMeter.Modulate = new Color(Colors.White, Mathf.Clamp(builtCueAge * 3.2f, 0, 1));
+            PlaceWorldLabel(builtTowerMeter, recentlyBuilt.Node.GetNode<Sprite3D>("Tower"), 252);
+            return;
+        }
+
+        // Pointer hover and keyboard site selection get the same quiet
+        // explanation, without filling all six sites with permanent labels.
+        builtTowerMeter.Visible = phase == Phase.Plan;
+        if (!builtTowerMeter.Visible) return;
+        var site = sites[hoveredSite >= 0 ? hoveredSite : slot];
+        int number = Array.IndexOf(sites, site) + 1;
+        builtTowerName.Text = site.Level == 0 ? $"阵位 {number} · 空阵" : $"阵位 {number} · {Names[(int)site.Kind]}";
+        builtTowerMeter.Modulate = new Color(Colors.White, .90f);
+        PlaceWorldLabel(builtTowerMeter, site.Node.GetNode<Sprite3D>("Tower"), 252);
+    }
+
+    void PlaceWorldLabel(Control label, Sprite3D sprite, float bottomClearance)
+    {
+        var parent = label.GetParent<Control>();
+        float crown = (sprite.RegionRect.Size.Y * .505f + sprite.Offset.Y) * sprite.PixelSize;
+        var marker = camera.UnprojectPosition(sprite.ToGlobal(Vector3.Up * crown));
+        Vector2 point = parent.GetGlobalTransformWithCanvas().AffineInverse() * marker;
+        label.Position = new Vector2(
+            Mathf.Clamp(point.X - label.Size.X / 2, 8, parent.Size.X - label.Size.X - 8),
+            Mathf.Clamp(point.Y - label.Size.Y - 7, 90, parent.Size.Y - bottomClearance)
+        );
+    }
+
+}

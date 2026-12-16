@@ -1,0 +1,67 @@
+using Godot;
+using V = Godot.Vector3;
+using System.Globalization;
+
+// A read-only observer of normal Step calls. The pilot uses the same attacks, purchase
+// prices, damage and wave resources. No stat edits or accelerated movement.
+public partial class Game
+{
+    bool measuring;
+    int measurement;
+    void Measure()
+    {
+        int[] seeds = [2026, 71, 9527, 113, 9301];
+        if (measurement == 0)
+            GD.Print("seed,style,build,wave,duration,first_in_range,gap_max,no_target,links,damage_taken,gate_damage,closest_boss,overlaps,peak,first_gate_hit,completed");
+        if (measurement == seeds.Length * 6) { GetTree().Quit(); return; }
+        var kind = (Tower)(measurement % 3 + 1);
+        bool hold = (measurement / 3) % 2 == 1;
+        int seed = seeds[measurement / 6];
+        measurement++;
+        rng = new Random(seed);
+        legacy = Tower.None;
+        ResetRun();
+        for (int w = 0; w < Waves.Count; w++)
+        {
+            slot = w < 2 ? 1 : w + 1;
+            Build(kind);
+            var before = (hp, gate, triggers);
+            StartWave();
+            int first = -1, gap = 0, longest = 0, empty = 0, overlapped = 0, peak = 0, gateHit = -1, n = 0;
+            float closest = float.PositiveInfinity;
+            while (phase == Phase.Battle && ++n < 6000)
+            {
+                var target = foes.Where(f => f.Hp > 0)
+                    .OrderByDescending(f => !hold && f.Siege).ThenBy(f => hero.Position.DistanceSquaredTo(f.Position)).FirstOrDefault();
+                var direction = target == null ? V.Right : hero.Position.DirectionTo(target.Position);
+                float d = target == null ? 99 : hero.Position.DistanceTo(target.Position);
+                bool within = false;
+                foreach (var f in foes)
+                {
+                    float dist = f.Position.DistanceTo(hero.Position);
+                    if (f.Boss) closest = Math.Min(closest, dist);
+                    if (dist < (f.Boss ? 1.65f : .50f)) overlapped++;
+                    if (dist <= Light.Radius + (f.Boss ? 1.1f : 0) + (arts.Contains(Art.Edge) ? 1 : 0)) within = true;
+                }
+                peak = Math.Max(peak, foes.Count);
+                if (within) { if (first == -1) first = n; gap = 0; }
+                else { empty++; if (first != -1) longest = Math.Max(longest, ++gap); }
+                int controls = d < 4 ? Crush : 0;
+                if (!hold && d < 5 && (foes.Count > 2 || target!.Boss)) controls |= Skill;
+                // Only this observation hook varies between baselines and candidates.
+                if (!hold && target != null && Remaining(target) is > 0 and < .12f) controls |= Evade;
+                Step(1f / 60, !hold && d is > 2 and < 90 ? direction : V.Zero, direction, d < 3.7f, false, controls);
+                if (gateHit < 0 && gate < before.gate) gateHit = n;
+            }
+            if (phase == Phase.Battle) throw new Exception("Unterminated wave");
+            string Sec(int steps) => steps < 0 ? "" : (steps / 60.0).ToString("F3", CultureInfo.InvariantCulture);
+            bool success = phase == Phase.Draft || won;
+            GD.Print(string.Join(",", seed, hold ? "anchor" : "pursue", kind, w + 1, Sec(n), Sec(first),
+                Sec(longest), Sec(empty), triggers - before.triggers, Math.Max(0, before.hp - hp),
+                before.gate - gate, float.IsInfinity(closest) ? "" : closest.ToString("F3", CultureInfo.InvariantCulture),
+                overlapped, peak, Sec(gateHit), success ? 1 : 0));
+            if (phase == Phase.End) break;
+            Choose(0);
+        }
+    }
+}

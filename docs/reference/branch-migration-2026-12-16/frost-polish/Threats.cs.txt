@@ -1,0 +1,123 @@
+using Godot;
+using V = Godot.Vector3;
+
+public partial class Game
+{
+    // This snapshot is created once on commitment. Both the brush and damage
+    // query consume it. A point on the circumference or the two rays counts.
+    readonly record struct Attack(
+        V Origin, V Center, V Heading, float Radius, float MinDot, bool Disc,
+        long Started, long Release, bool AgainstSeal, float Power)
+    {
+        public float HalfArc => Disc ? Mathf.Pi : MathF.Acos(MinDot);
+        public int Duration => (int)(Release - Started);
+        public float Progress(long now) => Mathf.Clamp((now - Started) / (float)Duration, 0, 1);
+        public bool Contains(V feet)
+        {
+            V v = feet - Center;
+            v.Y = 0;
+            float d2 = v.LengthSquared();
+            if (d2 > Radius * Radius + .00001f) return false;
+            return Disc || d2 < .00000001f || v.Dot(Heading) + .000001f >= MinDot * MathF.Sqrt(d2);
+        }
+    }
+    enum Verdict { Outside, Dodge, Storm, Grace, Hit }
+    readonly record struct Contact(Attack Cast, V Foot, Verdict Result, long Tick, float Loss);
+    long actionTick, threatTick;
+    long dodgeUntil, stormUntil, graceUntil;
+    int freeze;
+    Contact? lastContact;
+    bool proof, tribunal, cleanMotion, traceCombat;
+    float Remaining(Foe f) => f.Cast is Attack a ? Math.Max(0, a.Release - threatTick) / 60f : 0;
+    static int Steps(float seconds) => Math.Max(1, Mathf.CeilToInt(seconds * 60 - .0001f));
+    static float Reach(Enemy kind) => kind switch { Enemy.General => 4.6f, Enemy.Wolf => 1.65f, Enemy.Mage => 1.95f, _ => 1.47f };
+    bool Guarded => actionTick < Math.Max(dodgeUntil, Math.Max(stormUntil, graceUntil));
+
+    Attack PrepareAttack(Foe f, V focus)
+    {
+        bool mage = f.Kind == Enemy.Mage;
+        bool disc = mage || (f.Boss && f.Pattern % 3 == 2);
+        V dir = f.Position.DirectionTo(focus);
+        float load = f.Boss ? (f.Hp < f.Max * .5f ? .66f : .94f) : mage ? 1.25f : .56f;
+        return new Attack(f.Position, disc ? focus : f.Position, dir == V.Zero ? V.Forward : dir,
+            Reach(f.Kind), f.Boss ? .23f : -.1f, disc, threatTick, threatTick + Steps(load),
+            f.Siege, f.Boss ? 67 : mage ? 23 : 16);
+    }
+    void CommitAttack(Foe f, V focus)
+    {
+        var cast = PrepareAttack(f, focus);
+        f.Cast = cast;
+        if (f.Boss) Play(Cue.Roar);
+        f.Warning = Warn(f, cast);
+        if (traceCombat) GD.Print(FormattableString.Invariant(
+            $"TELL frame={Engine.GetPhysicsFrames()} type={f.Kind} shape={(cast.Disc ? "disc" : "fan")} tick={threatTick} due={cast.Release} center={cast.Center} dir={cast.Heading} radius={cast.Radius} cos={cast.MinDot} seal={cast.AgainstSeal}"));
+    }
+    Verdict ResolveContact(Attack cast, V foot)
+    {
+        if (!cast.Contains(foot)) return Verdict.Outside;
+        if (cast.AgainstSeal) return Verdict.Hit;
+        if (actionTick < dodgeUntil) return Verdict.Dodge;
+        if (actionTick < stormUntil) return Verdict.Storm;
+        if (actionTick < graceUntil) return Verdict.Grace;
+        return Verdict.Hit;
+    }
+    void Discharge(Foe f, Attack cast)
+    {
+        if (f.Boss) Play(cast.Disc ? Cue.Slam : Cue.Sweep);
+        ResolveOmen(f, cast);
+        f.Warning = null;
+        f.WarningInk = null;
+        f.Cast = null;
+        f.LastDisc = cast.Disc;
+        var foot = cast.AgainstSeal ? seal.Position : hero.Position;
+        var result = ResolveContact(cast, foot);
+        float loss = 0;
+        if (result == Verdict.Hit)
+        {
+            if (cast.AgainstSeal)
+            {
+                loss = Math.Min(gate, cast.Power);
+                gate -= loss;
+                SealAlarm(cast.Origin, loss);
+                Play(Cue.Seal);
+            }
+            else
+            {
+                loss = Math.Min(hp, cast.Power);
+                hp -= loss;
+                graceUntil = actionTick + Steps(.32f);
+                ShowPlayerImpact(cast.Origin.DirectionTo(foot));
+                Play(Cue.Wound);
+            }
+            Kick(cast.Heading, f.Boss ? .17f : .09f);
+        }
+        else if (!cast.AgainstSeal && result != Verdict.Outside)
+            GuardCue(result);
+        lastContact = new(cast, foot, result, threatTick, loss);
+        if (traceCombat) GD.Print(FormattableString.Invariant(
+            $"RESOLVE frame={Engine.GetPhysicsFrames()} type={f.Kind} shape={(cast.Disc ? "disc" : "fan")} tick={threatTick} due={cast.Release} foot={foot} inside={cast.Contains(foot)} result={result} loss={loss} hp={hp} gate={gate}"));
+        f.Delay = f.Boss ? 1.05f : f.Kind == Enemy.Mage ? 2.4f : .9f;
+        f.Pattern++;
+        if (f.Boss && f.Pattern % 3 == 1) f.Delay = .54f;
+    }
+
+    // One enemy clock advances only after the player's impact phase. A lethal
+    // cut cancels the tell and a non-lethal hit stop preserves every warning tick.
+    void AdvanceThreats(float dt)
+    {
+        if (freeze > 0) return;
+        threatTick++;
+        foreach (var f in foes) if (f.Hp > 0) Advance(f, dt);
+    }
+
+    void ResetClocks()
+    {
+        actionTick = threatTick = dodgeUntil = stormUntil = graceUntil = 0;
+        freeze = 0;
+        lastContact = null;
+        guardHintUntil = 0;
+        cameraAge = 1;
+        shake = 0;
+        camera.HOffset = camera.VOffset = 0;
+    }
+}

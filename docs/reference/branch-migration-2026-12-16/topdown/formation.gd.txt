@@ -1,0 +1,63 @@
+extends SceneTree
+## Reproduce the narrow stack on the first guard approach. Input adapts to the
+## nearest silhouette, but no health, position or targeting data are changed.
+const Run=preload("res://TopDown/Run.gd")
+const Pilot=preload("ProvingPilot.gd")
+const Rig=preload("res://TopDown/Rig.gd")
+var errors:=0
+func expect(ok:bool,label:String):
+	if not ok:
+		errors+=1
+		if errors<9:printerr("FAIL ",label)
+func run(seed_value:int) -> Array:
+	var s:=Run.new()
+	s.start(seed_value)
+	var route:=Pilot.new()
+	var high:=0
+	var overlap:=0
+	var approach:=-1
+	var miss:=0
+	var hurt:=0
+	var clear:=0
+	var old:={}
+	for i in 155:
+		var input:=route.decide(s)
+		s.tick(input[0],input[1],input[2])
+		var close:=[]
+		for e in s.foes:
+			if e.phase==Run.WIND:
+				var d:=e.warning
+				if not old.has(e):old[e]=[d,d.center,d.axis,d.reach,d.half]
+				expect([d,d.center,d.axis,d.reach,d.half]==old[e] and d.center==e.p,"a committed enemy changed its warning")
+			else:old.erase(e)
+			if e.hp>0 and e.p.distance_to(s.hero.p)<195.0:close.append(e)
+		if s.sounds.has("whiff"):
+			expect(s.stop==0 and not s.sounds.has("hit"),"a miss triggered hit-stop")
+			miss+=1
+		if s.sounds.has("hit") and approach<0:approach=i
+		if s.sounds.has("wound"):
+			hurt+=1
+			var rig:=Rig.new()
+			rig.pose(s.hero,s,false)
+			if rig.hurt>0.75:clear+=1
+		var merged:=false
+		for a in close.size():
+			for b in range(a+1,close.size()):
+				var d:Vector2=(close[a].p-close[b].p).abs()
+				if d.x<33 and d.y*Run.GROUND_Y<78:merged=true
+				if d.x<20 and d.y*Run.GROUND_Y<64:high+=1
+		if merged:overlap+=1
+	if seed_value==6121:
+		print("seed 6121: heavy stack ",high,", overlap ticks ",overlap,", first hit ",approach,", miss ",miss,", hurt ",hurt,", recoil poses ",clear,", kills ",s.kills)
+		expect(high<=5 and overlap<=14,"guard fronts are occupying the same projected column")
+		expect(approach>=52 and approach<=60 and miss==1 and hurt>=1 and clear>=1 and s.kills>=3,"lost the readable miss / guard / recoil / heavy response sequence")
+	return [high,overlap]
+func _initialize():
+	var high:=0
+	var overlap:=0
+	for seed_value in [6121,8,112,931,1904,180,629,581,97,778,19,4225,51,17,3,106,405,501,582,777,211,990,1990,2380]:
+		var row:=run(seed_value)
+		high+=row[0]
+		overlap+=row[1]
+	print("24 routes: heavy pair ticks ",high,", overlap ticks ",overlap," / 3720; errors ",errors)
+	quit(1 if errors else 0)

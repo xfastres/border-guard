@@ -1,0 +1,147 @@
+extends RefCounted
+## Ground coordinates live in the simulation. A painter can skip ten frames,
+## sample a pose twice, or render workers in any order without moving a toe.
+## Biped support switches between soles. The hound trots in diagonal pairs.
+class Sole:
+	var ground:=Vector2.ZERO
+	var start:=Vector2.ZERO
+	var facing:=Vector2.RIGHT
+	var lift:=0.0
+	var planted:=true
+
+var soles:Array[Sole]=[]
+var center:=Vector2.ZERO
+var active:=false
+var air:=false
+var scale:=1.0
+var paws:=false
+var leg:=0
+var t:=0.0
+var duration:=0.0
+var moving:=false
+var swing:=0.0
+var transfer:=0.0
+var rise:=0.0
+var direction:=Vector2.ZERO
+var cloth:=Vector2.ZERO
+var cloth_rate:=Vector2.ZERO
+var step_lift:=0.0
+
+func home(i:int, axis:Vector2, wind:float, brace:float, stance:=1.0) -> Vector2:
+	var k:=1.0 if i%2==0 else -1.0
+	var width:=axis.rotated(PI*0.5)
+	if paws:
+		var end:=1.0 if i<2 else -1.0
+		return scale*(axis*end*(28.0-6.0*wind)+width*19.0*k)
+	var fore:=-4.5+k*(3.8*stance+5.0*wind+11.0*brace)
+	var half_width:=lerpf(6.2,10.2,stance)
+	return scale*(axis*fore+width*(half_width+4.0*wind+2.5*brace)*k)
+
+func reset(p:Vector2, axis:Vector2, size:float, four:bool, salt:int):
+	scale=size
+	paws=four
+	center=p
+	leg=salt%2
+	soles.clear()
+	for i in (4 if paws else 2):
+		var f:=Sole.new()
+		f.ground=p+home(i,axis,0,0)
+		f.facing=axis
+		soles.append(f)
+	duration=0
+	moving=false
+	active=true
+	air=false
+	swing=0
+	t=0
+	transfer=0
+	rise=0
+	direction=Vector2.ZERO
+	cloth=axis
+	cloth_rate=Vector2.ZERO
+
+func pair(i:int) -> int:
+	return i if i<2 else (3-i)
+
+func update(p:Vector2, axis:Vector2, airborne:bool, wind:float, brace:float, stride:float, pace:float):
+	var delta:=p-center
+	center=p
+	var speed:=delta.length()
+	var lead:=stride*0.25
+	var travelling:=speed>0.42
+	var impulse:=delta.limit_length(pace*1.22)
+	direction=direction.lerp(impulse,0.31 if travelling else 0.52)
+	# A short damped inertial chain, driven by direction and actual displacement.
+	# Ribbon/hair lag survives a sudden reversal but cannot overshoot infinitely.
+	var target:=axis*0.71+direction.limit_length(pace)*(0.76/maxf(1,pace))
+	cloth_rate=(cloth_rate+(target-cloth)*0.145)*0.66
+	cloth=(cloth+cloth_rate).limit_length(1.57)
+	if airborne:
+		air=true
+		for f in soles: f.planted=false
+		return
+	if air or speed>lead*1.62:
+		# A landing and an explicit warp have no connecting walk cycle.
+		for i in soles.size():
+			var f:=soles[i]
+			f.ground=center+home(i,axis,wind,brace)
+			f.facing=axis
+			f.planted=true
+			f.lift=0
+		moving=false
+		air=false
+		t=0
+		direction=Vector2.ZERO
+		swing=0
+		transfer=0
+		rise=0
+		return
+	var stance:=1.0-smoothstep(0.45,2.2,direction.length())
+	var errors:=[0.0,0.0]
+	for i in soles.size():
+		var f:=soles[i]
+		var error:=f.ground.distance_to(center+home(i,axis,wind,brace,stance))
+		var j:=pair(i)
+		errors[j]=maxf(errors[j],error)
+	if not moving:
+		# Idle only shuffles to resolve a real offset, never to chase a phase.
+		if travelling or maxf(errors[0],errors[1])>4.3*scale:
+			if not travelling or absf(errors[1]-errors[0])>lead*1.35:
+				leg=0 if errors[0]>errors[1] else 1
+			var rate:=maxf(speed,direction.length())
+			duration=clampf(lead*2.0/maxf(0.1,rate),6.0,lead*2.50/maxf(pace,1)) if travelling else 6.0
+			if wind>0.24 or brace>0.25:duration=minf(6.0,duration)
+			step_lift=clampf(5.5+rate/pace*8.0,5.0,13.5)*scale
+			moving=true
+			t=0.0
+			for i in soles.size():
+				if pair(i)!=leg: continue
+				var f:=soles[i]
+				f.start=f.ground
+				f.planted=false
+	if moving:
+		var debt:=smoothstep(lead*0.62,lead*1.28,errors[1-leg])
+		var advance:=maxf(1.0/duration, speed/(lead*2.0)) if travelling else maxf(0.19,1.0/duration)
+		t=minf(1.0,t+maxf(advance,debt*0.46))
+		var follow:=direction*minf(duration*0.55,lead*1.05/maxf(0.1,direction.length()))
+		if wind>0.35 or brace>0.33:follow*=0.61
+		for i in soles.size():
+			if pair(i)!=leg: continue
+			var f:=soles[i]
+			var rest:=center+home(i,axis,wind,brace,stance)
+			var aim:=rest+follow.limit_length(lead*1.05)
+			var toe_direction:=axis.lerp(direction.normalized(),0.23 if travelling else 0.0).normalized()
+			f.facing=Vector2.from_angle(lerp_angle(f.facing.angle(),toe_direction.angle(),0.32+t*0.68))
+			f.ground=f.start.lerp(aim,smoothstep(0.04,0.97,t))
+			f.lift=sin(PI*t)*(1.28-0.54*t)*step_lift
+			if t>=1.0:
+				f.planted=true
+				f.lift=0.0
+		if t>=1.0:
+			moving=false
+			leg=1-leg
+	var opposition:=clampf((soles[0].ground-soles[1].ground).dot(direction.normalized())/(lead*1.56),-1,1)
+	swing=lerpf(swing,opposition,0.47)
+	var handover:=sin(t*PI) if moving else 0.0
+	transfer=lerpf(transfer,handover*(-1 if leg==0 else 1),0.44)
+	rise=lerpf(rise,handover,0.59)
