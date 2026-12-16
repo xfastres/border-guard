@@ -44,6 +44,23 @@ public partial class Game
             score[Cue.Hurt].Stream is AudioStreamWav wound &&
             wound.Data.AsSpan().SequenceEqual(StrikeVoices.Synthesize(StrikeVoices.Wound)),
             "charm or wound fell back to the old pitched drum");
+        var rain=(AudioStreamWav)score[Cue.Rain].Stream;
+        Demand(rain.GetLength() is >.24 and <.31 && rain.Data[^2]==0 && rain.Data[^1]==0,
+            "Rain sustains the old long ringing roof beyond the action");
+        Demand(WarningRoom(0)==1 && WarningRoom(.310f)==1 &&
+            WarningRoom(.38f) is >.38f and <.6f && WarningRoom(.451f)==0,
+            "warning mix did not release cleanly after the phrase");
+        warningCueAt=elapsed;
+        edgeAir.VolumeDb=airDry-AirRoomDb;
+        edgeContact.VolumeDb=contactDry-ContactRoomDb;
+        QuietArticulations(false); // the pause/mute path, not a full restart
+        bool cleanPause=float.IsNegativeInfinity(warningCueAt) &&
+            edgeAir.VolumeDb==airDry && edgeContact.VolumeDb==contactDry;
+        warningCueAt=elapsed;
+        RefreshScoreRoom(); // no active warning stream: its window cannot linger
+        bool cleanStop=float.IsNegativeInfinity(warningCueAt);
+        GD.Print($"LOOM ROOM pause={cleanPause} stopped={cleanStop}");
+        Demand(cleanPause && cleanStop,"a stopped warning still owns the mix");
         GD.Print($"LOOM MIX paired={bank.Count} lanes=2 return={quietest:F1}");
     }
 

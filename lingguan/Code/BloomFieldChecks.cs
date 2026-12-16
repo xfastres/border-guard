@@ -112,6 +112,7 @@ public partial class Game
         lineage=savedLineage;
         GD.Print("BLOOM FIELD PASS opening=2 forks=2 counter=1 saves=1 sidegrade=1");
         CheckVowRain();
+        CheckThunderShop();
     }
 
     void CheckChargedKill()

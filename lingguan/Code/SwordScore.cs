@@ -74,6 +74,7 @@ public partial class Game
             speaker.PitchScale=cue is Cue.Arc or Cue.Disc or Cue.Rain ? 1f :
                 1f+.012f*(((variation*5+(int)cue*3)%7)-3);
             speaker.Play();
+            if(FrostRoad && (cue is Cue.Arc or Cue.Disc))CueWarningRoom();
         }
         if(swordTape)GD.Print($"SCORE t={clockTick} cue={cue} take={variation} origin={origin}");
     }

@@ -137,6 +137,8 @@ public partial class Game
     {
         1=>"任选一佩 · 本局有效，重来可换",
         10 or 20=>"破境不耗银 · 三选一，此行常驻",
+        _ when bloom.School==1 && buildOffers.Contains(Card.Resonance)
+            =>$"持银 {gold}  ·  只取一项  ·  取诀放弃{(hp<PlayerHealth ? $"茶疗 {bloom.RestHealth}" : "茶钱 6 银")}",
         _=>$"持银 {gold}  ·  每进一阶多 10 银  ·  歇脚不耗银"
     };
     string BuildStatus
@@ -149,7 +151,7 @@ public partial class Game
             return (bloom.School switch
             {
                 0=>echoTarget!=null ? "回锋 · 待发" : "回锋 · 末式",
-                1=>bloom.Sparks==2 ? "鸣雷 · 下剑引雷" : $"鸣雷 {bloom.Sparks}/3",
+                1=>bloom.Sparks==2 ? (bloom[Card.Resonance]>0 ? "下剑引雷 · 可连三敌" : "鸣雷 · 下剑引雷") : $"鸣雷 {bloom.Sparks}/3",
                 2=>"燃灯 · 闪反",
                 _=>bloom.Opening!=Bloom.Vow.Plain ? $"{VowName(bloom.Opening)} · 万剑" : "素剑 · 破阵结佩"
             })+mark;
@@ -164,7 +166,9 @@ public partial class Game
         var (title,a,b)=BuildCopy(c,r);
         string rank=r>1 ? $" · {r}阶" : "";
         string cost=price==0 ? "" : $"  {price}银"+(BuildAvailable(index) ? "" : $" 缺{price-gold}");
-        return $"{index+1}  {title}{rank}{cost}\n{a}\n{b}";
+        string detail=c==Card.Resonance && bloom.School==1
+            ? "\n连川：E 中两敌减冷却" : "";
+        return $"{index+1}  {title}{rank}{cost}\n{a}\n{b}{detail}";
     }
 
     (string title,string trigger,string payoff) BuildCopy(Card c,int r)=>c switch
@@ -181,7 +185,7 @@ public partial class Game
             Card.Ferry=>("渡雪","重击或末剑命中",$"闪避冷却减 {r*.15f:0.00} 秒"),
             Card.Grace=>("花饮","重击或末剑命中",$"回 {3*r} 血 · 每战两次"),
             Card.Resonance when bloom.School==0=>("鸣玉","回锋追斩命中",$"万剑冷却减 {r*.35f:0.00} 秒"),
-            Card.Resonance when bloom.School==1=>("霆裂","强化鸣雷佩",$"每道电弧伤害 +{r*10}"),
+            Card.Resonance when bloom.School==1=>("霆裂","下剑引雷：K 或第四剑",$"每道 +{r*10} 伤 · 聚敌可接第三"),
             Card.Resonance=>("灯芯","强化燃灯佩",$"每层灯 E 基础 +{12*r}"),
             Card.Whet=>("磨锋","连剑四式",$"每式伤害 +{3*r}"),
             Card.Crane=>("鹤归","重击或末剑命中","霜羽再穿两敌 · 各 28"),

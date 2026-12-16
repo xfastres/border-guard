@@ -73,6 +73,7 @@ internal sealed class Bloom
     public int RainDamage=>((128+Charge*(8*(this[Card.Gather]+this[Card.Torrent])+
         (School==2 ? 24+12*this[Card.Resonance] : 0))+76*this[Card.Deluge])*RainPercent+50)/100;
     public int BoltDamage=>24+(School==1 ? 10*this[Card.Resonance] : 0);
+    public bool StormRelay(bool heavy,bool final)=>School==1 && this[Card.Resonance]>0 && (heavy || final);
     public float RainRecovery=>.5f*this[Card.Ripple];
     public float RainCooldown=>7f-1.6f*this[Card.Moon]-(Tier>=4 ? .45f : 0);
     public int RestHealth=>Tier>=2 ? 55 : 40;

@@ -5,14 +5,14 @@ using Godot;
 // a hit, cooldown or rule: pause/reset can discard all of them safely.
 internal static class StrikeVoices
 {
-    public const int Jade=0,Storm=1,Ember=2,Silk=3,Shell=4,Split=5,Crowd=6,Wound=7,Total=8;
+    public const int Jade=0,Storm=1,Ember=2,Silk=3,Shell=4,Split=5,Crowd=6,Wound=7,Rain=8,Total=9;
     public const int Rate=24000;
     public static byte[] Synthesize(int id)
     {
         int count=id switch
         {
             Jade=>7488, Storm=>5520, Ember=>6672, Silk=>2880,
-            Shell=>3984, Split=>6096, Crowd=>5088, Wound=>5280,
+            Shell=>3984, Split=>6096, Crowd=>5088, Wound=>5280, Rain=>6912,
             _=>throw new ArgumentOutOfRangeException(nameof(id))
         };
         var samples=new float[count];
@@ -30,7 +30,7 @@ internal static class StrikeVoices
             float raw=(seed>>8)*(1f/8388608f)-1;
             low+=.090f*(raw-low);
             mid+=.52f*(raw-mid);
-            if(id is Split or Wound)
+            if(id is Split or Wound or Rain)
             {
                 baseband+=.021f*(raw-baseband);
                 grain+=.293f*(raw-grain);
@@ -80,6 +80,16 @@ internal static class StrikeVoices
                     +.23f*fiber*Breath(t-.038f,23,71)
                     +.20f*Sweep(t-.002f,171,0)*Breath(t-.002f,61)
                     +.12f*Sweep(t-.006f,243,0)*Breath(t-.006f,51),
+                // One cast: the lift and three uneven sheets of falling air,
+                // not a ring per enemy. Damped reed beneath the brush, no
+                // repeating bell on the impacts or tail past the next guard.
+                Rain=>2.65f*(low-baseband)*Breath(t,17,104)
+                    +1.42f*(grain-low)*Breath(t-.024f,51,555)
+                    +1.26f*(grain-low)*Breath(t-.076f,42,417)
+                    +.76f*fiber*Breath(t-.118f,42,448)
+                    +.83f*(low-baseband)*Breath(t-.147f,26,137)
+                    +.14f*Sweep(t-.034f,633,-715)*Breath(t-.034f,23,108)
+                    +.12f*Sweep(t-.079f,824,-901)*Breath(t-.079f,30,132),
                 _=>fiber*(Breath(t,64,1240)+.77f*Breath(t-.019f,53)
                         +.61f*Breath(t-.048f,47))
                     +1.66f*low*Breath(t-.024f,25)
@@ -89,7 +99,7 @@ internal static class StrikeVoices
             peak=Math.Max(peak,Math.Abs(samples[i]));
         }
         var data=new byte[2*count];
-        float norm=(id is Jade or Storm or Ember?4800f:id==Wound?5540f:4050f)/Math.Max(.01f,peak);
+        float norm=(id is Jade or Storm or Ember?4800f:id==Wound?5540f:id==Rain?5240f:4050f)/Math.Max(.01f,peak);
         for(int i=0;i<count;i++)
         {
             int value=(int)MathF.Round(samples[i]*norm);
@@ -104,6 +114,7 @@ public partial class Game
 {
     readonly AudioStreamPlayer[] articulations=new AudioStreamPlayer[StrikeVoices.Ember+1];
     readonly float[] accentReady=new float[StrikeVoices.Ember+1];
+    readonly float[] accentDry=new float[StrikeVoices.Ember+1];
     readonly int[] accentTake=new int[StrikeVoices.Ember+1];
 
     void PrepareArticulations()
@@ -130,6 +141,7 @@ public partial class Game
         edgeAir.Stop();edgeContact.Stop();
         foreach(var source in articulations)
             if(source.Playing)source.Stop();
+        ResetScoreRoom();
         if(!reset)return;
         Array.Clear(accentReady);Array.Clear(accentTake);
     }
@@ -145,17 +157,20 @@ public partial class Game
         int overlapping=0;
         for(int j=0;j<articulations.Length;j++)
             if(j!=id && articulations[j].Playing)overlapping++;
-        source.VolumeDb=db-2.35f*overlapping;
+        accentDry[id]=db-2.35f*overlapping;
+        source.VolumeDb=accentDry[id]-AccentRoomDb*CurrentScoreRoom;
         source.PitchScale=pitch*(1+.011f*((take*3+id*5)%9-4));
         source.Play();
         if(swordTape)GD.Print($"ARTICULATION t={clockTick} voice={id} take={take}");
     }
 
     // 0: 回锋 1: 鸣雷 2: 燃灯. Called only from a real build activation.
-    void PlayBuildAccent(int style)
+    void PlayBuildAccent(int style,bool relayed=false)
     {
         if(style is <0 or >2)return;
-        PlayAccent(style,style==StrikeVoices.Storm?.127f:.172f,-2.6f,1);
+        // The actual extra hop bends the same single crack lower. It does
+        // not layer another bang over a nearby warning or a quiet setting.
+        PlayAccent(style,style==StrikeVoices.Storm?.127f:.172f,-2.6f,relayed?.89f:1f);
     }
     static float RoadLevel(Cue cue)=>cue switch
     {

@@ -129,7 +129,7 @@ public partial class Game
         if(campaignCheck){CheckCampaign();return;}
         if(swordVerifying){if(FrostRoad)CheckFrostRoad();else CheckSword();return;}
         if(paused)return;
-        if(FrostRoad)TickJade(dt);
+        if(FrostRoad){RefreshScoreRoom();TickJade(dt);}
         StepFX(dt);
         if(campaignTape){FilmCampaign(dt);return;}
         if(FrostRoad && swordTape){FilmFrost(dt);return;}

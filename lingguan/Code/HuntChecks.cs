@@ -71,6 +71,24 @@ public partial class Game
                 Demand(releases==1 && rear.Warning==null && NextIntent(rear).Radius<=1.65f &&
                     hp==PlayerHealth-(answer==HuntAnswer.Stand?16:0) &&
                     (rear.OpenTime>0)==(answer!=HuntAnswer.Stand),"first frost contact or punish failed");
+            if(answer==HuntAnswer.Walk)
+            {
+                // A whiffed tail is a real, planted recovery step on the
+                // frozen cast line. It brings the open wolf into reach,
+                // not another active hit or a longer counter countdown.
+                float life=hp,open=rear.OpenTime;
+                int pattern=rear.Pattern;
+                float driven=0;
+                for(int i=0;i<18;i++)
+                {
+                    Step(dt,V.Zero,toward,false,false,0);
+                    driven+=rear.GaitTravel.Dot(m.Forward);
+                }
+                Demand(driven>.86f && driven<2f && rear.Mark==m && rear.Pattern==pattern &&
+                    Math.Abs(rear.OpenTime-(open-18*dt))<.005f && hp==life,
+                    "missed rift did not commit a planted recovery step");
+                GD.Print($"RIFT RECOVERY seed={seed} committed={driven:F2} open={rear.OpenTime:F2}");
+            }
             GD.Print($"RIFT test seed={seed} answer={answer} releases={releases} hp={hp} kill={rear.Hp<=0}");
         }
         CampaignBattle=previous;

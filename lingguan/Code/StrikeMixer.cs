@@ -7,6 +7,44 @@ public partial class Game
     // A charm borrowing Rise/Turn still goes through its own existing voice.
     AudioStreamPlayer edgeAir=null!,edgeContact=null!;
     readonly Dictionary<Cue,AudioStreamWav[]> contactTakes=new();
+    float warningCueAt=float.NegativeInfinity,airDry,contactDry;
+    const float AirRoomDb=4.8f, ContactRoomDb=5.9f, RainRoomDb=3.7f, AccentRoomDb=3.5f;
+
+    // Only the short warning phrase owns this space, not the entire attack
+    // wind-up. Keep the warning, release, hurt, feet, room tone and UI dry.
+    static float WarningRoom(float age)=>1-Mathf.SmoothStep(.310f,.450f,age);
+    float CurrentScoreRoom=>WarningRoom(elapsed-warningCueAt);
+
+    void CueWarningRoom()
+    {
+        warningCueAt=elapsed;
+        RefreshScoreRoom(); // catch tails already playing on this same tick
+    }
+    void RefreshScoreRoom()
+    {
+        if(warningCueAt==float.NegativeInfinity)return;
+        if(phase!=Phase.Battle || !(score[Cue.Arc].Playing || score[Cue.Disc].Playing))
+        {
+            ResetScoreRoom();
+            return;
+        }
+        float room=CurrentScoreRoom;
+        ApplyScoreRoom(room);
+        if(room<=0)warningCueAt=float.NegativeInfinity;
+    }
+    void ResetScoreRoom()
+    {
+        warningCueAt=float.NegativeInfinity;
+        ApplyScoreRoom(0);
+    }
+    void ApplyScoreRoom(float room)
+    {
+        edgeAir.VolumeDb=airDry-room*AirRoomDb;
+        edgeContact.VolumeDb=contactDry-room*ContactRoomDb;
+        score[Cue.Rain].VolumeDb=RoadLevel(Cue.Rain)-room*RainRoomDb;
+        for(int i=0;i<articulations.Length;i++)
+            articulations[i].VolumeDb=accentDry[i]-room*AccentRoomDb;
+    }
 
     void PrepareStrikeMix()
     {
@@ -36,6 +74,11 @@ public partial class Game
         {
             MixRate=StrikeVoices.Rate,Format=AudioStreamWav.FormatEnum.Format16Bits,
             Data=StrikeVoices.Synthesize(StrikeVoices.Wound)
+        };
+        score[Cue.Rain].Stream=new AudioStreamWav
+        {
+            MixRate=StrikeVoices.Rate,Format=AudioStreamWav.FormatEnum.Format16Bits,
+            Data=StrikeVoices.Synthesize(StrikeVoices.Rain)
         };
         foreach(var cue in new[]{Cue.Fold,Cue.Drop,Cue.Press})
             score[cue].Stream=PressTake(cue,Dry(cue),[]);
@@ -107,10 +150,12 @@ public partial class Game
     {
         var source=score[cue];
         if(!FrostRoad)return source;
+        if(cue==Cue.Rain)source.VolumeDb=RoadLevel(cue)-RainRoomDb*CurrentScoreRoom;
         if(origin==nameof(PlayAir))
         {
             edgeAir.Stream=source.Stream;
-            edgeAir.VolumeDb=source.VolumeDb;
+            airDry=source.VolumeDb;
+            edgeAir.VolumeDb=airDry-AirRoomDb*CurrentScoreRoom;
             return edgeAir;
         }
         if(origin!=nameof(PlayContact))return source;
@@ -119,7 +164,8 @@ public partial class Game
         if(cue==Cue.Scale)return null;
         int take=stroke.Armour?2:stroke.Count>1?1:0;
         edgeContact.Stream=contactTakes[cue][take];
-        edgeContact.VolumeDb=source.VolumeDb-(ThreatNear(stroke.Point)?1.7f:0);
+        contactDry=source.VolumeDb-(ThreatNear(stroke.Point)?1.7f:0);
+        edgeContact.VolumeDb=contactDry-ContactRoomDb*CurrentScoreRoom;
         if(swordTape)GD.Print($"ARTICULATION t={clockTick} cue={cue} material={take}");
         return edgeContact;
     }

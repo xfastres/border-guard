@@ -15,6 +15,25 @@ public partial class Game
         rear.Delay=.033f;
     }
 
+    // Let the W3 rear wolf spend its unsuccessful lunge in two or three
+    // actual gait steps into the line it committed to. The hit footprint,
+    // damage, rest and counter timer were already settled at release.
+    bool MissedRiftStep(Foe f,float dt,out V stride)
+    {
+        stride=V.Zero;
+        if(!f.Plan.RearCall || f.Pattern!=1 || f.Mark.RiftHalf<=0 || f.OpenTime<=0)return false;
+        float spent=f.Intent.Rest-f.Delay;
+        const float first=.11f,last=.54f;
+        if(spent>=last)return false;
+        float pace=5.31f*Mathf.SmoothStep(first,.20f,spent)*(1-Mathf.SmoothStep(.39f,last,spent));
+        var direction=f.Mark.Forward;
+        f.Angle=MathF.Atan2(direction.Z,direction.X);
+        var before=f.Position;
+        f.Position=Limits(before+direction*(pace*dt));
+        stride=f.Position-before;
+        return true;
+    }
+
     void BreakRift(Danger m)
     {
         Note(Cue.Claw);

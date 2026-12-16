@@ -142,6 +142,7 @@ public partial class Game
 
     V EncounterStep(Foe f,V goal,float turn,float dt)
     {
+        if(MissedRiftStep(f,dt,out var follow))return follow;
         if(f.Boss && f.Plan.Battle==20 && f.Plan.Bank==0 && FloodGate)
             f.Plan=f.Plan with {Bank=TideSign>0?1:-1};
         var next=NextIntent(f);

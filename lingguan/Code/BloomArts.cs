@@ -17,14 +17,14 @@ public partial class Game
     // The primary target may have died to this very sword. A dead anchor can
     // spark a short hop but never consumes damage, nor can an unborn sentry.
     static bool BloomTarget(Foe f)=>f.Hp>0 && !f.Post.HasValue && f.Arrival<=0;
-    Foe? BloomNeighbour(Foe origin)
+    Foe? BloomNeighbour(Foe origin,Foe? except=null)
     {
         const float range=4.6f;
         float shortest=range*range;
         Foe? selected=null;
         foreach(var target in foes)
         {
-            if(target==origin || !BloomTarget(target))continue;
+            if(target==origin || target==except || !BloomTarget(target))continue;
             float d=origin.Position.DistanceSquaredTo(target.Position);
             if(d>shortest)continue;
             shortest=d;
@@ -33,22 +33,30 @@ public partial class Game
         return selected;
     }
 
-    void BloomChain(Foe anchor,int damage,int style,bool split)
+    void BloomChain(Foe anchor,int damage,int style,bool split,bool relay=false)
     {
         var other=BloomNeighbour(anchor);
         var first=split && BloomTarget(anchor) ? anchor : other ?? anchor;
         if(!BloomTarget(first))return;
+        var second=split && first==anchor ? other : null;
+        // A dead sword target still launches from the old nearby fallback.
+        // A paid strong release adds only one hop; it never loops to the
+        // first target, changes normal jumps, or charges another swing.
+        var third=relay ? BloomNeighbour(second??first,first) : null;
         var from=hero.Position;
-        void HitOnce(Foe f)
+        void HitOnce(Foe f,bool extended=false)
         {
-            Hurt(f,damage,from.DirectionTo(f.Position));
-            BloomTrace(from,f.Position,style);
-            from=f.Position;
+            var foot=f.Position;
+            bool contested=extended && RelayCrossesWarning(from,foot);
+            Hurt(f,damage,from.DirectionTo(foot));
+            if(!contested)BloomTrace(from,foot,style,relay:extended);
+            from=foot;
         }
         HitOnce(first);
-        if(split && first==anchor && other!=null)HitOnce(other);
-        PlayBuildAccent(style);
-        if(CampaignTesting)GD.Print($"BLOOM-CHAIN style={style} damage={damage} fork={split && first==anchor && other!=null}");
+        if(second!=null)HitOnce(second);
+        if(third!=null)HitOnce(third,true);
+        PlayBuildAccent(style,third!=null);
+        if(CampaignTesting)GD.Print($"BLOOM-CHAIN style={style} damage={damage} fork={second!=null} relay={third!=null} targets={1+(second!=null?1:0)+(third!=null?1:0)}");
     }
 
     void HealBloom(int amount)
@@ -67,7 +75,7 @@ public partial class Game
         if(heavy || final)dashCd=Math.Max(0,dashCd-.15f*bloom[Card.Ferry]);
         if(!heavy && final && bloom[Card.Twin]>0)heavyCd=0;
         HealBloom(pulse.Recovery);
-        if(pulse.Lightning)BloomChain(nearest,bloom.BoltDamage,1,true);
+        if(pulse.Lightning)BloomChain(nearest,bloom.BoltDamage,1,true,bloom.StormRelay(heavy,final));
         else if(bloom.School==1)BloomCharge(nearest.Position,bloom.Sparks);
         if(pulse.Shard)BloomChain(nearest,26*bloom[Card.Flare],0,false);
         if(pulse.Crane)BloomChain(nearest,28,0,true);
@@ -147,10 +155,26 @@ public partial class Game
         }
     }
 
-    void BloomTrace(V from,V foot,int style,bool rain=false)
+    bool RelayCrossesWarning(V from,V foot)
+    {
+        V line=foot-from;line.Y=0;
+        float span=Math.Max(.0001f,line.LengthSquared());
+        foreach(var foe in foes)
+        {
+            if(foe.Wind<=0 || foe.Warning==null)continue;
+            var delta=foe.Mark.Center-from;delta.Y=0;
+            var near=delta-line*Math.Clamp(delta.Dot(line)/span,0,1);
+            float margin=foe.Mark.Radius+.30f;
+            if(near.LengthSquared()<=margin*margin)return true;
+        }
+        return false;
+    }
+
+    void BloomTrace(V from,V foot,int style,bool rain=false,bool relay=false)
     {
         if(simple || swordVerifying || effects.Count>108 ||
-           ThreatNear(foot) || ThreatNear(from.Lerp(foot,.5f)))return;
+           ThreatNear(foot) || ThreatNear(from.Lerp(foot,.5f)) ||
+           relay && RelayCrossesWarning(from,foot))return;
         var side=camera.GlobalBasis.X;
         var up=camera.GlobalBasis.Y;
         var target=foot+up*.78f;
@@ -160,7 +184,13 @@ public partial class Game
         void Thread(V a,V handle,V b,float width,Color tint,float duration,V drift)
         {
             var line=RibbonMesh(a,handle,b,width,tint);
-            Animate(line,duration,t=>{line.Transparency=t*t;line.Position=drift*t;});
+            if(relay && line.Mesh.SurfaceGetMaterial(0) is BaseMaterial3D material)
+                material.RenderPriority=-2;
+            Animate(line,duration,t=>
+            {
+                if(relay && line.Visible && RelayCrossesWarning(from,foot))line.Hide();
+                line.Transparency=t*t;line.Position=drift*t;
+            });
         }
         if(style==1)
         {
