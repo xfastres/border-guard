@@ -1,32 +1,43 @@
-# 失落灵关 · 霜关残照 W1–W5
+# 失落灵关 · 源码审查版
 
-解压完整发行包，保留程序、PCK 和 data 文件夹在一起。Windows 启动 Lingguan.exe，Linux 启动 Lingguan.x86_64。内附中文宋体子集及授权。
+本目录是新战役源码，**不含仅供私下验机的项目图集、骨骼与音频**。没有持有者提供的配套 ZIP 无法启动，不要将此检出当公开试玩。已获授权的人按下列命令把私有原件装到**新检出**，不给 Git 添加这些资源，也不会自动联网。私有 ZIP 放在项目目录外。
 
-**先按 1 建引雷塔，Enter 开战。** 在阵楼附近挥剑，拦截冲向下方玉碑关印的赤甲兵。躲开红色预警，剑修或关印归零即失败。
+```sh
+cd lingguan
+python3 tools/install_runtime.py /path/to/Lingguan-owner-runtime.zip
+# Windows 若无 python3，可用 py -3 tools/install_runtime.py <ZIP 路径>
+# 不传 ZIP 时，只检查是否已齐全，不改文件。
+```
 
-- WASD 移动，指针瞄准，左键/J 可按住连攻，T 切换自动普攻，右键/K 重击，空格闪避，E 万剑。
-- 布阵时点击石基选中（升起金旗）或按 Tab 切换，1/2/3 建造，原位同键进化。引雷塔响应重击，照影台复制范围斩，熔火炉点燃并累计爆破。进入约 6.5 米范围才联动。
-- 波间按 1/2/3 选秘法。守过首波后在结算界面选一座阵楼留阵，下一局首次建造前按 B 切换。通关点亮一盏永久关灯，最多三盏。只保存设置、蓝图和关城进度，未完成局不存档。存档为 user://pass.cfg。
-- Esc 暂停和设置，F11 或 Alt+Enter 切换窗口与上次全屏模式。测试窗口模式时关闭编辑器内嵌运行。
+校验通过后再导入 Godot 4.7.2 **.NET**，不要提前用编辑器打开资源未齐的目录。
 
-## 编辑与构建
 
-使用 Godot 4.7.2 **.NET**、.NET 8 SDK 及同版本 Mono 导出模板。在本目录执行以下命令，godot 指 .NET 版可执行文件。首次还原需要 NuGet 或编辑器附带的 nupkgs。导出前创建目标文件夹。
+俯视角动作肉鸽。正式入口是 `FrostRoad.tscn`，不是旧 `Main.tscn` 布塔演练。战役目前接有三地三十战、局内构筑和跨局传承；本分支是开发源码，编译和脚本回放不代表画面、手感或发行验收通过。
+
+## 起局
+
+用 **Godot 4.7.2 .NET** 导入本目录的 `project.godot`，安装 **.NET 8 SDK**，按 F5 运行主场景。编辑器及 SDK 缺失或版本不符时不要用普通 Godot 灰色运行按钮代替。导出版须解压整个目录，保留程序、游戏数据和 .NET 运行文件；Windows 启动 `Lingguan.exe`，Linux 启动 `Lingguan.x86_64`。
+
+- WASD 移动。J／左键四连，K／右键重击，Space 闪步，E 万剑。T 切换自动连击，F3 切换伤害数字。
+- 路口用 F 或 Enter 接敌。首战后按 1／2／3 或点击拿第一枚玉佩；普通战后 F 看剑诀，Enter 免费歇脚赶路。十战关底领奖后亲自走出关口。见 [剑路、剑诀与余烬](BUILD-ROUTES.md)。
+- Esc 暂停、查看已学剑诀及设置。F11 切换全屏。正常退出会保留上一驿印的构筑与进度，本战从安全点重来；R 需要确认才放弃当前旅程。不要为了更新删掉用户存档目录。
+
+## 构建与验证
+
+在本目录用 Python 3 调同版 Godot .NET。手动设置 `GODOT_MONO` 或 `DOTNET_ROOT` 时要指向各自可执行文件、安装目录；普通 Godot 不支持。
 
 ```sh
 dotnet build Lingguan.csproj
-godot --headless --import
-godot --editor Main.tscn
-godot --headless -- --verify
-godot --headless --export-release "Windows Desktop" ../release/Lingguan-win/Lingguan.exe
-godot --headless --export-release Linux ../release/Lingguan-linux/Lingguan.x86_64
+python3 verify-campaign.py check --out ../campaign-check
 ```
 
-在 Main.tscn 中打开 Pass 相机预览查看完整构图。角色和六个石基可在 3D 视图移动，根节点暴露战斗参数与 Waves 顺序。Scenes/Hud.tscn 在 2D 视图编辑，临时显示 Options、Draft 或 Fight 查看其他状态。Data/Light、Heavy 调整攻击时序，Data/W1–W5 调整敌群。
+首次还原使用 NuGet 或编辑器内的配套离线源。验证命令隔离本机存档；它跑旧短战回归、30 战状态和存档检查、三个流派与低特效的正式开局。30 战状态检查会以夹具跳过部分战斗，不是通关录像。带可用图形输出的机器才运行：
 
-## 霜关美术版
+```sh
+python3 verify-campaign.py film --school storm --compare --out ../campaign-film
+```
 
-- Scenes/Pass.tscn 将 art/Frost/Pass.png 投影到 Court 和 Gatehouse 两个面，配合风雪和灯光变化。固定机位以 25° 俯角设计。关楼、山脊与树枝合绘在画中，不能逐栋移动。大幅改镜头时需重新校准 InkWash 的投影。材质的 Lightness、Gust 控制明度和风动。
-- Scenes/Actor.tscn 和 Socket.tscn 共用 Figure 材质与 Footing 脚本。换动作图集时一并调整 Code/Combat.cs 中的裁切、偏移及 Code/Footing.cs 中的鞋底锚点。Omen 使用与判定相同的半径和方向。
-- F5 试玩。--verify 使用临时存档跳过音画。图形运行参数 `--resolution 1920x1080 --fixed-fps 60 -- --gallery` 会在 user:// 写入布阵、交战、首领、选牌等 PNG，固定随机种子并跳转到指定波次，在两次绘制之间批量推进 60 Hz 战斗。它会覆盖同名截图，不会读写正常存档。
-- 生成图及字体来源见 art/Frost/Provenance.txt。字体子集只覆盖当前文案，增加文字后需要扩充字符集。引擎授权 https://godotengine.org/license/
+实机录制与实时帧时间是两项证据；容器的 60 FPS 不能证明设备上不卡顿。固定步长、裁切和低特效都不允许改变战斗判定。若需改中文文案，按 [字体许可](art/Frost/OFL.txt) 使用 `python3 tools/ui_font.py` 验字，不能依赖测试机装了中文字体。
+
+
+此精简树的验机范围仅为 FrostRoad 战役和 `--road-check`，未启用的旧十六帧和八向动作样板已归档，不支持 `--sword-tape`。如果与旧版并列保存，可把本项目放到任意新目录；不得覆盖旧 `lingguan`、存档或发行包。

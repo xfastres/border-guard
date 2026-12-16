@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource path="res://Main.tscn" type="PackedScene" id="1_parent"]
+
+[node name="FrostRoad" instance=ExtResource("1_parent")]
+FrostRoad = true

@@ -1310,6 +1310,28 @@ offset_bottom = 207
 mouse_filter = 2
 theme_override_styles/panel = SubResource("empty")
 
+[node name="BloomRecap" parent="Screen/Options/OptionsBox" type="Label"]
+unique_name_in_owner = true
+offset_top = -159
+offset_right = 944
+offset_bottom = -24
+mouse_filter = 2
+theme_override_font_sizes/font_size = 22
+theme_override_constants/line_spacing = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BloomLegacy" parent="Screen/Options/OptionsBox" type="Label"]
+unique_name_in_owner = true
+offset_top = 422
+offset_right = 944
+offset_bottom = 496
+mouse_filter = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.66, 0.83, 0.82, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="OptionsTitle"  parent="Screen/Options/OptionsBox" type="Label"]
 unique_name_in_owner = true
 anchor_left = 0
@@ -1438,7 +1460,7 @@ offset_left = 0
 offset_top = 0
 offset_right = 0
 offset_bottom = 0
-color = Color(0.025,0.048,0.058,0.86)
+color = Color(0.045,0.064,0.074,0.73)
 visible = false
 
 [node name="DraftBox"  parent="Screen/Draft" type="Panel"]

@@ -3,6 +3,8 @@ using V = Godot.Vector3;
 
 public partial class Game : Node3D
 {
+    [Export] public bool FrostRoad { get; set; }
+    [Export] public bool SwordReview { get; set; }
     [Export] public Godot.Collections.Array<Wave> Waves { get; set; } = new();
     [Export] public Impact Light { get; set; } = null!;
     [Export] public Impact Heavy { get; set; } = null!;
@@ -15,7 +17,7 @@ public partial class Game : Node3D
     [Export] public int UpgradePrice { get; set; } = 95;
     [Export] public float AuraRange { get; set; } = 6.5f;
 
-    enum Phase { Plan, Battle, Draft, End }
+    enum Phase { Plan, Battle, Draft, End, Departure }
     enum Enemy { Soldier, Wolf, Mage, General }
     enum Tower { None, Thunder, Echo, Ember }
     enum Art { Conduct, Twin, Inferno, PhaseStep, Harvest, Storm, Edge, Pursuit }
@@ -36,7 +38,24 @@ public partial class Game : Node3D
         public bool Siege = siege;
         public int Pattern, HitLane;
         public V Push, Target;
-        public MeshInstance3D? Warning;
+        public MeshInstance3D? Warning, Sigil;
+        public Danger Mark;
+        public EnemyPlan Plan;
+        public EnemyIntent Intent;
+        public float OpenTime;
+        public bool Fired, Breached;
+        public float WindLength, Arrival, Stun, ReleaseTime, Stride, Angle, Life, Recoil;
+        public Vector2 HoverLag;
+        public float HoverRise;
+        public float LanternFollow; // Carrier recovery only; no additional contact.
+        public float GeneralFollow; // Display time only, not the damage window.
+        public int Ordinal;
+        public Road? Post;
+        public float WatchAge;
+        public Hound? Coat;
+        public GuardClip? Blade;
+        public V Home, Walking, HitFrom, GaitTravel;
+        public float Moving;
         public bool Boss => Kind == Enemy.General;
         public V Position { get => Node.Position; set => Node.Position = value; }
     }
@@ -79,8 +98,18 @@ public partial class Game : Node3D
         flashMaterial.SetShaderParameter("atlas", demons);
         Hit += ShowHit;
         SetupTest();
+        // The action controller and rendering kit are shared, but the camp,
+        // road, victory conditions and route selection live in FrostRoad.
+        var cli=OS.GetCmdlineUserArgs();
+        if(Testing){FrostRoad=SwordReview=false;}
+        else if(cli.Contains("--sword-tape") || cli.Contains("--sword-verify"))
+        {
+            FrostRoad=false;SwordReview=true;
+        }
+        else if(FrostRoad)SwordReview=true;
         InitUI();
         initialFov = camera.Fov; GetViewport().SizeChanged += FitCamera; FitCamera();
+        if(SwordReview) { ReadySword(); return; }
         LoadProfile();
         PrepareSound();
         ResetRun();
@@ -150,10 +179,22 @@ public partial class Game : Node3D
         UpdateUI();
     }
 
+    static void Disband(List<Foe> group)
+    {
+        foreach (var f in group)
+        {
+            RemoveSeal(f);
+            f.Warning?.QueueFree();
+            f.Node.Hide();
+            f.Node.QueueFree();
+        }
+        group.Clear();
+    }
+
     void ClearField()
     {
-        foreach (var f in foes) { f.Warning?.QueueFree(); f.Node.QueueFree(); }
-        foes.Clear();
+        Disband(foes);
+        Disband(sentries);
         upcoming.Clear();
         ClearFX();
     }
@@ -184,6 +225,7 @@ public partial class Game : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if(SwordReview) { ReviewInput((float)delta); return; }
         if (Testing) { TestTick(); return; }
         if (paused) return;
         var dt = (float)delta;
@@ -206,11 +248,12 @@ public partial class Game : Node3D
     }
 
     static V Clamp(V p) => new(Math.Clamp(p.X, -9f, 9f), 0, Math.Clamp(p.Z, -5.9f, 5.5f));
-    Foe? Nearest(V p) => foes.Where(f => f.Hp > 0).MinBy(f => f.Position.DistanceSquaredTo(p));
+    Foe? Nearest(V p) => foes.Where(f => f.Hp > 0 && f.Arrival<=0).MinBy(f => f.Position.DistanceSquaredTo(p));
     const int Evade = 1, Crush = 2, Skill = 4, Cut = 8;
 
-    void Step(float dt, V move, V aim, bool attacking, bool assist, int commands)
+    void Step(float dt, V move, V aim, bool attacking, bool assist, int commands, V? gesture=null, V? heavyGesture=null)
     {
+        if(SwordReview){ SwordStep(dt,move,aim,attacking,assist,commands,gesture,heavyGesture); return; }
         if (stop > 0) { stop -= dt; buffered |= commands; return; }
         commands |= buffered;
         buffered = 0;
@@ -228,7 +271,7 @@ public partial class Game : Node3D
             dash = .17f;
             dashCd = arts.Contains(Art.PhaseStep) ? .9f : 1.45f;
             dashDir = move == V.Zero ? aim : move;
-            invulnerable = .32f;
+            Protect(Protection.Dodge,.32f);
             if (pending == Heavy) heavyCd = 0;
             pending = null;
             recovery = 0;
@@ -248,7 +291,7 @@ public partial class Game : Node3D
             if ((commands & Skill) != 0 && skillCd <= 0)
             {
                 skillCd = arts.Contains(Art.Storm) ? 4 : 7;
-                invulnerable = .18f;
+                Protect(Protection.Skill,.18f);
                 Play(3);
                 Blast(hero.Position, 6.7f, 138, Cyan);
                 foreach (var f in foes.Where(f => f.Position.DistanceTo(hero.Position) < 6.7f))
@@ -288,9 +331,21 @@ public partial class Game : Node3D
     {
         foreach (var f in foes.OrderByDescending(m => m.Position.Z))
         {
+            if(f.Arrival>0)continue;
+            if(f.Coat is { } coat)
+            {
+                if(ReadWolf(f,coat,mouse))return f.Position;
+                continue;
+            }
+            if(f.Blade is { } guard)
+            {
+                if(ReadGuard(f,guard,mouse))return f.Position;
+                continue;
+            }
             Vector2 feet = camera.UnprojectPosition(f.Position);
             float height = (feet - camera.UnprojectPosition(f.Position + V.Up)).Length()
                 * (f.Boss ? 6.1f : f.Kind == Enemy.Wolf ? 2.2f : 2.75f);
+            if(SwordReview)height=f.Body.RegionRect.Size.Y*f.Body.PixelSize*GetViewport().GetVisibleRect().Size.Y/camera.Size*.88f;
             if (Math.Abs(mouse.X - feet.X) < height * .36f && mouse.Y <= feet.Y && mouse.Y > feet.Y - height)
                 return f.Position;
         }
@@ -303,10 +358,16 @@ public partial class Game : Node3D
         {
             var f = foes[i];
             if (f.Hp > 0) continue;
+            RemoveSeal(f);
+            // Death cancels any unresolved floor mark immediately, even
+            // while its actor is retained for the fall or a delayed charm.
             f.Warning?.QueueFree();
+            f.Warning=null;
+            f.Wind=0;
             Fall(f);
             foes.RemoveAt(i);
             kills++;
+            if(FrostRoad)RoadTally(f);
             if (arts.Contains(Art.Harvest)) hp = Math.Min(PlayerHealth, hp + 6);
         }
     }

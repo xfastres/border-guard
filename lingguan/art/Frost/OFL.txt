@@ -1,3 +1,13 @@
+FrostSong.otf
+Subset of Noto Serif CJK SC Bold, version 2.003, face 2 of NotoSerifCJK-Bold.ttc.
+© 2017-2024 Adobe (http://www.adobe.com/).
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+Source: https://github.com/notofonts/noto-cjk
+Source TTC SHA-256: 1505ee3b9c0890fae6302ee0e9c6fd74d690f4a55a6ace1d9944f3f6352d622d
+The Frost Song Bold subset keeps the previous character set and adds glyphs
+used by the game. The original character outlines and advance widths are unchanged.
+Regenerate from the exact source above using lingguan/tools/ui_font.py.
+
 Copyright: 2010-2012, Google Corporation
 License: SIL-1.1
  -----------------------------------------------------------

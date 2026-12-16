@@ -14,7 +14,7 @@ public partial class Game
     Vector2I oldSize, oldPosition;
     Mode lastFull = Mode.Fullscreen;
     readonly ConfigFile file = new();
-    string Profile => Testing ? testPath : "user://pass.cfg";
+    string Profile => SwordReview ? "user://sword16.cfg" : Testing ? testPath : "user://pass.cfg";
     T Ui<T>(string name) where T : Node => hud.GetNode<T>("%" + name);
     Label Text(string name) => Ui<Label>(name);
     Button Btn(string name) => Ui<Button>(name);
@@ -26,7 +26,8 @@ public partial class Game
         oldPosition = GetWindow().Position;
         Btn("Settings").Pressed += Pause;
         Btn("Resume").Pressed += Pause;
-        Btn("Exit").Pressed += () => GetTree().Quit();
+        if(FrostRoad)InstallRoadExit();
+        else Btn("Exit").Pressed += () => GetTree().Quit();
         Btn("Sound").Pressed += () => { muted = !muted; SaveProfile(); UpdateUI(); };
         Btn("Cycle").Pressed += Cycle;
         Btn("Repair").Pressed += () =>
@@ -45,10 +46,10 @@ public partial class Game
         for (int i = 0; i < 4; i++)
         {
             int bit = new[] { Cut, Crush, Evade, Skill }[i];
-            Btn("Act" + i).Pressed += () => queued |= bit;
+            Btn("Act" + i).Pressed += () => QueueBattleCommand(bit);
         }
         Btn("Act4").Pressed += ToggleAuto;
-        GetWindow().FocusExited += () => { if (!Testing && phase == Phase.Battle && !paused) Pause(); };
+        GetWindow().FocusExited += () => { if (!Testing && !swordTape && !swordVerifying && phase == Phase.Battle && !paused) Pause(); };
     }
 
     void LoadProfile()
@@ -108,7 +109,8 @@ public partial class Game
     void Pause()
     {
         paused = !paused;
-        queued = 0;
+        if(SwordReview)ForgetBattleInput();
+        else queued = 0;
         UpdateUI();
     }
     void Cycle()
@@ -119,6 +121,9 @@ public partial class Game
 
     public override void _Input(InputEvent input)
     {
+        if (swordTape || swordVerifying) return;
+        if(SwordReview && input is InputEventMouseButton { ButtonIndex: MouseButton.Left })
+            primaryField=false; // Only an unhandled press can re-arm this field gesture.
         if (Testing || input is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (key.Keycode == Key.F11 || key.Keycode == Key.Enter && key.AltPressed)
         {
@@ -128,6 +133,19 @@ public partial class Game
         }
         if (key.Keycode == Key.Escape) { Pause(); return; }
         if (paused) return;
+        if(SwordReview)
+        {
+            if(FrostInput(key.Keycode))return;
+            if(key.Keycode==Key.B){duel=!duel; ResetSword();return;}
+            if(key.Keycode==Key.F2) { simple=!simple; ReviewMessage(simple?"F2    剑影 关":"F2    剑影 开"); return; }
+            if(key.Keycode==Key.F3)
+            {
+                figures=!figures;
+                if(FrostRoad && !figures)DismissFigures();
+                ReviewMessage(figures?"F3    数字 开":"F3    数字 关");return;
+            }
+            if(key.Keycode==Key.R || phase==Phase.End && key.Keycode==Key.Enter) {ResetSword();return;}
+        }
         if (key.Keycode == Key.T) ToggleAuto();
         if (phase == Phase.Plan)
         {
@@ -145,17 +163,27 @@ public partial class Game
             if (phase == Phase.Plan) Build((Tower)(idx + 1));
             else if (phase == Phase.Draft || phase == Phase.End) Choose(idx);
         }
-        if (phase == Phase.Battle) queued |= key.Keycode switch { Key.Space => Evade, Key.K => Crush, Key.E => Skill, Key.J => Cut, _ => 0 };
+        if (phase == Phase.Battle)
+        {
+            int command=key.Keycode switch { Key.Space => Evade, Key.K => Crush, Key.E => Skill, Key.J => Cut, _ => 0 };
+            if(FrostRoad && (command==Cut || command==Crush))CaptureBlade(command,WalkAxis());
+            else QueueBattleCommand(command);
+        }
     }
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (paused || Testing || input is not InputEventMouseButton { Pressed: true } m) return;
+        if (paused || Testing || swordTape || swordVerifying || input is not InputEventMouseButton { Pressed: true } m) return;
         if (phase == Phase.Plan && m.ButtonIndex == MouseButton.Left)
         {
             var point = Ground(m.Position);
             var near = sites.MinBy(s => s.Node.Position.DistanceTo(point))!;
             if (near.Node.Position.DistanceTo(point) < 1.6f) { slot = Array.IndexOf(sites, near); UpdateUI(); }
+        }
+        if(SwordReview && phase==Phase.Battle)
+        {
+            SetFieldPress(m.ButtonIndex,m.Position);
+            return;
         }
         if (phase == Phase.Battle) queued |= m.ButtonIndex switch { MouseButton.Right => Crush, MouseButton.Left => Cut, _ => 0 };
     }
@@ -170,6 +198,9 @@ public partial class Game
     void Choose(int index)
     {
         if (paused) return;
+        if(DeparturePending){ChooseDeparture(index);return;}
+        if(FrostRoad && phase==Phase.Draft){BuyAtCamp(index);return;}
+        if(SwordReview && phase==Phase.End){ResetSword();return;}
         if (phase == Phase.Draft && index < choices.Length) { arts.Add(choices[index]); Plan(); }
         else if (phase == Phase.End)
         {
@@ -183,6 +214,7 @@ public partial class Game
 
     void UpdateUI()
     {
+        if(SwordReview){ ReviewUI();return; }
         bool plan = phase == Phase.Plan, end = phase == Phase.End;
         Ui<Control>("Options").Visible = paused;
         Ui<Control>("Draft").Visible = !paused && (end || phase == Phase.Draft);
@@ -280,18 +312,20 @@ public partial class Game
     {
         Ui<TextureProgressBar>("Life").Value = 100 * hp / PlayerHealth;
         Ui<TextureProgressBar>("Gate").Value = 100 * gate / GateHealth;
-        Text("LifeText").Text = $"气血   {Math.Max(0, hp):0}";
-        Text("GateText").Text = $"关印   {Math.Max(0, gate):0}";
+        Text("LifeText").Text = SwordReview ? $"气血   {Math.Max(0,hp):0} / {PlayerHealth:0}" : $"气血   {Math.Max(0, hp):0}";
+        if(!SwordReview)Text("GateText").Text = $"关印   {Math.Max(0, gate):0}";
         var boss = foes.Find(f => f.Boss);
         Ui<Control>("Boss").Visible = boss != null;
         if (boss != null) Ui<TextureProgressBar>("BossHealth").Value = boss.Hp * 100 / boss.Max;
         string subtitle = phase == Phase.Battle ? $"余敌  {upcoming.Count + foes.Count}" : "布阵";
         Text("WaveText").Text = $"{wave + 1:00}   /   {Waves.Count:00}     ·     {subtitle}";
+        if(SwordReview) ReviewReadout();
         SetCooldown(1, heavyCd / 1.55f);
         SetCooldown(2, dashCd / (arts.Contains(Art.PhaseStep) ? .9f : 1.45f));
-        SetCooldown(3, skillCd / (arts.Contains(Art.Storm) ? 4f : 7f));
+        SetCooldown(3,skillCd/(CampaignActive ? bloom.RainCooldown : arts.Contains(Art.Storm) ? 4f : 7f));
+        if(CampaignActive && paused)ShowBloomRecap();
         static string CD(float t, string key) => t > 0 ? $"{t:0.0}s" : key;
-        Text("Key1").Text = CD(heavyCd, "右键");
+        Text("Key1").Text = CD(heavyCd, SwordReview ? "右键 / K" : "右键");
         Text("Key2").Text = CD(dashCd, "Space");
         Text("Key3").Text = CD(skillCd, "E");
         Btn("Act4").Text = auto ? "自动  T" : "手动  T";

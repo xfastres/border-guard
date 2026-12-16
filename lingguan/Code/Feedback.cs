@@ -24,7 +24,7 @@ public partial class Game
     {
         foreach (var e in effects) e.Node.QueueFree();
         effects.Clear();
-        shake = 0;
+        shake = kickAge = kickSpan = 0;
         camera.HOffset = camera.VOffset = 0;
     }
     void StepFX(float dt)
@@ -36,8 +36,12 @@ public partial class Game
             tower.Transparency = (1 - Mathf.SmoothStep(1.1f, 2.35f, s.Node.Position.DistanceTo(hero.Position))) * .65f;
         }
         shake = Math.Max(0, shake - dt * .96f);
-        camera.HOffset = shake * MathF.Sin(elapsed * 127);
-        camera.VOffset = shake * MathF.Cos(elapsed * 173) * .7f;
+        if(FrostRoad)DriveImpulse(dt);
+        else
+        {
+            camera.HOffset = shake * MathF.Sin(elapsed * 127);
+            camera.VOffset = shake * MathF.Cos(elapsed * 173) * .7f;
+        }
         for (int i = effects.Count - 1; i >= 0; i--)
         {
             var e = effects[i];
@@ -81,19 +85,20 @@ public partial class Game
     MeshInstance3D? Warn(Foe f)
     {
         if (simulating) return null;
-        var direction = f.Target - f.Position;
-        float r = Range(f);
+        var direction=f.Mark.Forward;
+        float r=f.Mark.Radius;
         var paint = new ShaderMaterial
         {
             Shader = warningShader ??= GD.Load<Shader>("res://art/Frost/Omen.gdshader"),
             RenderPriority = -1
         };
         paint.SetShaderParameter("heading", MathF.Atan2(direction.Z, direction.X));
-        paint.SetShaderParameter("half_arc", Circle(f) ? MathF.PI : MathF.Acos(FanCos(f)));
+        paint.SetShaderParameter("half_arc", f.Mark.HalfArc);
         paint.SetShaderParameter("radius", r);
+        if(FrostRoad)paint.SetShaderParameter("legal_half",CourtHalf);
         var fan = new MeshInstance3D
         {
-            Position = (Circle(f) ? f.Target : f.Position) + V.Up * .072f,
+            Position = f.Mark.Center + V.Up * .010f,
             Mesh = new PlaneMesh { Size = Vector2.One * (2.04f * r), Material = paint },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
@@ -271,6 +276,7 @@ public partial class Game
     }
     void ShowHit(HitEvent hit)
     {
+        if(SwordReview) { PaintHit(hit); return; }
         if (simulating || effects.Count > 94) return;
         bool heavy = hit.Attack == Heavy;
         var label = new Label3D
@@ -322,6 +328,7 @@ public partial class Game
     void Fall(Foe f)
     {
         if (simulating) { f.Node.QueueFree(); return; }
+        if(SwordReview) { Collapse(f);return; }
         f.Body.MaterialOverlay = null;
         Animate(f.Node, .32f, t => { f.Body.Transparency = t; f.Body.Rotation = camera.Rotation + new V(0, 0, t * .92f); f.Body.Position = -V.Up * t; });
     }
@@ -361,6 +368,12 @@ public partial class Game
     }
     void Play(int index)
     {
+        if(SwordReview)
+        {
+            if(swordVerifying)throw new InvalidOperationException("Unmapped legacy audio event "+index);
+            GD.PushWarning("Unmapped legacy audio event "+index);
+            return;
+        }
         if (simulating || muted) return;
         players[index].PitchScale = .93f + noise.NextSingle() * .13f;
         players[index].Play();

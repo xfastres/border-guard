@@ -6,13 +6,22 @@ public partial class Game
     void Spawn(Enemy kind)
     {
         int lane = rng.Next(3);
-        var node = actor.Instantiate<Node3D>();
-        AddChild(node);
-        node.Position = kind == Enemy.General ? new V(4, 0, -3) :
+        V at = kind == Enemy.General ? new V(4, 0, -3) :
             lane == 0 ? new V(rng.Next(-8, 9), 0, -6) : new V(lane == 1 ? -9 : 9, 0, rng.Next(-5, 3));
-        float health = kind switch { Enemy.General => BossHealth, Enemy.Mage => 105, Enemy.Wolf => 65, _ => 88 };
-        var f = new Foe(node, kind, health, kind == Enemy.Soldier && rng.Next(3) == 0);
+        var f=MakeFoe(kind,at,kind == Enemy.Soldier && rng.Next(3) == 0);
         foes.Add(f);
+        if(SwordReview){ Arrive(f); return; }
+        if (f.Siege) f.Body.Modulate = new Color(1.09f, .86f, .72f);
+    }
+
+    // Instancing, registering for combat, and alerting are separate actions.
+    Foe MakeFoe(Enemy kind,V at,bool siege,float? healthOverride=null)
+    {
+        var node=actor.Instantiate<Node3D>();
+        AddChild(node);
+        node.Position=at;
+        float health = kind switch { Enemy.General => BossHealth, Enemy.Mage => 105, Enemy.Wolf => 65, _ => 88 };
+        var f = new Foe(node, kind, healthOverride ?? health, siege);
         f.Body.Texture = demons;
         // Atlas frames have different silhouettes. Offsets pin the contact point, not the image centre.
         (f.Body.RegionRect, f.Body.PixelSize, f.Body.Offset) = kind switch
@@ -25,7 +34,7 @@ public partial class Game
         node.GetNode<MeshInstance3D>("Shadow").Scale = V.One * (f.Boss ? 1.86f : .76f);
         f.Body.FlipH = node.Position.X < hero.Position.X;
         f.Body.RenderPriority = 2;
-        if (f.Siege) f.Body.Modulate = new Color(1.09f, .86f, .72f);
+        return f;
     }
 
     void Pose(int frame, bool flip)
@@ -42,6 +51,7 @@ public partial class Game
 
     void Swing(Impact attack)
     {
+        if(SwordReview){ ContactSword(attack);return; }
         bool heavy = attack == Heavy;
         var start = hero.Position;
         float radius = attack.Radius + (arts.Contains(Art.Edge) ? 1 : 0);
@@ -102,14 +112,20 @@ public partial class Game
             if (f.Position.DistanceTo(p) <= r) Hurt(f, damage, p.DirectionTo(f.Position));
     }
 
-    void Hurt(Foe f, float amount, V direction, Impact? attack = null)
+    void Hurt(Foe f, float amount, V direction, Impact? attack = null, V? touch = null)
     {
-        if (f.Hp <= 0) return;
+        if (f.Post.HasValue || f.Hp <= 0 || f.Arrival>0) return;
         if (arts.Contains(Art.Pursuit) && f.Hp < .45f * f.Max) amount *= 1.6f;
+        if (attack!=null && f.OpenTime>0)
+        {
+            amount*=f.Breached?1.40f:1.25f;
+            if(!f.Breached)OpenCounter(f,0);
+        }
         f.Hp -= amount;
         f.Flash = .11f;
-        f.Push += direction * (attack?.Knockback ?? 1) * (f.Boss ? .09f : 1);
-        Hit?.Invoke(new HitEvent(f, f.Position + V.Up * (f.Boss ? 2.4f : 1), direction, amount, attack));
+        if(SwordReview) React(f,attack,direction);
+        else f.Push += direction * (attack?.Knockback ?? 1) * (f.Boss ? .09f : 1);
+        Hit?.Invoke(new HitEvent(f, touch ?? f.Position + V.Up * (f.Boss ? 2.4f : 1), direction, amount, attack));
     }
 
     static float Range(Foe f) => f.Kind switch { Enemy.General => 4.6f, Enemy.Wolf => 1.65f, Enemy.Mage => 1.95f, _ => 1.47f };
@@ -117,6 +133,7 @@ public partial class Game
 
     void Advance(Foe f, float dt)
     {
+        if(SwordReview){ Approach(f,dt);return; }
         f.Flash -= dt;
         if (f.Burn > 0 && (f.BurnTick -= dt) <= 0)
         {
@@ -134,24 +151,7 @@ public partial class Game
             f.Wind -= dt;
             if (f.Wind <= 0)
             {
-                f.Warning?.QueueFree();
-                f.Warning = null;
-                var center = Circle(f) ? f.Target : f.Position;
-                bool inside = center.DistanceTo(goal) <= Range(f) &&
-                    (Circle(f) || (goal - center).Normalized().Dot((f.Target - center).Normalized()) >= FanCos(f));
-                if (inside && (f.Siege || invulnerable <= 0))
-                {
-                    float harm = f.Boss ? 67 : mage ? 23 : 16;
-                    if (f.Siege) gate -= harm;
-                    else { hp -= harm; invulnerable = .32f; }
-                    shake = .15f;
-                    Play(2);
-                }
-                if (Circle(f)) Pulse(center, Range(f), Red);
-                else Slash(center, center.DirectionTo(f.Target), Range(f), f.Boss, true);
-                f.Delay = f.Boss ? 1.05f : mage ? 2.4f : .9f;
-                f.Pattern++;
-                if (f.Boss && f.Pattern % 3 == 1) f.Delay = .54f;
+                ReleaseThreat(f,goal);
             }
         }
         else
@@ -175,9 +175,7 @@ public partial class Game
             }
             else if (f.Delay <= 0)
             {
-                f.Wind = f.Boss ? (f.Hp < f.Max * .5f ? .66f : .94f) : mage ? 1.25f : .56f;
-                f.Target = Circle(f) ? goal : f.Position + (dir == V.Zero ? V.Forward : dir);
-                f.Warning = Warn(f);
+                BeginThreat(f, goal, f.Boss ? (f.Hp < f.Max * .5f ? .66f : .94f) : mage ? 1.25f : .56f);
             }
         }
         float step = MathF.Sin(elapsed * (mage ? 3 : 12) + f.Position.X);

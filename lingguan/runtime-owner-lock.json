@@ -1,0 +1,424 @@
+{
+  "schema": "lingguan-owner-overlay/1",
+  "commit": "4536394494aafee4257f92c5b8b371e0ed141527",
+  "lingguan_tree": "75951fea961eae252a24b9960eeeca784966a244",
+  "archive_bytes": 20427409,
+  "archive_sha256": "de97c4b4219972450f98df7823e1d14cee002c94487596a64244e85d6f930ce4",
+  "files": [
+    {
+      "path": "Code/RaggedInk.cs",
+      "bytes": 186709,
+      "sha256": "d1a2937085175ccb20a429228806c33b956b804d24bce0be1cb7bdb5c18bf85d"
+    },
+    {
+      "path": "Code/WindGlyphs.cs",
+      "bytes": 50560,
+      "sha256": "eb9215f182a5d2b39e2c13ea8db98a797b544f15084410085e99a97eb0d157ac"
+    },
+    {
+      "path": "Code/WolfGlyphs.cs",
+      "bytes": 86381,
+      "sha256": "79d21a7ff84956db47f2c874f6c9e574bb3d8fab7d91011a6fbf7af89808abac"
+    },
+    {
+      "path": "Code/WolfMask.cs",
+      "bytes": 135782,
+      "sha256": "6023d7aa4b32dc91c85a534ec1ea96cfe19c7ee935f038b1431994949c975c2a"
+    },
+    {
+      "path": "art/InkSound/assets/arc.wav",
+      "bytes": 18764,
+      "sha256": "d19235ab03deda25c8a31d5be4fe91817fadbd3cd7a07aeffcc9a06b606c0601"
+    },
+    {
+      "path": "art/InkSound/assets/arc.wav.import",
+      "bytes": 487,
+      "sha256": "8082ca838b960f6b22d650d00e606c83049c2d008baaec91a641f8587fee2e22"
+    },
+    {
+      "path": "art/InkSound/assets/claw.wav",
+      "bytes": 4942,
+      "sha256": "77cfa1f98344613251281a2b1f29569844eca47b51ec9178cb326977bc370767"
+    },
+    {
+      "path": "art/InkSound/assets/claw.wav.import",
+      "bytes": 489,
+      "sha256": "ca88d155daa32b0eacb31ef31ac144af8c3e2ec15728ff7e8eb1f68c6d1f6819"
+    },
+    {
+      "path": "art/InkSound/assets/court.wav",
+      "bytes": 460844,
+      "sha256": "e371ea2c277ecd802c3f160ecd7f7d4fae064df6bf7290dcd44fddf02cc81892"
+    },
+    {
+      "path": "art/InkSound/assets/court.wav.import",
+      "bytes": 493,
+      "sha256": "737f2b6979e2196dc86fcc3ca5dfa249d2660c6478303153025f4761f6fe7273"
+    },
+    {
+      "path": "art/InkSound/assets/cross.wav",
+      "bytes": 6146,
+      "sha256": "b14ca90a27eb65ad20d3e3805ee504503e2553e9f2d866f67b491389774385b2"
+    },
+    {
+      "path": "art/InkSound/assets/cross.wav.import",
+      "bytes": 493,
+      "sha256": "9ec5e1652b95d01e98d4880ca0df1791ede9b44e757c2dd13b78fd78efa0ae48"
+    },
+    {
+      "path": "art/InkSound/assets/disc.wav",
+      "bytes": 18764,
+      "sha256": "cbe39ad63e39895d0063249f912a65f42e2aadb020116e5d366a8b26e1ca37e9"
+    },
+    {
+      "path": "art/InkSound/assets/disc.wav.import",
+      "bytes": 490,
+      "sha256": "8c640e2ecbf880e6122611604d8233bbbc9ae03c83b9f7c29fe29344448f1f8f"
+    },
+    {
+      "path": "art/InkSound/assets/dodge.wav",
+      "bytes": 10564,
+      "sha256": "40c51f271241a916e5974c0b84ad51d1b8bc6f4141b92ddc6ca5c9bd77022c27"
+    },
+    {
+      "path": "art/InkSound/assets/dodge.wav.import",
+      "bytes": 492,
+      "sha256": "c9a9e75836b6344cbd63feed91ffa0bc53883a860bb32071635986ebbde13aa7"
+    },
+    {
+      "path": "art/InkSound/assets/drop.wav",
+      "bytes": 10710,
+      "sha256": "31797099acd92fda0fe8264889333a9fc0bffdd6421627653845c77b6cf992e6"
+    },
+    {
+      "path": "art/InkSound/assets/drop.wav.import",
+      "bytes": 490,
+      "sha256": "94d1cae933dfb0baaf7d7aeb21c4974f8328d6df83bf61e0239fd2ad2dde085a"
+    },
+    {
+      "path": "art/InkSound/assets/finish.wav",
+      "bytes": 18718,
+      "sha256": "adcdaf6bb127b57ee6b403e721565f90b6b28a80fa2398dfef3c7f576087290f"
+    },
+    {
+      "path": "art/InkSound/assets/finish.wav.import",
+      "bytes": 496,
+      "sha256": "44663584df13e6156a91535dc4dd80cd5e0a2727d065f2958389f3a08a8ef6cf"
+    },
+    {
+      "path": "art/InkSound/assets/fold.wav",
+      "bytes": 5358,
+      "sha256": "dc6c0712f24414cd4f50fd98a985d5d78da7e357c369750737d1c53325871646"
+    },
+    {
+      "path": "art/InkSound/assets/fold.wav.import",
+      "bytes": 490,
+      "sha256": "f91053dd6bb8def121cb4d1f960a65a19f787c2a49c2ae0ffdb5367c466fe8ff"
+    },
+    {
+      "path": "art/InkSound/assets/heavy.wav",
+      "bytes": 18764,
+      "sha256": "a31cfcbe4ab57b0a840406d8b286b230bc75bd3bca93030f50db86c270c26b77"
+    },
+    {
+      "path": "art/InkSound/assets/heavy.wav.import",
+      "bytes": 493,
+      "sha256": "1b2c6dcf118029d37fb037d2560a1d38a0e7ac3bc8078ddbc1f00e6395dd25d1"
+    },
+    {
+      "path": "art/InkSound/assets/hide.wav",
+      "bytes": 9430,
+      "sha256": "99e19d882d28618ae5dfe5dfcec50f854eb2166eefc21a756137f0aeca68a9f9"
+    },
+    {
+      "path": "art/InkSound/assets/hide.wav.import",
+      "bytes": 490,
+      "sha256": "74bb19de6eed52276dfeb99983b6c7ff4d75f6ed39afed1bd28552ba8129a2bb"
+    },
+    {
+      "path": "art/InkSound/assets/hurt.wav",
+      "bytes": 18034,
+      "sha256": "d9ab8ceabe41cb673b44cf403c9789dd033d9088a521275a79f90699e8ae9c2c"
+    },
+    {
+      "path": "art/InkSound/assets/hurt.wav.import",
+      "bytes": 490,
+      "sha256": "878c9df2f414efa8de5a057de37908f1f1f12d56e3191e291e22600c49fc5bb7"
+    },
+    {
+      "path": "art/InkSound/assets/press.wav",
+      "bytes": 11014,
+      "sha256": "8b9dc5606fb6391babd168a85855a2f61c6dad1de221c08dfed47bdf3ea0e333"
+    },
+    {
+      "path": "art/InkSound/assets/press.wav.import",
+      "bytes": 493,
+      "sha256": "983a723975395908282d86ce527c5f95e1f8a5264f291024d788377fe14582a0"
+    },
+    {
+      "path": "art/InkSound/assets/rain.wav",
+      "bytes": 27404,
+      "sha256": "eecca184d5ce4ee8080c8f8286df187622fbfba95077ac65cc0e5de3debb01bd"
+    },
+    {
+      "path": "art/InkSound/assets/rain.wav.import",
+      "bytes": 489,
+      "sha256": "5799eda7ba4a8730378399bc81731710ec816edcc77fb79a0a7a4bbd0131868d"
+    },
+    {
+      "path": "art/InkSound/assets/rise.wav",
+      "bytes": 6788,
+      "sha256": "0e72c63a74ef18afe0c77f970460e53eddb1687edbf09b86eb67011c943fc289"
+    },
+    {
+      "path": "art/InkSound/assets/rise.wav.import",
+      "bytes": 490,
+      "sha256": "e3caea1ff2ae64c1085cdc45517639f4adfde02c17b5cff2fb0c50665160a603"
+    },
+    {
+      "path": "art/InkSound/assets/scale.wav",
+      "bytes": 1552,
+      "sha256": "7868e4e32f0bc83012b75d189302f27fab55561c535853e4e22f3326980dcdaf"
+    },
+    {
+      "path": "art/InkSound/assets/scale.wav.import",
+      "bytes": 492,
+      "sha256": "7ab7e063c7d987c4c7e5a5c5dacd5ecd4061b7384abcce8e92812b3b5e94741f"
+    },
+    {
+      "path": "art/InkSound/assets/slam.wav",
+      "bytes": 18764,
+      "sha256": "ecf67cf6bdf7301c9bf7da2e19c700cdee1e738f8df886ee4fa7c4639c649df6"
+    },
+    {
+      "path": "art/InkSound/assets/slam.wav.import",
+      "bytes": 489,
+      "sha256": "6b0db2c7adf5669fd7b7cd424c38f29b4f5fa90193d77443fcf5b36266e2feec"
+    },
+    {
+      "path": "art/InkSound/assets/sweep.wav",
+      "bytes": 18764,
+      "sha256": "d667cbc195a9e7ac560ffec235638992b0ab273ed07b67dc7f43b7f2c804494c"
+    },
+    {
+      "path": "art/InkSound/assets/sweep.wav.import",
+      "bytes": 492,
+      "sha256": "1cd3d32197771a10d0825fb0ef374305c5d4a013a2e0afcd7090c90d00b25eab"
+    },
+    {
+      "path": "art/InkSound/assets/thrum.wav",
+      "bytes": 7304,
+      "sha256": "4af50f782cf03009cc7ca89be9ab79d1fe5f3a417bb6f4e646c873143602e6c7"
+    },
+    {
+      "path": "art/InkSound/assets/thrum.wav.import",
+      "bytes": 493,
+      "sha256": "79ef12ec6f0b788b6d3a0bf865571868b127293cffaf2e9c32378a6cbc5681a1"
+    },
+    {
+      "path": "art/InkSound/assets/turn.wav",
+      "bytes": 10958,
+      "sha256": "f11a03789f3efffce850933419fe1c6d77352fb977b2e23378ee0ee14c7f09b2"
+    },
+    {
+      "path": "art/InkSound/assets/turn.wav.import",
+      "bytes": 490,
+      "sha256": "223458027bdf69900677ede5251c3cfae8b46f127b4430ebfc62478808e31fc9"
+    },
+    {
+      "path": "art/InkSound/assets/veil.wav",
+      "bytes": 7678,
+      "sha256": "a082a7067c42658fbeab1381424cd8eec6c4eda4d925123c47622cd289887f33"
+    },
+    {
+      "path": "art/InkSound/assets/veil.wav.import",
+      "bytes": 490,
+      "sha256": "f801c15caee815e66bcf25812efb6ecdf5fb9348e560253365ab7662b7f611b6"
+    },
+    {
+      "path": "art/Loom/Back.tscn",
+      "bytes": 1417725,
+      "sha256": "1235c15d4af71932f4ab0844dcf6e045c67c6aa6b58fe52d1942adf6675468e3"
+    },
+    {
+      "path": "art/Loom/Front.tscn",
+      "bytes": 1383984,
+      "sha256": "8518d145db736a7bfe2988ede00f3bf77c7090623c674dc4ae4f520f35d951f5"
+    },
+    {
+      "path": "art/Loom/Inkbrush/assets/Back.json",
+      "bytes": 9847,
+      "sha256": "90a33e7f8d99187dab699a947c09c6066687cc344ed19bf98713b67db8510722"
+    },
+    {
+      "path": "art/Loom/Inkbrush/assets/Back.png",
+      "bytes": 440861,
+      "sha256": "6ef9f4f5903a9cbba537316a68a705774593763341ad4be1a1fc6d43fdfb3560"
+    },
+    {
+      "path": "art/Loom/Inkbrush/assets/Front.json",
+      "bytes": 9579,
+      "sha256": "5c0b762051f82611c9989bbaf20ec1fe5784b1a3df6739b26bc29c43545bfe56"
+    },
+    {
+      "path": "art/Loom/Inkbrush/assets/Front.png",
+      "bytes": 422621,
+      "sha256": "6ab0bdf268cca924ed6fbb57335050d927164bcf93527db65ca2742147f0fb5b"
+    },
+    {
+      "path": "art/Loom/Inkbrush/assets/Side.json",
+      "bytes": 9190,
+      "sha256": "e5f2219e3b0852ab3f404e57bbc2fb5220336037ad7750490c8be8b4d6b43efe"
+    },
+    {
+      "path": "art/Loom/Inkbrush/assets/Side.png",
+      "bytes": 414428,
+      "sha256": "0328bc70b9a884396639856615f4032ecc0ac14765a963d50a32db1230cbf600"
+    },
+    {
+      "path": "art/Loom/Side.tscn",
+      "bytes": 1340442,
+      "sha256": "086356071b890c16034630ea475f0083d3e6e3f965eef6ddbedec835de93c8c5"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack0.json",
+      "bytes": 212780,
+      "sha256": "bb9a4b7ab4867c2aa599e1f2356d371cee9a6aa02d14d3da4dbd2e5614fcee1b"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack0.png",
+      "bytes": 2529351,
+      "sha256": "001d2834604ecbca837c8ab197da1fd2f8d131db4bbcbb94cd7f0d86ae478a30"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack1.json",
+      "bytes": 212884,
+      "sha256": "7849a7fa9db66d569322485c8822ff044c994b6b2aee935c5ba01b213dd8f42b"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack1.png",
+      "bytes": 2693875,
+      "sha256": "240048834f7a3b53984f1dbdb43e13e48dc9ee35e7dd2bd7466f334bddd214aa"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack2.json",
+      "bytes": 213602,
+      "sha256": "7afac2b46c84c65f56694f6b51a9576e97595c9b568131dd3c6f3828dd3620f1"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack2.png",
+      "bytes": 2477242,
+      "sha256": "fcf190a8f8d403993596e94d0b4b2707d95d3f5bb3f938ec15918809dd348b1b"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack3.json",
+      "bytes": 214178,
+      "sha256": "a774c2df05c7e3cf35972e90d73077ab10aaeedeb030911e443cdba3b713aa82"
+    },
+    {
+      "path": "art/Ragged/Inkbrush/assets/pack3.png",
+      "bytes": 2618186,
+      "sha256": "71b01594231441ed16cac3f6394733c72eccfbb2de7c5d38aad9ca3eab62307c"
+    },
+    {
+      "path": "art/Retinue/Gait/assets/stride-contract.json",
+      "bytes": 1643,
+      "sha256": "5cdb03c1f287a2ef48c49d92e529479edf923aaf04fd68e9b492365f3a35fab7"
+    },
+    {
+      "path": "art/Retinue/Gait/assets/warden-stride.png",
+      "bytes": 189824,
+      "sha256": "115e6089b4dc0e92c8d6ed2d2e71010e40fd25ac4145b716c7fbdf353ff474a1"
+    },
+    {
+      "path": "art/Retinue/assets/gate_warden.png",
+      "bytes": 639210,
+      "sha256": "3f216de3354115444ea82638a4657e077d014e424661737f170ceb4d27d15495"
+    },
+    {
+      "path": "art/Retinue/assets/lantern_bearer.png",
+      "bytes": 454948,
+      "sha256": "f5da71af6e86db68b192eedef377831acf4cc36d6aedc5615f9da3059252e542"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack0.json",
+      "bytes": 96171,
+      "sha256": "ec2378bfff0b05e1cac5eb171319c6a1723413d54fb5e091554a3c82f386e1cc"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack0.png",
+      "bytes": 1648844,
+      "sha256": "c4f861ab246036ec7600202ed0fb54e2911f9c5ef536ab7febf08f3db955fb0b"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack1.json",
+      "bytes": 96331,
+      "sha256": "7634a190b2c3eba7fe133d65a9e8ace3791d681d2fe1d40d42114518df97f8c5"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack1.png",
+      "bytes": 1487595,
+      "sha256": "1eca9ca10ef9741f7457229e8ccd5d00fb013c7d3a86f0071dddb5fe2c727731"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack2.json",
+      "bytes": 96621,
+      "sha256": "54439fbe8a261c6ba0b002c268f75fd3c2ec5acae9f94da4dd922e73b368d6a2"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack2.png",
+      "bytes": 1410244,
+      "sha256": "80e6b65f22053cb2715d242ab616f9c4cc271645e91b500c2ea8ce6e8615c405"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack3.json",
+      "bytes": 96602,
+      "sha256": "8caf2a27aa24807eac19e7032dbb77263f57625565ca460ed6f5d5cb9fe2a751"
+    },
+    {
+      "path": "art/Rime/Inkbrush/assets/pack3.png",
+      "bytes": 1625944,
+      "sha256": "464c117ce7ee1f170d9c54bec953cbd18480830fd0d2a71304935779c9f0dcc6"
+    },
+    {
+      "path": "art/Tread/assets/dustl.wav",
+      "bytes": 5420,
+      "sha256": "7c59ecf5393ffed327acc2bf294e5db9eb523cfcef1d5fc6c0b9c41eb669cb62"
+    },
+    {
+      "path": "art/Tread/assets/dustl.wav.import",
+      "bytes": 489,
+      "sha256": "3b817fedeea86894ecd7c823b4a48c5faa0b86c0529de8fc2ee9a82dd289d83d"
+    },
+    {
+      "path": "art/Tread/assets/dustr.wav",
+      "bytes": 6236,
+      "sha256": "d30af0366c20b9a5ce0903c7007f7e304ab55bba4dbf2b85d41fc8c74f1e6f89"
+    },
+    {
+      "path": "art/Tread/assets/dustr.wav.import",
+      "bytes": 490,
+      "sha256": "2f22bc43c04a6c3db82ce3222787cdaa0898ba2ed1e180d86c1a86c279e64268"
+    },
+    {
+      "path": "art/Tread/assets/solel.wav",
+      "bytes": 5660,
+      "sha256": "afc3075aa22b3074f49360937fdd2b5a30e2b33ae9b169aad465a062baca82ad"
+    },
+    {
+      "path": "art/Tread/assets/solel.wav.import",
+      "bytes": 489,
+      "sha256": "760550c30d047e67aaaae5f437ed08c34a754470a9acc54840a6da77591d0256"
+    },
+    {
+      "path": "art/Tread/assets/soler.wav",
+      "bytes": 5612,
+      "sha256": "938b48f446bedee7f616051d5e18948cc0b1bd7c1ce66a150d371aeb5c7e7058"
+    },
+    {
+      "path": "art/Tread/assets/soler.wav.import",
+      "bytes": 489,
+      "sha256": "e9be79629cf3b3b7b59ec18fa02c72909a390510b5f5e18154c456b6729b534e"
+    }
+  ]
+}
