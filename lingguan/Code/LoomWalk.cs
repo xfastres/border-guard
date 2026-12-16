@@ -116,7 +116,7 @@ public partial class Game
             hit?"hit":standing?"rise":loomWalking?"run":"idle";
         loomAim=sword.Active?facing:loomSliding?dashDir:loomWalking?stepAxis:look;
         if(loomAim.LengthSquared()<.001f)loomAim=V.Back;
-        stage.Select(action,loomAim,loomTime,sword.Active,sword.Started);
+        stage.Select(action,loomAim,loomTime,sword.Active,sword.Started,sword.Heavy);
         if(sword is LoomClock cut && sword.Contact && stroke.Count>0)
             stage.CatchStroke(cut.Age,stroke.Rank,stroke.Heavy,stroke.Armour);
         body.Rotation=camera.Rotation;

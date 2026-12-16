@@ -176,6 +176,7 @@ public partial class Game
     void RoadMarker()
     {
         if(lane==null)return;
+        PaintBloodPassage();
         // A setting toast has its own lifetime. Never let the interaction
         // text replacing it survive into the next pack or the shop.
         noticeTicks=0;
@@ -186,6 +187,7 @@ public partial class Game
         {
             lane.SetShaderParameter("reach",MarkerReach);
             SetCanalChoice(ChoosingCanal);
+            ResetCanalGuide();
         }
         lane.SetShaderParameter("seal_id",CampaignActive?CampaignSeal:road==Road.Stall?1f:road==Road.Approach?2f:road==Road.Arch?3f:0f);
         lane.SetShaderParameter("touching",0f);

@@ -6,12 +6,14 @@ varying vec3 world;
 varying vec3 normal_ws;
 varying vec3 object_pt;
 #include "res://art/Sword16/CourtLight.gdshaderinc"
+#include "res://art/Sword16/BloodPassage.gdshaderinc"
 void vertex(){
     world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
     normal_ws=normalize(MODEL_NORMAL_MATRIX*NORMAL);
     object_pt=VERTEX;
 }
 void fragment(){
+    float iron=blood_iron(world.xz);
     vec3 axis=abs(normal_ws);
     vec2 pt=axis.y>.58?world.xz:axis.x>axis.z?world.zy:world.xy;
     float rock=texture(slate,pt*.136).g;
@@ -20,14 +22,13 @@ void fragment(){
     vec3 patina=COLOR.rgb*(.88+.4*rock)*light*vec3(.87,.935,1.06);
     float snow=smoothstep(.75,.98,normal_ws.y)*smoothstep(.23,.69,rock);
     if(road_season<.5)patina+=vec3(.14,.166,.171)*snow;
-    else if(road_season<1.5)patina*=vec3(1.08,.98,.863);
-    else patina*=vec3(.925,.802,.784);
+    else patina*=mix(vec3(1.08,.98,.863),vec3(.925,.802,.784),iron);
     // Granite receives the same slate-blue bounce as the paving. Keep a
     // short rim of snow, not a row of bright flat buttons around the fight.
     float masonry=1.-smoothstep(.08,.19,abs(COLOR.r-COLOR.b));
     float rim=smoothstep(.88,1.,normal_ws.y)*(.34+.66*rock);
     vec3 ore=road_season<.5 ? vec3(.605,.691,.736)
-        : road_season<1.5 ? vec3(.692,.634,.586) : vec3(.549,.492,.545);
+        : mix(vec3(.692,.634,.586),vec3(.549,.492,.545),iron);
     vec3 rail=patina*ore+vec3(.011,.023,.029);
     rail+=vec3(.015,.021,.025)*rim;
     rail*=.71+.29*smoothstep(-.13,.85,world.y);
@@ -42,10 +43,9 @@ void fragment(){
     float fallen=1.-smoothstep(.08,.14,world.y);
     float red=dot(patina,vec3(.39,.42,.19));
     vec3 ochre=vec3(.115,.11,.106)+vec3(.66,.48,.36)*red;
-    if(road_season>.5) {
-        if(road_season<1.5)ochre=vec3(.118,.096,.059)+vec3(.94,.738,.384)*red;
-        else ochre=vec3(.142,.127,.108)+vec3(.634,.495,.42)*red;
-    }
+    if(road_season>.5)
+        ochre=mix(vec3(.118,.096,.059)+vec3(.94,.738,.384)*red,
+            vec3(.142,.127,.108)+vec3(.634,.495,.42)*red,iron);
     vec3 leaf=patina*vec3(.77,.89,.86)+vec3(.026,.040,.038);
     float fringe=smoothstep(2.65,5.48,max(abs(world.z),abs(world.x)-14.5));
     float ink_wash=fallen*(.94-.235*fringe);
@@ -77,10 +77,10 @@ void fragment(){
                 float frame=1.-smoothstep(.012,.048,abs(rib-.143));
                 material*=1.-.716*frame;
             }
-        }else if(h>.41 && h<1.66 && road_season>.5 && road_season<1.5) {
+        }else if(h>.41 && h<1.66 && road_season>.5 && iron<1.) {
             float brace=1.-smoothstep(.021,.042,abs(rib+.32*abs(h-1.18)-.181));
             float edge=1.-smoothstep(.012,.039,abs(rib-.237));
-            material+=vec3(.430,.311,.139)*max(brace,edge);
+            material+=vec3(.430,.311,.139)*max(brace,edge)*(1.-iron);
         }
     }
     ALBEDO=material;

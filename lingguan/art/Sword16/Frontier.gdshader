@@ -9,6 +9,7 @@ uniform float gate_sealed_side=0.;
 uniform vec4 canal_sites;
 uniform float canal_choice=0.;
 uniform float canal_course=0.;
+uniform float canal_guide=1.;
 uniform sampler2D runes:repeat_disable,filter_linear;
 uniform vec2 stall=vec2(-2.35,-2.05);
 uniform vec2 walker=vec2(0.);
@@ -18,6 +19,7 @@ uniform float seal_id=0.;
 uniform float touching=0.;
 varying vec2 ground;
 #include "res://art/Sword16/CourtLight.gdshaderinc"
+#include "res://art/Sword16/BloodPassage.gdshaderinc"
 void vertex(){ground=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;}
 float line(float x,float w){return 1.-smoothstep(w-.013,w+.012,abs(x));}
 float flame(vec2 p){
@@ -38,7 +40,7 @@ float pressed_seal(vec2 local,vec2 cell) {
     float print_b=textureLod(runes,uv+tap,0.).r+textureLod(runes,uv-tap,0.).r;
     return smoothstep(.14,.91,.25*(print_a+print_b))*(1.-smoothstep(.95,1.,max(abs(local.x),abs(local.y))));
 }
-vec3 weave(vec3 stone,vec2 p,float grain) {
+vec3 weave(vec3 stone,vec2 p,float grain,float season) {
     // A faded trade cloth runs from the stair into the exchange.
     float u=p.x+.025*sin(4.1*p.y)+.019*sin(5.9*p.y);
     float v=p.y+.032*sin(5.1*p.x)+.013*sin(8.3*p.x);
@@ -48,8 +50,8 @@ vec3 weave(vec3 stone,vec2 p,float grain) {
     float fold=.79+.25*grain+.079*sin(warp*10.)+.078*sin(warp*16.-v*2.4);
     fold*=1.-.32*line(warp-.24,.055)-.13*line(warp+.66,.072);
     fold+=.034*sin(v*35.+u*1.01)+.045*sin(u*70.+v*.53);
-    vec3 dye=road_season<.5 ? vec3(.088,.190,.235)
-        : road_season<1.5 ? vec3(.271,.113,.124) : vec3(.142,.119,.142);
+    vec3 dye=season<.5 ? vec3(.088,.190,.235)
+        : season<1.5 ? vec3(.271,.113,.124) : vec3(.142,.119,.142);
     vec3 cotton=mix(dye,stone,.20)*fold;
     vec3 floss=vec3(.59,.364,.19)*fold;
     float hem=max(line(outer+.185,.016),line(outer+.076,.030));
@@ -67,9 +69,9 @@ vec3 weave(vec3 stone,vec2 p,float grain) {
     outpaint=mix(outpaint,floss,tassel*(1.-smoothstep(.97,1.04,abs(u)))*step(.98,v));
     return mix(outpaint,cotton,1.-smoothstep(-.021,.021,cut));
 }
-vec3 guide_road(vec3 base,vec2 q,float grain) {
+vec3 guide_road(vec3 base,vec2 q,float grain,float season) {
     vec2 a=abs(q);
-    if(a.x<1.82 && a.y<1.35 && !(road_season>.5 && road_season<1.5 && canal_choice>.5)) {
+    if(a.x<1.82 && a.y<1.35 && !(season>.5 && season<1.5 && canal_choice>.5)) {
         bool shop=seal_id<1.5;
         vec2 cell=shop?vec2(1.):seal_id<2.5?vec2(1.,0.):vec2(2.);
         float motif=pressed_seal(q/(shop?.739:.941),cell);
@@ -134,10 +136,10 @@ vec3 dressed_flags(vec2 p,float grain,float dust,bool forge){
 }
 // Inset curbs run beside, not across, the dodge lane. A knot on the city
 // railing and the narrow worn channels at the forge replace the icy silt.
-vec3 curb(vec3 base,vec2 p,float dust,float grain){
+vec3 curb(vec3 base,vec2 p,float dust,float grain,float season){
     float row=abs(p.y)-4.84;
     float grit=grain+.56*dust;
-    if(road_season<.5) {
+    if(season<.5) {
         float drift=.32*sin(.91*p.x+sign(p.y))+.22*sin(2.12*p.x);
         float edge=.49+drift+.74*(.55-grit);
         float snow=smoothstep(edge-.25,edge+.18,row);
@@ -150,7 +152,7 @@ vec3 curb(vec3 base,vec2 p,float dust,float grain){
     base*=1.-.29*iron-.21*band;
     float run=abs(fract((p.x+1.31)*.669)-.5)*1.49;
     float key=0.;
-    if(road_season<1.5){
+    if(season<1.5){
         // Stepped copper key fret, recessed and worn through at the corners.
         float elbow=max(run-.504,inset-.137);
         float rim=max(abs(run-.296)-.101,inset-.063);
@@ -178,24 +180,21 @@ vec3 shut_gate(vec3 base,vec2 p,float grain){
 }
 #include "res://art/Sword16/Crossings.gdshaderinc"
 #include "res://art/Sword16/Floodcourse.gdshaderinc"
-void fragment(){
-    vec2 p=ground;
+vec3 road_stone(vec2 p,float dust,float grain,float season){
     vec2 a=abs(p);
-    float dust=texture(slate,p*.42+vec2(.7,.32)).g;
-    float grain=texture(slate,vec2(.78*p.x+.63*p.y,.78*p.y-.63*p.x)*.168+.31).g;
     vec3 shade;
-    if(road_season<.5) {
+    if(season<.5) {
         vec3 stone=texture(slate,p/vec2(26.7,18.78)).rgb;
         shade=stone*vec3(.524,.645,.709)+vec3(.031,.049,.063);
         shade*=.84+.26*grain+.22*dust;
-    }else shade=dressed_flags(p,grain,dust,road_season>1.5);
-    if(a.y>4.34)shade=curb(shade,p,dust,grain);
-    bool copper=road_season>.5 && road_season<1.5;
+    }else shade=dressed_flags(p,grain,dust,season>1.5);
+    if(a.y>4.34)shade=curb(shade,p,dust,grain,season);
+    bool copper=season>.5 && season<1.5;
     if(copper) {
         shade=canal_bridge(shade,p,grain,dust);
         shade=drum_ford(shade,p,grain,dust);
     }
-    if(road_season>1.5)shade=altar_path(shade,p,grain,dust);
+    if(season>1.5)shade=altar_path(shade,p,grain,dust);
 
     // Three stretches within every crossing: bough canopy on the west,
     // merchant's open courtyard, a slatted shadow from the east watchtower.
@@ -208,17 +207,17 @@ void fragment(){
     float eave=smoothstep(3.8,7.2,p.x)*(1.-smoothstep(14.,18.,p.x));
     float roof=screen*eave*(1.-smoothstep(-3.,1.05,p.y));
     float lit=.92+.18*clear-.18*shade_bank;
-    lit-=min(1.,bough)*(road_season<.5?.344:.205);
-    lit-=roof*(road_season<.5?.154:.286);
+    lit-=min(1.,bough)*(season<.5?.344:.205);
+    lit-=roof*(season<.5?.154:.286);
     shade*=lit;
-    if(road_season>1.5){
+    if(season>1.5){
         float flank=smoothstep(2.7,5.73,a.y);
         shade=mix(shade,shade*vec3(1.16,.891,.803),flank);
     }
     vec2 light=court_values(p);
     shade*=1.-.097*light.y;
-    vec3 warmth=road_season<.5 ? vec3(.207,.099,.022)
-        : road_season<1.5 ? vec3(.182,.103,.035) : vec3(.225,.089,.014);
+    vec3 warmth=season<.5 ? vec3(.207,.099,.022)
+        : season<1.5 ? vec3(.182,.103,.035) : vec3(.225,.089,.014);
     shade+=warmth*light.x*(.68+.37*grain+.38*dust);
     shade+=vec3(.018,.038,.050)*clear*(1.-light.x);
 
@@ -232,14 +231,14 @@ void fragment(){
     shade*=1.-.31*max(hem,shade_post)-.18*post;
     vec2 textile=(p-stall)*vec2(1.25,1.89)+vec2(0.,3.30);
     if(!copper && abs(textile.x)<1.36 && textile.y<1.31 && textile.y> -3.91)
-        shade=weave(shade,textile,dust);
-    if(road_season<.5)shade=broken_parapet(shade,p,grain,dust);
+        shade=weave(shade,textile,dust,season);
+    if(season<.5)shade=broken_parapet(shade,p,grain,dust);
     shade=shut_gate(shade,p,grain);
     if(copper) {
         if(canal_choice>.5)shade=canal_latch(shade,p);
-        else if(abs(canal_course)>.5)shade=dry_bank(shade,p);
+        else if(abs(canal_course)>.5 && canal_guide>0.)shade=mix(shade,dry_bank(shade,p),canal_guide);
     }
-    if(guided>.5) shade=guide_road(shade,p-waypoint,dust);
+    if(guided>.5) shade=guide_road(shade,p-waypoint,dust,season);
     vec2 margins=a-court_half;
     float boundary=max(margins.x,margins.y);
     // A sunken ledge, not black letterbox beyond the limits. Keep light
@@ -248,17 +247,36 @@ void fragment(){
         float side=margins.x>margins.y ? p.y : p.x;
         float shelf=1.-smoothstep(.66,1.12,boundary+.11*sin(side*1.43));
         float chips=clamp(.95*grain+.64*dust,.11,.98);
-        vec3 mineral=road_season<.5?vec3(.126,.163,.173):
-            road_season<1.5?vec3(.147,.123,.113):vec3(.137,.098,.094);
+        vec3 mineral=season<.5?vec3(.126,.163,.173):
+            season<1.5?vec3(.147,.123,.113):vec3(.137,.098,.094);
         vec3 bank=mix(vec3(.036,.051,.067),mineral,chips);
         bank+=mineral*.28*shelf+warmth*light.x*(.66+grain);
         float foundation=1.-smoothstep(.20,.53,abs(boundary-.30));
         bank*=1.-.37*foundation;
-        if(road_season>.5 && road_season<1.5)bank=canal_water(bank,p,grain,dust);
-        if(road_season<.5)bank=broken_parapet(bank,p,grain,dust);
+        if(season>.5 && season<1.5)bank=canal_water(bank,p,grain,dust);
+        if(season<.5)bank=broken_parapet(bank,p,grain,dust);
         float sill=line(boundary-.069,.044);
         shade=mix(shade,bank,smoothstep(-.076,.43,boundary));
         shade=shade*(1.-sill*.29)+mineral*.35*sill;
     }
-    ALBEDO=shade;
+    return shade;
+}
+
+void fragment(){
+    vec2 p=ground;
+    float dust=texture(slate,p*.42+vec2(.7,.32)).g;
+    float grain=texture(slate,vec2(.78*p.x+.63*p.y,.78*p.y-.63*p.x)*.168+.31).g;
+    if(blood_passage<.5)ALBEDO=road_stone(p,dust,grain,road_season);
+    else{
+        float iron=blood_iron(p);
+        // Only the fixed joints evaluate both bonds. No per-frame blend
+        // or screen-space effect. Never paint the sill as a prompt or omen.
+        vec3 stone;
+        if(iron<=0.)stone=road_stone(p,dust,grain,1.);
+        else if(iron>=1.)stone=road_stone(p,dust,grain,2.);
+        else stone=mix(road_stone(p,dust,grain,1.),road_stone(p,dust,grain,2.),iron);
+        float joints=(line(p.x-blood_sill-.30,.021)+line(p.x-blood_sill+.29,.024))*
+            (1.-smoothstep(.78,1.01,abs(p.y+.5)));
+        ALBEDO=stone+vec3(.083,.058,.039)*joints*(.53+.59*grain);
+    }
 }

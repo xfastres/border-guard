@@ -43,8 +43,12 @@ public partial class Game
     {
         sealedSide=CampaignRegion switch {1=>1,2=>-1,_=>0};
         SetRoadSeason(CampaignRegion);
-        SetCanalCourse(CampaignRegion==1?TideSign:0);
+        // The aqueduct continues beneath the Blood Hall entrance. The
+        // bank's inlay carries across the sill; FloodGate alone owns combat.
+        SetCanalCourse(CampaignRegion>0?TideSign:0);
         lane?.SetShaderParameter("gate_sealed_side",(float)sealedSide);
+        PaintBloodPassage();
+        ResetCanalGuide();
     }
 
     // A physical choice at the bell tower changes both this fight and
@@ -166,6 +170,7 @@ public partial class Game
             quietTime=AtThrone(CampaignBattle)?.81f:.42f;
         }
         quietTime-=dt;
+        if(CampaignBattle==20)PaintCanalGuide(Mathf.SmoothStep(0,.36f,quietTime));
         if(quietTime>0)return; // Let the last stagger, dissolve and rewards read.
         inviting=false;
         if(CampaignBattle==Pilgrimage.Length){FinishCampaign(true);return;}

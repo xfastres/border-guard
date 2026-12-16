@@ -62,11 +62,20 @@ public partial class Game
             for(int t=0;t<180;t++)Step(dt,V.Zero,V.Right,false,false,0);
             Demand(road==Road.Crossing && foes.Count==0 && CampaignBattle==n,"timed wave in passage");
         }
+        // Shader chapter alone is the convenient fallback on an unblended
+        // build. Compare the two adjoining ticks, not distant screenshots.
+        float LandingMaterial()
+        {
+            var v=lane!.GetShaderParameter("blood_passage");
+            return v.VariantType==Variant.Type.Float?v.AsSingle():roadSeason==2?1:0;
+        }
         var company=sentries.ToArray();
+        var westThreshold=roadBeacons.Where(p=>p.Position.X<0).Select(p=>p.Mesh).ToArray();
         for(int t=0;t<610 && Travelling;t++)
         {
             var start=hero.Position;
             bool gate=road==Road.Crossing;
+            float stone=gate && n==20?LandingMaterial():0;
             V goal=ChoosingCanal?CanalDoor(16,1):Waypoint;
             if((road==Road.Arch || ChoosingCanal) && start.DistanceTo(goal)<MarkerReach &&
                 roadAge>=12 && campaignSignal<=0)FrostInput(Key.F);
@@ -82,13 +91,40 @@ public partial class Game
                 Demand(road==Road.Approach && foes.Count==0 && CampaignBattle==n+1 &&
                     sealedSide==MarchSide(ChapterOf(n)) &&
                     Math.Abs(CourtX(sealedSide*20)-sealedSide*SealedEdge)<.001f,"door did not close");
-                CheckResume();
+                if(n==20)
+                {
+                    float atGate=LandingMaterial();
+                    var bankGuide=lane!.GetShaderParameter("canal_guide");
+                    Demand(bankGuide.VariantType==Variant.Type.Float && bankGuide.AsSingle()==0,
+                        "W21 still paints the selected W20 safe bank");
+                    Demand(atGate==1 && stone==atGate,
+                        $"W20 stone jumps at threshold: {stone:F3} -> {atGate:F3}");
+                    Demand(roadBeacons.Where(p=>p.Position.X<0).Select(p=>p.Mesh).SequenceEqual(westThreshold),
+                        "W20 threshold lamps replaced near player camera");
+                    Demand(sentries.SequenceEqual(company) && company.Length==5 &&
+                        company.All(f=>f.Node.Visible && f.Body.Transparency==0 && f.Wind==0),
+                        "W21 changed a visible posted enemy at gate");
+                    CheckResume();
+                    Demand(atGate==LandingMaterial(),"W21 crossing lost its stone on resume");
+                    Demand(lane!.GetShaderParameter("canal_guide").AsSingle()==0,
+                        "W21 resume re-lit the old dry-bank guide");
+                    for(int i=0;i<16;i++)Step(dt,V.Left,V.Left,false,false,0);
+                    Demand(road==Road.Approach && CampaignBattle==21 && atGate==LandingMaterial() &&
+                        hero.Position.X>=-SealedEdge && foes.Count==0,
+                        "W21 backward steps reopened the seal or changed the landing");
+                }
+                else CheckResume();
                 company=sentries.ToArray(); // recreated only by reopening the app
             }
         }
         Demand(crossed==AtThrone(n),"crossing missing or extra");
         Demand(!Travelling && CampaignBattle==n+1 && foes.SequenceEqual(company) &&
             sentries.Count==0 && foes.All(f=>f.Post==null && f.Node.Visible),"sentry replaced or not activated");
+        if(n==20)
+        {
+            Demand(LandingMaterial()==1 && roadSeason==2,"W21 did not retain its shared paving");
+            GD.Print("REDWATER PASS stable paving and threshold lamps / same five sentry nodes / real walk and resume");
+        }
     }
 
     // Enter the fork using walk inputs, clone only the unpurchased trial

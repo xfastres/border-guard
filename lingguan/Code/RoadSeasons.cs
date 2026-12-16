@@ -5,6 +5,36 @@ public partial class Game
 {
     ShaderMaterial? roadRelief;
     int roadSeason;
+    bool bloodPassage;
+    float canalGuide=1;
+    // The cyan line is the old battle's communication, not a wet edge.
+    // Leave the bronze water lip in view and extinguish only this pigment.
+    void PaintCanalGuide(float strength)
+    {
+        if(lane==null || strength==canalGuide)return;
+        canalGuide=strength;
+        lane.SetShaderParameter("canal_guide",strength);
+    }
+    void ResetCanalGuide()
+    {
+        bool active=CampaignBattle<20 || (CampaignBattle==20 && road is Road.Arch or Road.General);
+        PaintCanalGuide(active?1f:0f);
+    }
+
+    // One western landing belongs to both districts. Install it at the
+    // W20 approach, so the gate can close without new world art at the heel.
+    void PaintBloodPassage()
+    {
+        if(!CampaignActive || lane==null)return;
+        bool next=CampaignBattle>=20;
+        if(next==bloodPassage)return;
+        bloodPassage=next;
+        lane.SetShaderParameter("blood_passage",next?1f:0f);
+        lane.SetShaderParameter("blood_sill",ExitStone(1).X);
+        roadRelief?.SetShaderParameter("blood_passage",next?1f:0f);
+        roadRelief?.SetShaderParameter("blood_sill",ExitStone(1).X);
+        foreach(var edge in sluiceBanks)edge.Visible=roadSeason!=1 || next;
+    }
     readonly List<MeshInstance3D> roadBeacons=new();
     readonly Mesh?[] roadCarvings=new Mesh?[3];
     MeshInstance3D? brokenWall;
@@ -33,9 +63,12 @@ public partial class Game
         lane?.SetShaderParameter("canal_sites",new Vector4(CanalGateX,CanalCourtX,CanalSideZ,CanalBankZ));
         SetCanalChoice(false);
         SetCanalCourse(0);
-        foreach(var post in roadBeacons)post.Mesh=roadCarvings[roadSeason];
+        // The west sill and its two brass lantern posts are the same
+        // threshold in both districts, not a pair of replaceable backdrops.
+        foreach(var post in roadBeacons)
+            post.Mesh=roadCarvings[post.Position.X<0 && roadSeason==2?1:roadSeason];
         if(brokenWall!=null)brokenWall.Visible=roadSeason!=0;
-        foreach(var edge in sluiceBanks)edge.Visible=roadSeason!=1;
+        foreach(var edge in sluiceBanks)edge.Visible=roadSeason!=1 || bloodPassage;
     }
 
     // No collision, targeting or combat callbacks. Keep every profile behind

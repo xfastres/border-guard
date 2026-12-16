@@ -22,6 +22,8 @@ internal sealed partial class LoomStage
     public bool Steering=>pass.Steering;
     Shell? current, trailing;
     double turnTime, clipTime, blendTime;
+    float? northFinishFrom;
+    internal bool HoldsNorthGuard=>northFinishFrom.HasValue;
     string action="";
     public string Action=>action;
     public Look Face {get;private set;}
@@ -273,6 +275,7 @@ internal sealed partial class LoomStage
     public void Reset()
     {
         current=trailing=null;action="";
+        northFinishFrom=null;
         turnTime=clipTime=blendTime=0;
         projected=false;stance=source=default;reaction=default;pass.Clear();
         foreach(var v in views){v.Entity.Hide();v.SetLayer(false);}
@@ -283,7 +286,7 @@ internal sealed partial class LoomStage
 
     // This is called only by the physics path. A render-only pose must never
     // reselect a facing, advance a chain or double-emit a cue.
-    public void Select(string clip,V aim,double now,bool strike,bool newCut)
+    public void Select(string clip,V aim,double now,bool strike,bool newCut,bool heavy=false)
     {
         var facing=Heading(aim);
         if(!strike && current!=null && aim.Dot(Axis(Face))>.65f)facing=Face;
@@ -322,6 +325,12 @@ internal sealed partial class LoomStage
             // catch the last visible guard, not jump through a one-tick mix.
             bool catchGuard=!changing && (clip=="dash" ||
                 strike && (!linked || lastTick.Aim.Dot(aim)<.9396926f));
+            // The north return already ends in the overhead guard. Re-use
+            // that committed bearing rather than flick out, then back in.
+            // A new heading, a heavy input, a dodge or an idle breaks the link.
+            northFinishFrom=!changing && !catchGuard && !heavy && linked &&
+                Face==Look.Up && action=="attack3" && clip=="attack4"
+                ?(current!.Tip.GlobalPosition-current.Hand.GlobalPosition).Angle():null;
             if(catchGuard)pass.Depart(current!);
             blendTime=changing || linked || catchGuard ? 0 : StrideBlend(clip);
             if(blendTime>0)current!.Remember();
@@ -392,6 +401,7 @@ internal sealed partial class LoomStage
         var next=Weigh(pose,frame,present?stance:source,idleA,idleB,mix,present,hip);
         float angle=action.StartsWith("attack",StringComparison.Ordinal)?Math.Clamp(skew,-.786f,.786f):0;
         pass.Carry(pose,action,now,at,angle-.060f*sideHit,Marks);
+        CarryNorthGuard(pose,at);
         return next;
     }
 }

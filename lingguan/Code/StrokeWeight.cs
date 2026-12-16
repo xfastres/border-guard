@@ -42,6 +42,18 @@ internal sealed partial class LoomStage
     public float ChestTurn=>current!.Ribs.Rotation;
     public float FreeHandGap=>current!.Head.GlobalPosition.DistanceTo(OpenHand)*.5f;
 
+    void CarryNorthGuard(Shell pose,double at)
+    {
+        if(northFinishFrom is not { } bearing)return;
+        var mark=Marks[3];
+        float borrow=1-Mathf.SmoothStep((float)mark.Draw+.010f,(float)mark.Contact*.89f,(float)at);
+        if(borrow<=0)return;
+        var authored=(pose.Tip.GlobalPosition-pose.Hand.GlobalPosition).Angle();
+        // Same grip, no shortening. The authored contact and follow-through
+        // own the blade again before the first paid frame.
+        pose.Blade.Rotation+=pose.Sign*Mathf.AngleDifference(authored,bearing)*borrow;
+    }
+
     Vector2 ApplyStrokeWeight(Shell pose,V aim)
     {
         int rank=action[^1]-'0';
@@ -54,6 +66,18 @@ internal sealed partial class LoomStage
         var chest=Lead(w);
         var hip=new Vector2(-chest.X*(rank==4?.40f:.55f),chest.Y*.67f);
         float roll=sign*w.Roll;
+        if(HoldsNorthGuard)
+        {
+            // Load the near boot with the hips first, while the chest and
+            // sleeves remain over the high grip. This changes the stance,
+            // not either toe pin; both offsets clear before contact.
+            float u=(float)(SampleTime/mark.Contact);
+            float plant=Mathf.SmoothStep(.055f,.49f,u)*(1-Mathf.SmoothStep(.55f,.94f,u));
+            float shoulder=Mathf.SmoothStep(.16f,.56f,u)*(1-Mathf.SmoothStep(.63f,.94f,u));
+            hip+=new Vector2(-4.4f,5.8f)*plant;
+            chest+=new Vector2(-2.3f,1.35f)*shoulder;
+            roll-=.073f*shoulder;
+        }
         var socket=pose.Shoulder.GlobalPosition;
         pose.Robe.Counterturn(hip,chest,roll,sign*w.Curl);
         pose.Ribs.Position+=chest-hip;

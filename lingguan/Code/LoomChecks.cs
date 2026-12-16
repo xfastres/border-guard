@@ -456,6 +456,7 @@ public partial class Game
         try
         {
             CheckBladeEdges();
+            CheckNorthChamber();
             CheckReadout();
             Demand(score.Count==25 && body.Texture is ViewportTexture,"not the original live rig");
             Demand(Math.Abs(rig.Marks.Sum(q=>q.Length)-1.37)<.00001,"combo length changed");
