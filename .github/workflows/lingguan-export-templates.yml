@@ -1,0 +1,117 @@
+name: Lingguan upstream export dependencies
+
+# An explicit change to this recipe on dev is the only trigger. No checkout,
+# build, source, saves, recordings, user executables or NuGet caches.
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/workflows/lingguan-export-templates.yml']
+
+permissions: {}
+
+concurrency:
+  group: lingguan-export-dependencies-dev
+  cancel-in-progress: true
+
+jobs:
+  upstream:
+    if: github.repository == 'xfastres/border-guard' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: '1'
+    steps:
+      - name: Pin Godot Mono 4.7.2 and retain only its stock desktop release templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir engine
+          fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 600 -o "$2" "$1"; }
+          # Published digest: https://github.com/godotengine/godot-builds/releases/expanded_assets/4.7.2-stable
+          src=Godot_v4.7.2-stable_mono_export_templates.tpz
+          fetch "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$src" "$src"
+          echo "92f8681e349ef1f90891b792da95e3b2b0bd1ed610b78018c58feb2d87e15a9d  $src" > engine/upstream.sha256
+          sha256sum -c engine/upstream.sha256
+          cd engine
+          for note in LICENSE.txt COPYRIGHT.txt; do
+            fetch "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/$note" "godot-$note"
+          done
+          echo 'b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d436eaa554fa6855c80  godot-LICENSE.txt
+          cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d  godot-COPYRIGHT.txt' | sha256sum -c -
+          python3 - "../$src" <<'PY'
+          import hashlib, sys, zipfile
+          required = {'version.txt','linux_release.x86_64','windows_release_x86_64.exe'}
+          extras = {'windows_release_x86_64_console.exe','windows_release_x86_64.console.exe',
+                    'libaccesskit.x86_64.so','accesskit.x86_64.dll','libEGL.x86_64.dll','libGLESv2.x86_64.dll'}
+          with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile('stock-desktop-x64.tpz','x') as dest, \
+               open('entries.sha256','x',encoding='ascii') as manifest:
+              for name in sorted(required | extras):
+                  key = 'templates/'+name
+                  count = src.namelist().count(key)
+                  if not count and name in extras: continue
+                  if count != 1: sys.exit('Missing or duplicate '+key)
+                  data = src.read(key)
+                  if not data: sys.exit('Empty '+key)
+                  if name=='version.txt' and not data.strip().startswith(b'4.7.2.stable.mono'):
+                      sys.exit('Wrong Godot template version')
+                  if name=='linux_release.x86_64' and data[:5]!=b'\x7fELF\x02': sys.exit('Not ELF64')
+                  if name.endswith('.exe') and data[:2]!=b'MZ': sys.exit('Not PE')
+                  print(hashlib.sha256(data).hexdigest(),key,sep='  ',file=manifest)
+                  dest.writestr(src.getinfo(key), data)
+          PY
+          cat entries.sha256
+          sha256sum stock-desktop-x64.tpz godot-*.txt entries.sha256 upstream.sha256 | tee SHA256SUMS
+
+      - name: Save the stock templates with the engine license and third-party notices
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: lingguan-stock-templates-4.7.2-x64
+          path: ${{ runner.temp }}/engine/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Verify only the five original NuGet packs requested by .NET SDK 8.0.428
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir packs
+          cd packs
+          # The SDK already provides its own linux-x64 app host.
+          v=8.0.34
+          for id in microsoft.{netcore,aspnetcore}.app.runtime.{linux,win}-x64 microsoft.netcore.app.host.win-x64; do
+            file="$id.$v.nupkg"
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 120 -o "$file" \
+              "https://api.nuget.org/v3-flatcontainer/$id/$v/$file"
+            dotnet nuget verify --all "$file"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from xml.etree import ElementTree as ET
+          packs = sorted(Path('.').glob('*.nupkg'))
+          if len(packs)!=5: raise SystemExit('Unexpected package count')
+          for pack in packs:
+              with ZipFile(pack) as z:
+                  spec, = (n for n in z.namelist() if n.lower().endswith('.nuspec') and '/' not in n)
+                  meta = ET.fromstring(z.read(spec)).find('{*}metadata')
+                  ident = meta.findtext('{*}id')+'.'+meta.findtext('{*}version')+'.nupkg'
+                  if ident.lower()!=pack.name or meta.findtext('{*}authors') not in ('Microsoft','Microsoft Corporation'):
+                      raise SystemExit('Unexpected NuGet identity: '+pack.name)
+                  if not any(Path(n).name.lower().startswith('license') for n in z.namelist()):
+                      raise SystemExit('Missing license: '+pack.name)
+          PY
+          sha256sum *.nupkg | tee SHA256SUMS
+
+      - name: Save intact signed runtime packs including the license files
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: lingguan-dotnet-runtime-packs-8.0.34-x64
+          path: ${{ runner.temp }}/packs/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
