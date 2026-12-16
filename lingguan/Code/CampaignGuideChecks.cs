@@ -86,5 +86,37 @@ public partial class Game
             label.Contains("8"),"missing optional lamp branch");
         ReviewMessage("F2  剑影 关");
         Demand(GuideLabel().Contains("F2"),"setting toast lost to the bounty");
+        CheckSecondDodge();
+    }
+
+    void CheckSecondDodge()
+    {
+        const float dt=1/60f;
+        // Deliver Space to the real game callback, then consume its queue
+        // through battle aim and the normal physical step. No forced ward.
+        using var key=new InputEventKey{Keycode=Key.Space,Pressed=true};
+        bool verifying=swordVerifying;
+        try {swordVerifying=false;_Input(key);}
+        finally {swordVerifying=verifying;}
+        Demand((queued&Evade)!=0,"second battle ignored Space");
+        var input=ReadViewportBattleAim(false,false,false,Vector2.Zero,queued,V.Left);
+        queued=0;
+        Step(dt,V.Left,input.Aim,input.Held,input.Assist,input.Commands,input.Gesture,input.HeavyGesture);
+        Demand(dashCd>1 && protection==Protection.Dodge,"second battle did not accept the dodge");
+        bool watched=false;
+        for(int i=0;i<280 && !watched;i++)
+        {
+            var enemy=Nearest(hero.Position);
+            V toward=enemy==null?V.Zero:hero.Position.DirectionTo(enemy.Position);
+            V move=enemy==null || enemy.Position.DistanceTo(hero.Position)<1.3f?V.Zero:toward;
+            Step(dt,move,toward,false,false,0);
+            if(!foes.Any(f=>f.Wind>0 && !f.Fired && f.Mark.Contains(hero.Position)))continue;
+            Demand(!GuideLabel().Contains("红区将落"),"second battle forgot the completed dodge lesson");
+            watched=true;
+        }
+        Demand(watched,"second dodge test never entered a real danger zone");
+        GD.Print("GUIDE DODGE PASS W2 Space accepted; live danger reached without repeating lesson");
+        campaignLoaded=false;ResetSword();
+        CheckDeparture(1);
     }
 }

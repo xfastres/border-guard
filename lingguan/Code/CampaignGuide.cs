@@ -21,10 +21,11 @@ public partial class Game
     // as walking, and a dodge still cooling down does not clear its lesson.
     void LearnOpening(V stride,bool swung,bool dodged)
     {
-        if(!CampaignActive || road!=Road.Watch || phase!=Phase.Battle)return;
+        if(phase!=Phase.Battle)return;
+        dodgedOpening|=dodged;
+        if(road!=Road.Watch)return;
         if(walkedOpening<.65f)walkedOpening+=stride.Length();
         cutOpening|=swung;
-        dodgedOpening|=dodged;
     }
 
     bool ThreatAtFeet()=>foes.Any(f=>f.Wind>0 && !f.Fired && f.Mark.Contains(hero.Position));

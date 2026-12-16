@@ -125,7 +125,7 @@ public partial class Game
         }
         // Measure self-propelled steps before the incoming hit can move the root.
         V stride=sliding?V.Zero:hero.Position-old;
-        if(CampaignActive && CampaignBattle==1)LearnOpening(stride,!sliding && sword.Started,evaded);
+        if(CampaignActive && (CampaignBattle==1 || CampaignBattle==2 && evaded))LearnOpening(stride,!sliding && sword.Started,evaded);
         FollowGround(dt,stride,move,sliding);
         if(FrostRoad)AdvanceLoom(dt,stride,move,sliding);
         hero.Position=Limits(hero.Position+heroForce*dt);
