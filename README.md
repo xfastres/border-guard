@@ -1,9 +1,17 @@
 # 边境守卫 · Border Guard
 
+## 当前开发线：《失落灵关》
+
+- **试玩**：使用获授权的完整试玩包，解压整个目录后在 Windows 启动 `Lingguan.exe`，Linux 启动 `Lingguan.x86_64`。仓库源码和私有资源包都不能单独试玩。
+- **开发**：在 `dev` 分支按 [接入说明](lingguan/README.md) 安装私有资源包（overlay，不提交到 Git），再用 Godot 4.7.2 .NET 和 .NET 8 SDK 打开 `lingguan/project.godot`。按 F5 运行 `FrostRoad.tscn`。
+
+下方的 `godot/` 桌面版（`BorderGuard.exe`）和网页 v0.60 是《边境守卫》的历史版本，不是《失落灵关》的入口。
+
 ## 项目目录总览
 
 | 目录 / 文件 | 用途 | 是否进 Git |
 |---|---|---|
+| [`lingguan/`](lingguan/README.md) | 《失落灵关》当前开发源码 | 是，不含私有资源 |
 | `godot/` | Godot 4.7.2 原生桌面版工程源码（编辑器入口 `godot/project.godot`） | 是 |
 | `src/` + `balance/` + `index.html` | v0.60 网页模块化源码与数值配置（Vite 开发与单文件构建源） | 是 |
 | `archive/versions/` | 历史 HTML 试玩 Demo 合集（v0.17–v0.52 共 19 份，均可直接双击离线试玩） | 是 |
