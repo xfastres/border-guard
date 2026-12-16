@@ -11,7 +11,7 @@ public partial class Game
     bool OffersTorrent=>buildOffers.Contains(Card.Torrent);
     bool lineageBlocked,checkedBloom;
     string LastBankedRunId=>lineage.Last;
-    string BuildSettlement {get;set;}="";
+    Lineage? bankedFrom; // The actual pre-credit balance, not the build tier from a restored road.
     bool LiveLineage=>!CampaignTesting && !Testing && !swordTape && !swordVerifying;
     static string LineagePath=>ProjectSettings.GlobalizePath("user://lingguan-lineage-v1.txt");
 
@@ -45,7 +45,7 @@ public partial class Game
         bloom=new Bloom(lineage.Tier);
         BindSchool();
         buildOffers=[];
-        BuildSettlement="";
+        bankedFrom=null;
         if(bloom.Tier>=3)gold+=12;
     }
 
@@ -64,19 +64,8 @@ public partial class Game
             }
             catch(Exception e) when(e is IOException or UnauthorizedAccessException){lineageBlocked=true;}
         }
-        if(lineageBlocked || next==lineage)
-        {
-            BuildSettlement="传承未写入 · 请检查存档或存储权限";
-            return;
-        }
-        var unlock=next.Tier==lineage.Tier ? next.Next : next.Tier switch
-        {
-            1=>"新传承 · 下局可立誓，第二战可选流泉",
-            2=>"新传承 · 歇脚恢复 55",
-            3=>"新传承 · 起行多 12 银",
-            _=>"新传承 · 万剑回转加快"
-        };
-        BuildSettlement=$"余烬 +{next.Ash-lineage.Ash} · 共 {next.Ash} · {unlock}";
+        if(lineageBlocked || next==lineage)return;
+        bankedFrom=lineage;
         lineage=next;
     }
 

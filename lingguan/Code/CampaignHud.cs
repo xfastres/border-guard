@@ -72,18 +72,42 @@ public partial class Game
         return noticeTicks>0?noticeLine:OpeningAction();
     }
 
+    void ShowSettlement()
+    {
+        string outcome=won?"三关雪霁":"剑折"+Pilgrimage[CampaignBattle-1].Title;
+        Text("DraftHint").Text=$"{CampaignTitle}   ·   第 {CampaignBattle} 战    /    斩妖 {kills}    /    余银 {gold}    /    {roadClock:0} 秒";
+        if(bankedFrom is not { } before)
+        {
+            Text("DraftTitle").Text=outcome+"    ·    传承未保存";
+            Text("DraftSub").Text="请检查存档或存储权限";
+            return;
+        }
+
+        // Use the committed delta (including the cap); tapes never write a profile.
+        string transient=LiveLineage?"":"    ·    未保存";
+        Text("DraftTitle").Text=$"{outcome}    ·    余烬 +{lineage.Ash-before.Ash}   /   共 {lineage.Ash}{transient}";
+        // A single victory can cross several thresholds. Show each just once.
+        string[] benefits=["可立誓，第二战可选流泉","歇脚恢复 55","起行多 12 银","万剑回转加快"];
+        Text("DraftSub").Text=before.Tier==lineage.Tier?lineage.Next:
+            "新传承    ·    "+string.Join("   /   ",benefits[before.Tier..lineage.Tier]);
+    }
+
     void CampaignPanel()
     {
         bool end=phase==Phase.End, opening=DeparturePending;
-        string passage=AtThrone(CampaignBattle)?"  ·  已调息，步行过门":"";
-        string at=ResumingRoad && phase==Phase.Draft?$"续行  ·  {Pilgrimage[CampaignBattle-1].Title}战后    /    ":"";
-        Text("DraftTitle").Text=opening?"雪径启程 · 临关立誓":end?(won?"三关雪霁":"剑折"+Pilgrimage[CampaignBattle-1].Title):at+BuildDraftTitle;
-        Text("DraftSub").Text=opening?$"传承余烬 {lineage.Ash}    ·    只改变本局万剑，不耗余烬":end
-            ?$"{CampaignTitle}   ·   第 {CampaignBattle} 战    /    斩妖 {kills}    /    余银 {gold}    /    {roadClock:0} 秒"
-            :BuildPrompt+passage;
-        Text("DraftHint").Text=opening?"数字键或点击立誓    ·    Enter  素行，无需立誓":end?BuildSettlement:CampaignBattle==1
-            ?"数字键或点击选佩    ·    之后 F 选诀 / Enter  饮茶不取诀"
-            :$"数字键或点击选择    ·    下战   {Pilgrimage[CampaignBattle].Title}   /   {Pilgrimage[CampaignBattle].Hint}";
+        Text("DraftSub").AddThemeFontSizeOverride("font_size",end?24:20);
+        Text("DraftHint").AddThemeFontSizeOverride("font_size",end?20:18);
+        if(end)ShowSettlement();
+        else
+        {
+            string passage=AtThrone(CampaignBattle)?"  ·  已调息，步行过门":"";
+            string at=ResumingRoad && phase==Phase.Draft?$"续行  ·  {Pilgrimage[CampaignBattle-1].Title}战后    /    ":"";
+            Text("DraftTitle").Text=opening?"雪径启程 · 临关立誓":at+BuildDraftTitle;
+            Text("DraftSub").Text=opening?$"传承余烬 {lineage.Ash}    ·    只改变本局万剑，不耗余烬":BuildPrompt+passage;
+            Text("DraftHint").Text=opening?"数字键或点击立誓    ·    Enter  素行，无需立誓":CampaignBattle==1
+                ?"数字键或点击选佩    ·    之后 F 选诀 / Enter  饮茶不取诀"
+                :$"数字键或点击选择    ·    下战   {Pilgrimage[CampaignBattle].Title}   /   {Pilgrimage[CampaignBattle].Hint}";
+        }
         for(int i=0;i<3;i++)
         {
             var card=Btn("Draft"+i);
@@ -93,7 +117,7 @@ public partial class Game
             // 16 full-width glyphs fit the printed section without scaling
             // the directional seal or letting text move the button hit box.
             card.OffsetLeft=320*i;card.OffsetRight=320*i+304;
-            card.AddThemeFontSizeOverride("font_size",17);
+            card.AddThemeFontSizeOverride("font_size",end?20:17);
             var rune=Ui<TextureRect>("Rune"+i);
             rune.OffsetLeft=91;rune.OffsetRight=213;
             var rule=card.GetNode<Control>("Rule");
