@@ -1,0 +1,133 @@
+name: Lingguan Linux reproducibility
+
+# Rebuild the public dev project against a pinned, offline-reusable SDK.
+# Only this recipe or the project SDK definition can trigger the toolset job.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/lingguan-linux-repro.yml'
+      - 'lingguan/Lingguan.csproj'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lingguan-toolset-dev
+  cancel-in-progress: false
+
+jobs:
+  repro:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_MULTILEVEL_LOOKUP: '0'
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: '1'
+    steps:
+      - name: Verify official Linux x64 inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tools" "$RUNNER_TEMP/editor" "$RUNNER_TEMP/sdk"
+          cd "$RUNNER_TEMP/tools"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          sdk=dotnet-sdk-8.0.428-linux-x64.tar.gz
+          fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 360 -o "$2" "$1"; }
+          # https://github.com/godotengine/godot-builds/releases/expanded_assets/4.7.2-stable
+          fetch "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot" "$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $godot" > godot.sha256
+          sha256sum -c godot.sha256
+          # https://github.com/dotnet/core/blob/main/release-notes/8.0/releases.json
+          fetch "https://builds.dotnet.microsoft.com/dotnet/Sdk/8.0.428/$sdk" "$sdk"
+          echo "33212bb99a2bf003973d41106c7e8fe94208a12958ff601d4a476be379403c85a7dc9183a6ec64dfb44ded7102965be09f35add1758e68e9251bae7891d7b7bf  $sdk" > sdk.sha512
+          sha512sum -c sdk.sha512
+          for note in LICENSE.txt COPYRIGHT.txt; do
+            fetch "https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/$note" "godot-$note"
+          done
+          test "$(git hash-object godot-LICENSE.txt)" = 0e3ba08d6b2e8cf435241829c96f10b74e4356fe
+          test "$(git hash-object godot-COPYRIGHT.txt)" = 758917ae4c861384e9596e2271534a4534859d87
+          unzip -q "$godot" -d "$RUNNER_TEMP/editor"
+          tar -xzf "$sdk" -C "$RUNNER_TEMP/sdk"
+          test -s "$RUNNER_TEMP/sdk/LICENSE.txt" || test -s "$RUNNER_TEMP/sdk/LICENSE.TXT"
+          exe="$RUNNER_TEMP/editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          test -f "$exe"
+          chmod +x "$exe"
+          export DOTNET_ROOT="$RUNNER_TEMP/sdk"
+          export PATH="$DOTNET_ROOT:$PATH"
+          test "$(dotnet --version)" = 8.0.428
+          "$exe" --version | grep -E '^4\.7\.2\..*mono'
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          test -s "$feed/Godot.NET.Sdk.4.7.2.nupkg"
+          sha256sum "$feed/"*.nupkg | sed 's|  .*/|  |' > godot-nupkgs.sha256
+          cat godot-nupkgs.sha256
+          echo "DOTNET_ROOT=$DOTNET_ROOT" >> "$GITHUB_ENV"
+          echo "GODOT_MONO=$exe" >> "$GITHUB_ENV"
+          echo "GODOT_FEED=$feed" >> "$GITHUB_ENV"
+          echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
+
+      # Upload only original distributions with notices and digests. This
+      # happens before checkout; nothing from the game or runner cache is sent.
+      - name: Preserve the exact Godot editor and bundled offline NuGet feed
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: lingguan-godot-4.7.2-linux-x64
+          path: |
+            ${{ runner.temp }}/tools/Godot_v4.7.2-stable_mono_linux_x86_64.zip
+            ${{ runner.temp }}/tools/godot.sha256
+            ${{ runner.temp }}/tools/godot-LICENSE.txt
+            ${{ runner.temp }}/tools/godot-COPYRIGHT.txt
+            ${{ runner.temp }}/tools/godot-nupkgs.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Preserve the original SDK with notices intact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: lingguan-dotnet-8.0.428-linux-x64
+          path: |
+            ${{ runner.temp }}/tools/dotnet-sdk-8.0.428-linux-x64.tar.gz
+            ${{ runner.temp }}/tools/sdk.sha512
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Build, import and run dev's checked-in client
+        working-directory: lingguan
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$DOTNET_ROOT:$PATH"
+          export NUGET_PACKAGES="$RUNNER_TEMP/nuget-lingguan"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data-lingguan"
+          mkdir -p "$NUGET_PACKAGES" "$XDG_DATA_HOME"
+          test ! -e NuGet.Config
+          test "$(dotnet --version)" = 8.0.428
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$GODOT_FEED" > NuGet.Config
+          dotnet restore Lingguan.csproj --configfile NuGet.Config -p:NuGetAudit=false
+          dotnet build Lingguan.csproj -c Debug --no-restore -p:NuGetAudit=false
+          timeout 360 "$GODOT_MONO" --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^(SCRIPT ERROR:|SHADER ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          if grep -q 'run/main_scene="res://FrostRoad.tscn"' project.godot; then
+            args=(--road-check)
+            marker='ROAD PASS'
+          elif grep -q 'run/main_scene="res://Main.tscn"' project.godot; then
+            args=(--verify)
+            marker='PASS:'
+          else
+            echo 'Unrecognized scene. Supply a smoke route for this version.' >&2
+            exit 1
+          fi
+          timeout 300 "$GODOT_MONO" --headless --path . --quit-after 5400 -- "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          if grep -Eq '^(SCRIPT ERROR:|SHADER ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/smoke.log"; then exit 1; fi
+          grep -F "$marker" "$RUNNER_TEMP/smoke.log"
+          echo "Headless route passed at $GITHUB_SHA. Not a gameplay capture or a frame-time verdict."
