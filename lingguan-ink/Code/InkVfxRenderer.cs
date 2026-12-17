@@ -1,0 +1,221 @@
+using System;
+using Godot;
+
+namespace LingguanInk;
+
+public partial class InkVfxRenderer : Node2D
+{
+    private CombatWorld? _world;
+
+    public void Bind(CombatWorld world) => _world = world;
+
+    public override void _Draw()
+    {
+        if (_world == null) return;
+
+        // 0. Glowing magnetized Spirit XP Orbs
+        for (int i = 0; i < _world.XpOrbs.Count; i++)
+        {
+            var orb = _world.XpOrbs[i];
+            float pulse = 0.85f + Mathf.Sin(_world.ElapsedTime * 11f + i) * 0.15f;
+            DrawCircle(orb.Pos, 9.5f * pulse, new Color(0.45f, 0.96f, 0.86f, 0.30f));
+            DrawCircle(orb.Pos, 4.5f * pulse, new Color(0.88f, 1.0f, 0.96f, 0.95f));
+            if (orb.Magnetized && orb.Vel.LengthSquared() > 100f)
+                DrawLine(orb.Pos, orb.Pos - orb.Vel.Normalized() * 18f, new Color(0.55f, 0.98f, 0.88f, 0.55f), 3.0f, true);
+        }
+
+        // 1. Shockwave rings
+        for (int i = 0; i < _world.ShockRings.Count; i++)
+        {
+            var r = _world.ShockRings[i];
+            float t = r.Age / r.Duration;
+            float eased = 1f - (1f - t) * (1f - t);
+            float rad = Mathf.Lerp(r.StartRadius, r.EndRadius, eased);
+            float alpha = (1f - t) * 0.85f;
+            DrawArc(r.Pos, rad, 0f, Mathf.Tau, 40, new Color(r.Color.R, r.Color.G, r.Color.B, alpha), r.Width * (1f - t * 0.5f), true);
+        }
+
+        // 2. Multi-layered tapered sword slash crescents
+        for (int i = 0; i < _world.Slashes.Count; i++)
+            DrawSlashCrescent(_world.Slashes[i]);
+
+        // 3. Directional impact slash-flashes (Warm Snow Attack_Hit / ImpactWhite inspired!)
+        for (int i = 0; i < _world.HitFlashes.Count; i++)
+        {
+            var hf = _world.HitFlashes[i];
+            float t = hf.Age / hf.Duration;
+            float fade = 1f - t;
+            float len = hf.Size * (0.75f + t * 0.65f);
+            float thick = (hf.IsCrit ? 8.5f : 5.5f) * fade;
+            if (fade <= 0.04f || thick < 0.8f || len < 2f) continue;
+            Vector2 fwd = Vector2.FromAngle(hf.Angle);
+            Vector2 side = new Vector2(-fwd.Y, fwd.X);
+
+            // Main razor cut streak + subtle perpendicular star cross
+            Vector2[] cut =
+            {
+                hf.Pos + fwd * len,
+                hf.Pos + side * thick,
+                hf.Pos - fwd * len,
+                hf.Pos - side * thick
+            };
+            DrawColoredPolygon(cut, new Color(hf.Tint.R, hf.Tint.G, hf.Tint.B, fade * 0.85f));
+            DrawLine(hf.Pos - fwd * (len * 0.85f), hf.Pos + fwd * (len * 0.85f), new Color(1f, 1f, 1f, fade), Mathf.Max(1.5f, thick * 0.42f), true);
+            DrawLine(hf.Pos - side * (len * 0.35f), hf.Pos + side * (len * 0.35f), new Color(1f, 1f, 1f, fade * 0.85f), 2.0f, true);
+        }
+
+        // 4. Heavy piercing crescent waves
+        for (int i = 0; i < _world.Waves.Count; i++)
+            DrawCrescentWave(_world.Waves[i]);
+
+        // 5. Flying spirit swords + luminous trails
+        for (int i = 0; i < _world.FlyingSwords.Count; i++)
+            DrawFlyingSword(_world.FlyingSwords[i]);
+
+        // 6. Branching lightning bolts
+        for (int i = 0; i < _world.LightningBolts.Count; i++)
+        {
+            var b = _world.LightningBolts[i];
+            if (b.Points.Length < 2) continue;
+            float life = 1f - b.Age / b.Duration;
+            DrawPolyline(b.Points, new Color(b.Tint.R, b.Tint.G, b.Tint.B, life * 0.72f), b.Width * 2.6f, true);
+            DrawPolyline(b.Points, new Color(0.96f, 0.94f, 1.0f, life), b.Width * 0.9f, true);
+        }
+
+        // 7. Q Ultimate — 万剑归宗 descending spirit sword storm
+        for (int i = 0; i < _world.UltDrops.Count; i++)
+            DrawUltDrop(_world.UltDrops[i]);
+
+        // 8. Additive sparks & spirit embers
+        for (int i = 0; i < _world.Particles.Count; i++)
+        {
+            var p = _world.Particles[i];
+            if (!p.Additive) continue;
+            float life = 1f - p.Age / p.Duration;
+            Color col = new Color(p.Color.R, p.Color.G, p.Color.B, life * 0.92f);
+            if (p.Elongated && p.Vel.LengthSquared() > 25f)
+            {
+                Vector2 dir = p.Vel.Normalized();
+                DrawLine(p.Pos - dir * (p.Size * 2.2f * life), p.Pos + dir * (p.Size * 1.1f), col, p.Size * 0.65f * life, true);
+            }
+            else
+            {
+                DrawCircle(p.Pos, p.Size * life, col);
+            }
+        }
+    }
+
+    private void DrawSlashCrescent(SlashArcVfx s)
+    {
+        float t = s.Age / s.Duration;
+        float alpha = (1f - t * t) * (s.IsShadow ? 0.68f : 0.95f);
+        if (alpha <= 0.01f) return;
+
+        float headT = Mathf.Min(1f, t * 2.7f);
+        float tailT = Mathf.Clamp((t - 0.14f) * 1.25f, 0f, 0.96f);
+        if (headT <= tailT + 0.02f) return;
+
+        float startA = s.CenterAngle - s.ArcSpan * 0.5f * s.SwingSign;
+        float a0 = startA + s.ArcSpan * tailT * s.SwingSign;
+        float a1 = startA + s.ArcSpan * headT * s.SwingSign;
+
+        Color outer = SwordManual.SchoolPrimary(s.School);
+        Color core = SwordManual.SchoolCore(s.School);
+
+        DrawTaperedArcPolygon(s.Pos, s.Radius, s.Thickness * (s.IsHeavy ? 1.45f : 1.25f), a0, a1,
+            new Color(outer.R, outer.G, outer.B, alpha * 0.42f));
+        DrawTaperedArcPolygon(s.Pos, s.Radius + 3f, s.Thickness * 0.72f, a0, a1,
+            new Color(outer.R, outer.G, outer.B, alpha * 0.88f));
+        DrawTaperedArcPolygon(s.Pos, s.Radius + 7f, s.Thickness * 0.26f, Mathf.Lerp(a0, a1, 0.25f), a1,
+            new Color(core.R, core.G, core.B, alpha));
+
+        if (t < 0.55f)
+        {
+            Vector2 tip = s.Pos + Vector2.FromAngle(a1) * (s.Radius + 6f);
+            float fSize = (s.IsHeavy ? 24f : 15f) * (1f - t / 0.55f);
+            DrawLine(tip - new Vector2(fSize, 0), tip + new Vector2(fSize, 0), new Color(1f, 1f, 1f, alpha), 2.5f);
+            DrawLine(tip - new Vector2(0, fSize), tip + new Vector2(0, fSize), new Color(1f, 1f, 1f, alpha), 2.5f);
+        }
+    }
+
+    private void DrawTaperedArcPolygon(Vector2 center, float radius, float maxWidth, float a0, float a1, Color color)
+    {
+        const int steps = 18;
+        var poly = new Vector2[(steps + 1) * 2];
+        for (int i = 0; i <= steps; i++)
+        {
+            float u = (float)i / steps;
+            float angle = Mathf.Lerp(a0, a1, u);
+            float profile = Mathf.Sin(Mathf.Pow(u, 0.72f) * Mathf.Pi);
+            float halfW = maxWidth * 0.5f * profile;
+            Vector2 dir = Vector2.FromAngle(angle);
+            poly[i] = center + dir * (radius + halfW);
+            poly[poly.Length - 1 - i] = center + dir * Mathf.Max(8f, radius - halfW);
+        }
+        DrawColoredPolygon(poly, color);
+    }
+
+    private void DrawCrescentWave(WaveProjectile w)
+    {
+        float life = 1f - w.Age / w.Duration;
+        float angle = w.Dir.Angle();
+        Color outer = SwordManual.SchoolPrimary(w.School);
+        Color core = SwordManual.SchoolCore(w.School);
+        Vector2 origin = w.Pos - w.Dir * (w.Radius * 0.62f);
+
+        DrawTaperedArcPolygon(origin, w.Radius * 0.88f, 44f, angle - 0.92f, angle + 0.92f, new Color(outer.R, outer.G, outer.B, life * 0.45f));
+        DrawTaperedArcPolygon(origin, w.Radius * 0.94f, 24f, angle - 0.85f, angle + 0.85f, new Color(outer.R, outer.G, outer.B, life * 0.90f));
+        DrawTaperedArcPolygon(origin, w.Radius * 0.98f, 9f, angle - 0.72f, angle + 0.72f, new Color(core.R, core.G, core.B, life));
+    }
+
+    private void DrawFlyingSword(FlyingSwordState sw)
+    {
+        Color outer = SwordManual.SchoolPrimary(sw.School);
+        Color core = SwordManual.SchoolCore(sw.School);
+
+        for (int i = 0; i < sw.Trail.Length - 1; i++)
+        {
+            float t = 1f - (float)i / sw.Trail.Length;
+            DrawLine(sw.Trail[i], sw.Trail[i + 1], new Color(outer.R, outer.G, outer.B, t * 0.65f), 7f * t, true);
+        }
+
+        Vector2 fwd = Vector2.FromAngle(sw.Angle);
+        Vector2 side = new Vector2(-fwd.Y, fwd.X);
+        Vector2[] blade = { sw.Pos + fwd * 22f, sw.Pos + side * 4.5f, sw.Pos - fwd * 14f, sw.Pos - side * 4.5f };
+        DrawColoredPolygon(blade, outer);
+        DrawLine(sw.Pos - fwd * 10f, sw.Pos + fwd * 21f, core, 2.5f, true);
+    }
+
+    private void DrawUltDrop(UltSwordDrop d)
+    {
+        Color outer = SwordManual.SchoolPrimary(d.School);
+        Color core = SwordManual.SchoolCore(d.School);
+
+        if (!d.Impacted)
+        {
+            float p = Mathf.Clamp(d.Age / d.FallTime, 0f, 1f);
+            DrawArc(d.TargetPos, 32f * (1f - p * 0.4f), 0f, Mathf.Tau, 20, new Color(outer.R, outer.G, outer.B, 0.75f), 2.2f, true);
+            float height = Mathf.Lerp(540f, 0f, p * p);
+            Vector2 tip = d.TargetPos + new Vector2(d.Tilt * height, -height);
+            DrawLine(tip + new Vector2(d.Tilt * 95f, -95f), tip, new Color(outer.R, outer.G, outer.B, 0.9f), 9f, true);
+            DrawLine(tip + new Vector2(d.Tilt * 85f, -85f), tip, core, 3.5f, true);
+        }
+        else
+        {
+            float lingerT = (d.Age - d.FallTime) / d.LingerTime;
+            float fade = 1f - lingerT;
+            if (lingerT < 0.35f)
+            {
+                float beamA = (1f - lingerT / 0.35f) * 0.65f;
+                DrawLine(d.TargetPos + new Vector2(0, -340f), d.TargetPos, new Color(outer.R, outer.G, outer.B, beamA), 26f * (1f - lingerT), true);
+                DrawLine(d.TargetPos + new Vector2(0, -340f), d.TargetPos, new Color(core.R, core.G, core.B, beamA), 9f * (1f - lingerT), true);
+            }
+
+            Vector2 hilt = d.TargetPos + new Vector2(d.Tilt * 68f, -68f);
+            Vector2 cross = new Vector2(12f, d.Tilt * 12f);
+            DrawLine(d.TargetPos, hilt, new Color(outer.R, outer.G, outer.B, fade * 0.85f), 7f, true);
+            DrawLine(d.TargetPos, hilt, new Color(core.R, core.G, core.B, fade), 2.8f, true);
+            DrawLine(hilt - cross, hilt + cross, new Color(core.R, core.G, core.B, fade * 0.9f), 3.2f, true);
+        }
+    }
+}
