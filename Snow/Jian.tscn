@@ -1,0 +1,189 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://Art/6.png" id="1_w17pn"]
+[ext_resource type="Texture2D" path="res://Art/2.png" id="2_6cs5y"]
+[ext_resource type="Texture2D" path="res://Art/3.png" id="3_6jtty"]
+[ext_resource type="Texture2D" path="res://Art/4.png" id="4_mdsea"]
+[ext_resource type="Texture2D" path="res://Art/5.png" id="5_1e26r"]
+[ext_resource type="Texture2D" path="res://Art/7.png" id="6_ter5f"]
+[ext_resource type="Texture2D" path="res://Art/0.png" id="7_50auq"]
+[ext_resource type="Texture2D" path="res://Art/1.png" id="8_g2cfd"]
+
+[node name="Jian" type="Node2D" unique_id=2118840939]
+
+[node name="Rig" type="Skeleton2D" parent="." unique_id=1008677659]
+
+[node name="FarLeg" type="Bone2D" parent="Rig" unique_id=1624376416]
+position = Vector2(7, -54)
+rotation = -0.31415927
+rest = Transform2D(0.95105654, -0.309017, 0.309017, 0.95105654, 7, -54)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/FarLeg" unique_id=1314590063]
+z_as_relative = false
+position = Vector2(-8.16, 0)
+scale = Vector2(0.15178572, 0.17905405)
+texture = ExtResource("1_w17pn")
+centered = false
+
+[node name="NearLeg" type="Bone2D" parent="Rig" unique_id=24554189]
+position = Vector2(-4, -54)
+rotation = 0.34906584
+rest = Transform2D(0.9396926, 0.34202012, -0.34202012, 0.9396926, -4, -54)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/NearLeg" unique_id=1280613191]
+z_index = 1
+z_as_relative = false
+position = Vector2(-9.12, 0)
+scale = Vector2(0.16964285, 0.19256757)
+texture = ExtResource("1_w17pn")
+centered = false
+
+[node name="Spine" type="Bone2D" parent="Rig" unique_id=114943464]
+position = Vector2(0, -55)
+rotation = 0.13962634
+rest = Transform2D(0.99026805, 0.1391731, -0.1391731, 0.99026805, 0, -55)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine" unique_id=164140116]
+z_index = 4
+z_as_relative = false
+position = Vector2(-24.57, -37.44)
+scale = Vector2(0.18660288, 0.16382253)
+texture = ExtResource("2_6cs5y")
+centered = false
+
+[node name="Hem" type="Bone2D" parent="Rig/Spine" unique_id=955674658]
+position = Vector2(0, -3)
+rotation = 0.17453292
+rest = Transform2D(0.9848077, 0.17364818, -0.17364818, 0.9848077, 0, -3)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/Hem" unique_id=796427246]
+z_index = 2
+z_as_relative = false
+position = Vector2(-50.7, -1.72)
+scale = Vector2(0.22336769, 0.15034965)
+texture = ExtResource("3_6jtty")
+centered = false
+
+[node name="FarArm" type="Bone2D" parent="Rig/Spine" unique_id=1280051077]
+position = Vector2(10, -30)
+rotation = -0.9599311
+rest = Transform2D(0.57357645, -0.81915206, 0.81915206, 0.57357645, 10, -30)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/FarArm" unique_id=979016396]
+z_index = 1
+z_as_relative = false
+position = Vector2(-9.75, -3)
+scale = Vector2(0.10638298, 0.10204082)
+texture = ExtResource("4_mdsea")
+centered = false
+
+[node name="Left" type="Bone2D" parent="Rig/Spine/FarArm" unique_id=1487937907]
+position = Vector2(-4, 21)
+rotation = -0.6981317
+rest = Transform2D(0.76604444, -0.6427876, 0.6427876, 0.76604444, -4, 21)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/FarArm/Left" unique_id=1441336633]
+z_index = 1
+z_as_relative = false
+position = Vector2(-5, -2.76)
+scale = Vector2(0.0990099, 0.086142324)
+texture = ExtResource("5_1e26r")
+centered = false
+
+[node name="Arm" type="Bone2D" parent="Rig/Spine" unique_id=1244225848]
+position = Vector2(-16, -22)
+rotation = -0.36651915
+rest = Transform2D(0.9335804, -0.35836795, 0.35836795, 0.9335804, -16, -22)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/Arm" unique_id=1530226452]
+z_index = 5
+z_as_relative = false
+position = Vector2(-13, -4.08)
+scale = Vector2(0.14184397, 0.11564626)
+texture = ExtResource("4_mdsea")
+centered = false
+
+[node name="Hand" type="Bone2D" parent="Rig/Spine/Arm" unique_id=891964571]
+position = Vector2(-5, 24)
+rotation = -0.9075712
+rest = Transform2D(0.6156615, -0.7880107, 0.7880107, 0.6156615, -5, 24)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/Arm/Hand" unique_id=881047097]
+z_index = 6
+z_as_relative = false
+position = Vector2(-6, -3.12)
+scale = Vector2(0.11881188, 0.09737828)
+texture = ExtResource("5_1e26r")
+centered = false
+
+[node name="Blade" type="Bone2D" parent="Rig/Spine/Arm/Hand" unique_id=1673914224]
+position = Vector2(0, 19)
+rotation = 0.87266463
+rest = Transform2D(0.64278764, 0.76604444, -0.76604444, 0.64278764, 0, 19)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/Arm/Hand/Blade" unique_id=1419995897]
+z_index = 5
+z_as_relative = false
+position = Vector2(-18.24, -9.5)
+scale = Vector2(0.36655948, 0.24358974)
+texture = ExtResource("6_ter5f")
+centered = false
+
+[node name="Head" type="Bone2D" parent="Rig/Spine" unique_id=1368369245]
+position = Vector2(4, -32)
+rotation = -0.10471976
+rest = Transform2D(0.9945219, -0.104528464, 0.104528464, 0.9945219, 4, -32)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/Head" unique_id=1870160738]
+z_index = 9
+z_as_relative = false
+position = Vector2(-16.56, -28.08)
+scale = Vector2(0.14285715, 0.13636364)
+texture = ExtResource("7_50auq")
+centered = false
+
+[node name="Tail" type="Bone2D" parent="Rig/Spine/Head" unique_id=2111813282]
+position = Vector2(-6, -21)
+rotation = 0.2617994
+rest = Transform2D(0.9659258, 0.25881904, -0.25881904, 0.9659258, -6, -21)
+auto_calculate_length_and_angle = false
+length = 20.0
+bone_angle = 1.5707963
+
+[node name="Paint" type="Sprite2D" parent="Rig/Spine/Head/Tail" unique_id=1741443926]
+z_index = 8
+z_as_relative = false
+position = Vector2(-69.56, -9.72)
+scale = Vector2(0.25084746, 0.2)
+texture = ExtResource("8_g2cfd")
+centered = false
