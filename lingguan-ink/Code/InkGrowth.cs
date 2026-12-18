@@ -8,6 +8,7 @@ namespace LingguanInk;
 public sealed partial class CombatSimulation
 {
     private const int Temper = 12, Reach = 13, Recovery = 14, Quickened = 15, Cleave = 16;
+    private const int ShardCache = 90, FieldTonic = 91, SwordIntent = 92;
     private static readonly string[] GrowthPerkNames =
     [
         "淬锋：伤害 +18%", "展弧：范围 +12%", "养元：上限 +15，回 40 血",
@@ -20,7 +21,7 @@ public sealed partial class CombatSimulation
     public bool NeedsStarter { get; private set; }
     public int GrowthPending => _growthLevels.Count;
     public int GrowthShards { get; private set; }
-    internal bool CanBanishGrowth => _draft is { ExclusionsRemaining: > 0 };
+    internal bool CanBanishGrowth(int id) => id is >= 0 and < ShardCache && _draft is { ExclusionsRemaining: > 0 };
     internal InkDraftOffer? GrowthOffer =>
         _draft != null && World.ManualOpen && _growthLevels.TryPeek(out int level)
             ? _draft.Open(GrowthCatalog(), level) : null;
@@ -89,10 +90,17 @@ public sealed partial class CombatSimulation
         if (_growthRanks[2] < 3) yield return new(Recovery, World.Hero.Hp * 2f < World.Hero.MaxHp ? 4 : 0);
         if (_growthRanks[3] == 0) yield return new(Quickened, 0, true);
         if (_growthRanks[4] == 0 && World.Hero.RangeMult < 1.6f) yield return new(Cleave, 0, true);
+        // Only backfill gaps; finite cards and ordinary perks always get drawn first.
+        yield return new(ShardCache, 0, Reserve: true);
+        yield return new(FieldTonic, 0, Reserve: true);
+        yield return new(SwordIntent, 0, Reserve: true);
     }
 
     internal static string GrowthLabel(int id)
     {
+        if (id == ShardCache) return "拾砂：取得 3 灵砂";
+        if (id == FieldTonic) return "回春：恢复 30 气血，另得 2 灵砂";
+        if (id == SwordIntent) return "蓄意：恢复 45 剑意，另得 2 灵砂";
         if (id >= Temper && id <= Cleave) return GrowthPerkNames[id - Temper];
         var slot = (ActionSlot)(id / 3);
         var school = (SwordSchool)(id % 3);
@@ -109,7 +117,13 @@ public sealed partial class CombatSimulation
     {
         if (GrowthOffer?.Rows.Contains(id) != true || !GrowthCatalog().Any(x => x.Id == id)) return false;
         var h = World.Hero;
-        if (id < Temper)
+        if (id >= ShardCache)
+        {
+            GrowthShards += id == ShardCache ? 3 : 2;
+            if (id == FieldTonic) h.Hp = Math.Min(h.MaxHp, h.Hp + 30);
+            if (id == SwordIntent) h.Intent = Math.Min(h.MaxIntent, h.Intent + 45);
+        }
+        else if (id < Temper)
         {
             var slot = (ActionSlot)(id / 3);
             var school = (SwordSchool)(id % 3);

@@ -61,7 +61,7 @@ public partial class InkHud
         _manualTitle.Text = starter ? "选一式，再入妖潮" : $"境界突破 · 参悟剑诀  ×{sim.GrowthPending}";
         _manualHint.Text = starter ? "只为普攻装入初始剑诀，之后可跨派。"
             : "三选一；暂存不会重抽。排除后，本局不再出现该奖励。";
-        _growthNote.Text = starter ? "移动、重击、闪避、飞剑和绝技都已开放。" : $"灵砂 {sim.GrowthShards}  ·  每轮可免费刷新一次";
+        _growthNote.Text = starter ? "按 1、2、3 或点击选择。其他基础动作都已开放。" : $"灵砂 {sim.GrowthShards}  ·  按 1、2、3 或点击选择";
         _growthActions.Visible = _growthBanishRow.Visible = !starter;
         _growthRefresh.Disabled = offer == null || offer.Refreshed;
         for (int i = 0; i < 3; i++)
@@ -73,7 +73,7 @@ public partial class InkHud
             _growthButtons[i].Text = starter
                 ? SwordManual.SchoolName((SwordSchool)i) + "\n" + SwordManual.EffectHint(ActionSlot.Light, (SwordSchool)i)
                 : id >= 0 ? $"{i + 1}. " + CombatSimulation.GrowthLabel(id) : "暂无合格奖励";
-            _banish[i].Disabled = starter || id < 0 || !sim.CanBanishGrowth;
+            _banish[i].Disabled = starter || id < 0 || !sim.CanBanishGrowth(id);
         }
     }
 }

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LingguanInk;
 
-internal readonly record struct InkReward(int Id, int Priority, bool Surprise = false);
+internal readonly record struct InkReward(int Id, int Priority, bool Surprise = false, bool Reserve = false);
 internal sealed record InkDraftOffer(IReadOnlyList<int> Rows, bool Refreshed);
 
 // One per run. Only the original offer may advance pity. An offer survives
@@ -36,14 +36,17 @@ internal sealed class InkDraft(int seed)
 
     public bool Banish(IEnumerable<InkReward> catalog, int level, int id)
     {
-        if (!_offers.TryGetValue(level, out var existing) || !existing.Rows.Contains(id) || !Exclude(id))
+        var pool = catalog.ToArray();
+        if (!_offers.TryGetValue(level, out var existing) || !existing.Rows.Contains(id)
+            || pool.Any(x => x.Id == id && x.Reserve) || !Exclude(id))
             return false;
         var rows = existing.Rows.ToList();
         int i = rows.IndexOf(id);
-        var replacements = catalog.Where(x => !_excluded.Contains(x.Id) && !x.Surprise && !rows.Contains(x.Id))
-            .Select(x => x.Id).Distinct().Order().ToArray();
-        if (replacements.Length == 0) rows.RemoveAt(i);
-        else rows[i] = replacements[_rng.Next(replacements.Length)];
+        var replacements = pool.Where(x => !_excluded.Contains(x.Id) && !x.Surprise && !rows.Contains(x.Id)).ToArray();
+        if (replacements.Any(x => !x.Reserve)) replacements = replacements.Where(x => !x.Reserve).ToArray();
+        var ids = replacements.Select(x => x.Id).Distinct().Order().ToArray();
+        if (ids.Length == 0) rows.RemoveAt(i);
+        else rows[i] = ids[_rng.Next(ids.Length)];
         _offers[level] = new(rows.AsReadOnly(), existing.Refreshed);
         return true;
     }
@@ -53,7 +56,8 @@ internal sealed class InkDraft(int seed)
         // Sort by ID to keep fixed-seed results stable regardless of caller ordering.
         var eligible = catalog.Where(x => !_excluded.Contains(x.Id))
             .GroupBy(x => x.Id).Select(g => g.First()).OrderBy(x => x.Id).ToArray();
-        var normal = eligible.Where(x => !x.Surprise).ToList();
+        var normal = eligible.Where(x => !x.Surprise && !x.Reserve).ToList();
+        var reserve = eligible.Where(x => x.Reserve).ToList();
         var rare = eligible.Where(x => x.Surprise).ToArray();
         var picks = new List<int>(3);
         bool show = rare.Length > 0 && _rng.Next(100) < Chance[Misses];
@@ -65,6 +69,7 @@ internal sealed class InkDraft(int seed)
             picks.Add(first.Id);
             normal.Remove(first);
         }
+        else DrawNormal();
         DrawNormal();
         if (show)
         {
@@ -80,10 +85,11 @@ internal sealed class InkDraft(int seed)
 
         void DrawNormal()
         {
-            if (normal.Count == 0) return;
-            int index = _rng.Next(normal.Count);
-            picks.Add(normal[index].Id);
-            normal.RemoveAt(index);
+            var pool = normal.Count > 0 ? normal : reserve;
+            if (pool.Count == 0) return;
+            int index = _rng.Next(pool.Count);
+            picks.Add(pool[index].Id);
+            pool.RemoveAt(index);
         }
     }
 }

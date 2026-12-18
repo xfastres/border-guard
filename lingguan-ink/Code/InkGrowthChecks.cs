@@ -12,6 +12,7 @@ internal static class InkGrowthChecks
         {
             if (!ok) throw new InvalidOperationException("INK GROWTH " + why);
         }
+        InkGrowthCurveChecks.Run();
         var s = new CombatSimulation();
         s.BeginGrowthRun(97);
         var w = s.World;
@@ -45,6 +46,17 @@ internal static class InkGrowthChecks
         Need(s.SkipGrowth() && s.GrowthPending == 0 && s.GrowthShards == 1, "skip resource");
         s.BeginGrowthRun(97);
         Need(s.GrowthPending == 0 && s.GrowthShards == 0 && s.NeedsStarter, "reset leaked");
-        GD.Print("INK GROWTH PASS");
+        Need(s.ChooseGrowthStarter(SwordSchool.Lantern), "reserve starter");
+        w.Enemies.Clear();
+        for (int i = 0; i < 35; ++i)
+        {
+            w.ManualOpen = false;
+            w.XpOrbs.Add(new XpOrb { Pos = w.Hero.Pos, Value = w.Hero.XpToNext });
+            s.Step(1.0/60.0, default);
+            var picks = s.GrowthOffer!.Rows;
+            Need(picks.Count == 3 && picks.Distinct().Count() == 3, $"exhausted offer at {i}");
+            Need(s.AcceptGrowth(picks[0]), "reserve resolution");
+        }
+        GD.Print("INK GROWTH PASS offers=35");
     }
 }

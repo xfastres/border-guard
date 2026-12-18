@@ -397,10 +397,16 @@ public partial class InkGame : Node2D
         for (int i = 0; i < _number.Length; i++)
         {
             bool down = Input.IsKeyPressed((Key)((int)Key.Key1 + i));
-            if (Sim.Lab && down && !_number[i])
+            if (down && !_number[i])
             {
-                Sim.ApplyPreset(i + 1);
-                SyncAttackKeys();
+                if (Sim.Lab)
+                {
+                    Sim.ApplyPreset(i + 1);
+                    SyncAttackKeys();
+                }
+                else if (i < 3 && Sim.NeedsStarter) Sim.ChooseGrowthStarter((SwordSchool)i);
+                else if (i < 3 && Sim.GrowthOffer is { } offer && i < offer.Rows.Count)
+                    Sim.AcceptGrowth(offer.Rows[i]);
             }
             _number[i] = down;
         }

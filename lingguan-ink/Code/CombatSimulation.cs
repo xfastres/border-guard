@@ -1416,7 +1416,7 @@ public sealed partial class CombatSimulation
                 {
                     h.Xp -= h.XpToNext;
                     h.Level++;
-                    h.XpToNext = Mathf.Round(h.XpToNext * 1.32f + 14f);
+                    h.XpToNext = GrowthActive ? InkGrowthCurve.CostToNext(h.Level) : Mathf.Round(h.XpToNext * 1.32f + 14f);
                     if (!Lab)
                     {
                         if (GrowthActive) QueueGrowth(h.Level);
