@@ -12,7 +12,7 @@ LOCAL="5edfea578db0e5758ca5917c7767690288b7d4ef"
 REMOTE="b126aff2a77120cf98ef081e70f402e83d371758"
 TREE="5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 ENGINE="4.7.2.stable.mono.official.ed1daf0bf"
-STROKE="47990ff442d6d5f889974396097e76c64bb2e91d21210d0de45b0235b9dc21c8"
+STROKE="9f32e47bad4545e161648a6c1d254de168c23138e4824bd04070595832e03c8a"
 PATCHES=["ready-hold-default-off.patch","confirm-fourth-opt-in.patch"]
 R16_PATCH="r16-independent-paid-pair.patch"
 MECHANICS={
@@ -206,10 +206,9 @@ def main():
         require(n["path"]==l["path"]==b["path"] and len({r["branch_match"] for r in receipt["arms"].values()})==1,
                 "core schedule or matched camera/hero/foe path changed with graphics")
         require(n["cross_ticks"]==selected["cross_ticks"],"headless selector and the actual rendered Main path differ")
-        fixed=[3302,3303,3304]
+        fixed=[3302,3303,3304,3307,3308,3309,3310,3311]
         require(pivot==3301 and aim_mode=="ordinary" and n["launch"]==3302 and selected["prior_heavy"]==0 and
-                n["cross_ticks"][:len(fixed)]==fixed,"exact original natural launch/overlap went away")
-        extra=next((t for t in n["cross_ticks"] if t>3304),None)
+                n["cross_ticks"]==fixed,"one of the exact known natural roll warning overlaps changed")
         def red_at(t):
             a_mat=n["mat"][t];b_mat=b["mat"][t]
             ss=n["shots"][t];bs=b["shots"][t]
@@ -232,8 +231,9 @@ def main():
             receipt["local_actual_red"]=red_at(3302)
             require(all(receipt["local_actual_red"][k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
                     "original 8 of 8 red-outline witnesses must remain")
-            if extra is not None:
-                receipt["additional_actual_red"]=red_at(extra)
+            receipt["additional_actual_red"]=red_at(3307)
+            require(all(receipt["additional_actual_red"][k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
+                    "later crossing must preserve its exact 8 of 8 too")
         (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("R15 proof",receipt["mode"],"pivot",pivot,"cast",selected["launch"],"cross",selected["cross_ticks"],"active HP",selected["paid_heavy"])
 

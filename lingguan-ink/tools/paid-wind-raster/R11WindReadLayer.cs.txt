@@ -19,7 +19,8 @@ public partial class R11WindReadLayer : Node2D
     private readonly Dictionary<Volley,Coil> _coils=new(4);
     private readonly Dictionary<int,Foot> _feet=new(16);
     private readonly List<int> _expired=new(16);
-    private readonly Vector2[] _line=new Vector2[13], _fin=new Vector2[3];
+    internal const int R18OuterSamples=13,R18InnerSamples=10;
+    private readonly Vector2[] _line=new Vector2[13], _outer=new Vector2[R18OuterSamples], _inner=new Vector2[R18InnerSamples];
     private CombatSimulation? _sim;
     internal bool Paint { get; set; }
     internal int LivingReceipts { get; private set; }
@@ -101,6 +102,36 @@ public partial class R11WindReadLayer : Node2D
         return launch.Lerp(traveling,Mathf.SmoothStep(.095f,.183f,phase));
     }
 
+    internal static float R18Open(float phase)=>Mathf.SmoothStep(.172f,.229f,phase);
+    internal static float R18Angle(float phase)=>Mathf.Lerp(2.70f,4.50f,R18Open(phase));
+    internal static float R18Seam(float phase)=>.92f+.15f*Mathf.Sin(7f*phase);
+
+    internal static Vector2 R18BandPoint(Vector2 anchor,Vector2 tangent,float size,float phase,float u,bool inner)
+    {
+        var inward=tangent.Orthogonal();
+        float open=R18Open(phase), angle=R18Angle(phase);
+        float rx=size*Mathf.Lerp(.34f,.51f,open),ry=size*Mathf.Lerp(.20f,.307f,open);
+        float theta=inner?Mathf.Lerp(R18Seam(phase),angle-.17f,u):angle*u;
+        // Both bands share one eye and the inner band branches from the outer stroke itself.
+        float inset=inner?Mathf.Lerp(1f,.66f,Mathf.SmoothStep(.03f,.86f,u)):1f;
+        var eye=anchor+inward*ry;
+        return eye+(tangent*(Mathf.Sin(theta)*rx)-inward*(Mathf.Cos(theta)*ry))*inset;
+    }
+
+    private void DrawR18Band(Vector2[] points,float alpha,bool small)
+    {
+        if(alpha<=0)return;
+        for(int i=0;i<points.Length-1;i++)
+        {
+            float u=(i+.5f)/(points.Length-1);
+            float weight=Mathf.Sin(Mathf.Pi*u)*.76f+.24f;
+            float width=Mathf.Lerp(small?1.0f:1.6f,small?3.2f:4.8f,weight);
+            var paper=new Color(.80f+.115f*weight,.833f+.092f*weight,.802f+.107f*weight,
+                alpha*Mathf.Lerp(.44f,1f,weight));
+            DrawLine(points[i],points[i+1],paper,width,true);
+        }
+    }
+
     public override void _Draw()
     {
         if(!Paint||_sim==null)return;
@@ -112,6 +143,7 @@ public partial class R11WindReadLayer : Node2D
             float t=q.Phase/q.Count;
             float size=Mathf.Clamp(q.Radius*.52f,23f,49f);
             float strength=1f-Mathf.SmoothStep(.74f,1f,t);
+            float open=R18Open(t);
             for(int i=0;i<_line.Length;i++)
                 _line[i]=R15PrimaryPoint(center,forward,t,size,(float)i/(_line.Length-1));
 
@@ -123,17 +155,23 @@ public partial class R11WindReadLayer : Node2D
                 float u=(i+.5f)/(_line.Length-1),front=Mathf.SmoothStep(.16f,.92f,u);
                 float width=Mathf.Lerp(low?1.1f:1.5f,low?4.1f:5.65f,front);
                 var ink=new Color(.78f+.17f*front,.806f+.142f*front,.772f+.149f*front,
-                    strength*Mathf.Lerp(.42f,.96f,front));
+                    strength*Mathf.Lerp(.42f,.96f,front)*(1f-open*.44f*Mathf.SmoothStep(.74f,1f,u)));
                 DrawLine(_line[i],_line[i+1],ink,width,true);
             }
-            // A short crest attached at the nose reads as direction, never as a second semicircle.
-            float fin=Mathf.SmoothStep(.125f,.205f,t)*strength;
-            if(fin>0)
+            // No directional fin. Curl a small open end directly out of the traveling
+            // brush along its tangent, then fold a quieter inner band from the same arc.
+            if(open>0)
             {
-                _fin[0]=_line[8]-forward*3f+side*size*.17f;
-                _fin[1]=_line[10]+side*size*.16f;
-                _fin[2]=_line[^1];
-                DrawPolyline(_fin,new Color(.88f,.91f,.87f,fin*(low?.63f:.78f)),low?1.2f:2.05f,true);
+                Vector2 anchor=_line[^1],tangent=(_line[^1]-_line[^3]).Normalized();
+                if(tangent.LengthSquared()>.9f)
+                {
+                    for(int i=0;i<_outer.Length;i++)
+                        _outer[i]=R18BandPoint(anchor,tangent,size,t,(float)i/(_outer.Length-1),false);
+                    for(int i=0;i<_inner.Length;i++)
+                        _inner[i]=R18BandPoint(anchor,tangent,size,t,(float)i/(_inner.Length-1),true);
+                    DrawR18Band(_outer,strength*open*(low?.73f:.84f),low);
+                    DrawR18Band(_inner,strength*open*(low?.49f:.55f),true);
+                }
             }
         }
         if(low)return; // Low FX keeps the moving cue, not separate foot embellishments.

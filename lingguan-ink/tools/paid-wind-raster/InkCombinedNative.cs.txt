@@ -190,11 +190,29 @@ public partial class InkGame
             float phase=active.Average(p=>p.Age/p.Duration);
             float reach=Mathf.Clamp(active.Max(p=>p.Radius*.72f)*.52f,23f,49f);
             Vector2[] line=Enumerable.Range(0,13).Select(i=>R11WindReadLayer.R15PrimaryPoint(c,forward,phase,reach,i/12f)).ToArray();
+            var anchor=line[^1];var tangent=(line[^1]-line[^3]).Normalized();
+            var paths=new List<Vector2[]>{line};
+            if(R11WindReadLayer.R18Open(phase)>0 && tangent.LengthSquared()>.9f)
+            {
+                foreach(bool inner in new[]{false,true})
+                {
+                    int n=inner?R11WindReadLayer.R18InnerSamples:R11WindReadLayer.R18OuterSamples;
+                    paths.Add(Enumerable.Range(0,n).Select(i=>
+                        R11WindReadLayer.R18BandPoint(anchor,tangent,reach,phase,(float)i/(n-1),inner)).ToArray());
+                }
+            }
             var actual=new List<(R15Red,Vector2)>();
             foreach(var warning in red)
-                for(int i=0;i<12;i++)
-                    if(warning.StrokeCross(line[i],line[i+1],out var at)&&R15InView(w,at,25))
-                        {actual.Add((warning,at));break;}
+            {
+                bool found=false;
+                foreach(var stroke in paths)
+                {
+                    for(int i=0;i<stroke.Length-1;i++)
+                        if(warning.StrokeCross(stroke[i],stroke[i+1],out var at)&&R15InView(w,at,25))
+                            {actual.Add((warning,at));found=true;break;}
+                    if(found)break;
+                }
+            }
             cross=actual.ToArray();
             if(cross.Length>0)CrossTicks.Add(t);
             Feet&=R15Foot(w);
@@ -246,6 +264,17 @@ public partial class InkGame
             R15Log("R17_SHAPE",rows);
             R15Need(along>=1.72f&&width>=.40f&&width<=1.42f&&gap<.41f&&path[^1].X-path[0].X>=size*1.52f,
                 "R17 ink spine is not a coherent outward shape in flight");
+            var anchor=path[^1];var dir=(anchor-path[^3]).Normalized();
+            float angle=R11WindReadLayer.R18Angle(phase);
+            var start=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,0,false);
+            var branch=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,R11WindReadLayer.R18Seam(phase)/angle,false);
+            var inner=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,0,true);
+            var lip=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,1,false);
+            R15Log("R18_ROLL",new{phase,join=start.DistanceTo(anchor),branch=inner.DistanceTo(branch),
+                closing=lip.DistanceTo(anchor),radians=angle});
+            R15Need(start.DistanceTo(anchor)<1e-4f && branch.DistanceTo(inner)<1e-4f &&
+               angle>Mathf.Pi && angle<4.60f && lip.DistanceTo(anchor)>size*.25f,
+               "R18 roll is detached, closed, or unseamed");
         }
     }
 
