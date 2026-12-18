@@ -1,0 +1,34 @@
+name: Ink prototype · build and smoke
+on:
+  push:
+    branches: [rebuild/ink-prototype]
+    paths: ['lingguan-ink/**', '.github/workflows/ink-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Build with the same Godot editor and NuGet feed as lingguan-linux-repro
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ink-editor"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          timeout 60 "$exe" --headless --path . --quit-after 90 -- --ink-smoke 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
+          grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
