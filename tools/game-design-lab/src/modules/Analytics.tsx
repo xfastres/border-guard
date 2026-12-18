@@ -38,6 +38,7 @@ import {
   downloadText,
 } from '../components/ui';
 import { AXIS_LABEL, AXIS_LINE, CHART_BASE, EChart, SERIES_COLORS, SPLIT_LINE } from '../components/EChart';
+import { TermHelp } from '../components/TermHelp';
 
 type Tab = 'conclusions' | 'import' | 'compare' | 'anomalies' | 'detail';
 
@@ -476,7 +477,11 @@ function CompareTab({ records }: { records: TrialRecord[] }) {
           <StatRow>
             <Stat label="A 组原始样本" value={result.rawA} />
             <Stat label="B 组原始样本" value={result.rawB} />
-            <Stat label="有效配对" value={result.pairs} note="双方条件完全一致的样本对" />
+            <Stat
+              label={<TermHelp term="pairing" label="有效配对" />}
+              value={result.pairs}
+              note="双方条件完全一致的样本对"
+            />
             <Stat label="A 组未配对" value={result.unpairedA} />
             <Stat label="B 组未配对" value={result.unpairedB} />
             <Stat label="重复样本排除" value={result.duplicateExcluded} />
@@ -514,7 +519,9 @@ function CompareTab({ records }: { records: TrialRecord[] }) {
 
           {result.selectionBias && (
             <Callout kind="warn">
-              <strong>选择性偏差：</strong>
+              <strong>
+                <TermHelp term="selectionbias" label="选择性偏差" />：
+              </strong>
               {result.selectionBias}
             </Callout>
           )}
@@ -698,14 +705,18 @@ function DetailTab({ records }: { records: TrialRecord[] }) {
 
       <StatRow>
         <Stat label="有效样本" value={summary.n} note={`共 ${filtered.length} 局`} />
+        <Stat label={<TermHelp term="median" label="中位数" />} value={fmt(summary.p50)} />
         <Stat label="均值" value={fmt(summary.mean)} note={def.unit} />
-        <Stat label="标准差" value={fmt(summary.std)} />
-        <Stat label="P50 中位数" value={fmt(summary.p50)} />
-        <Stat label="P95" value={fmt(summary.p95)} />
-        <Stat label="P99" value={fmt(summary.p99)} />
+        <Stat label={<TermHelp term="std" label="波动大小" />} value={fmt(summary.std)} />
+        <Stat label={<TermHelp term="p95" label="P95" />} value={fmt(summary.p95)} />
+        <Stat label={<TermHelp term="p99" label="P99" />} value={fmt(summary.p99)} />
         <Stat label="最小" value={fmt(summary.min)} />
         <Stat label="最大" value={fmt(summary.max)} />
-        <Stat label="95% 置信区间" value={`[${fmt(ci.lower)}, ${fmt(ci.upper)}]`} note="自助法" />
+        <Stat
+          label={<TermHelp term="ci" label="95% 置信区间" />}
+          value={`[${fmt(ci.lower)}, ${fmt(ci.upper)}]`}
+          note="自助法"
+        />
       </StatRow>
 
       {summary.n < 20 && (

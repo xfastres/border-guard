@@ -14,6 +14,7 @@ import { BaselineModule } from './modules/Baseline';
 import { seedConfig } from './data/seed';
 import { BASELINE_COMMIT } from './data/gameBaseline';
 import { Modal, CodeBlock } from './components/ui';
+import { Onboarding, shouldShowOnboarding } from './components/Onboarding';
 
 /** 首次使用引导的完成状态。 */
 const ONBOARDING_KEY = 'lingguan-lab-onboarding-done';
@@ -57,12 +58,15 @@ export function App() {
   // 首次使用引导：只在从未完成过时展示，可以跳过。
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      if (!localStorage.getItem(ONBOARDING_KEY)) setShowOnboarding(true);
-    } catch {
-      // localStorage 不可用时不弹引导
-    }
+    setShowOnboarding(shouldShowOnboarding());
   }, [hydrated]);
+
+  // 从设置页重新打开引导
+  useEffect(() => {
+    const handler = () => setShowOnboarding(true);
+    window.addEventListener('lingguan-lab:show-onboarding', handler);
+    return () => window.removeEventListener('lingguan-lab:show-onboarding', handler);
+  }, []);
 
   // 未保存提示
   useEffect(() => {
@@ -248,42 +252,7 @@ export function App() {
         </main>
       </div>
 
-      {showOnboarding && (
-        <Modal title="欢迎使用设计工作台" onClose={dismissOnboarding}>
-          <p style={{ marginTop: 0 }}>
-            这个工具帮你设计游戏内容、看懂测试结果。不需要先读说明书，按下面三步走一遍就会了。
-          </p>
-          <ol className="onboarding-steps">
-            <li>
-              <strong>设计一张剑诀</strong>
-              <div className="muted">选择门派 → 选择机制 → 修改参数 → 观察预览 → 保存</div>
-            </li>
-            <li>
-              <strong>搭配一套剑谱</strong>
-              <div className="muted">装配剑诀 → 激活组合 → 观察构筑变化 → 保存构筑</div>
-            </li>
-            <li>
-              <strong>分析一次战斗结果</strong>
-              <div className="muted">导入数据 → 查看结论 → 比较构筑 → 查看依据</div>
-            </li>
-          </ol>
-          <p className="muted">
-            每一步在页面上都有对应的按钮，随时可以跳过。随时可以在「更多工具 → 设置」里重新打开这份引导。
-          </p>
-          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-            <button onClick={dismissOnboarding}>先看看</button>
-            <button
-              className="primary"
-              onClick={() => {
-                dismissOnboarding();
-                go('tech-list');
-              }}
-            >
-              从设计剑诀开始
-            </button>
-          </div>
-        </Modal>
-      )}
+      {showOnboarding && <Onboarding onGo={go} onClose={() => setShowOnboarding(false)} />}
 
       {showShortcuts && (
         <Modal title="快捷键" onClose={() => setShowShortcuts(false)}>

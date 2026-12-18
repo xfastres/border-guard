@@ -12,6 +12,7 @@ import {
   restorePayloadOf,
   type BackupCheck,
 } from '../lib/backup';
+import { GlossaryList } from '../components/TermHelp';
 import {
   Callout,
   CodeBlock,
@@ -176,6 +177,14 @@ export function ConfigModule({
             >
               重新打开新手引导
             </button>
+          </Panel>
+
+          <Panel title="术语表">
+            <div className="muted" style={{ marginBottom: 10 }}>
+              工作台里的专业概念都在这里。每个概念都配了「这是什么、为什么重要、怎样判断、游戏里的例子」。
+              页面上带问号的地方也可以直接点开看。
+            </div>
+            <GlossaryList />
           </Panel>
 
           <Panel title="快捷键">

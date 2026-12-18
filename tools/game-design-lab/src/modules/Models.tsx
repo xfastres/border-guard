@@ -13,6 +13,7 @@ import { useLab } from '../store/useLab';
 import { formatClock } from '../lib/util';
 import { Callout, Empty, Field, Panel, Stat, StatRow, Tag } from '../components/ui';
 import { AXIS_LABEL, AXIS_LINE, CHART_BASE, EChart, SERIES_COLORS, SPLIT_LINE } from '../components/EChart';
+import { ModelFrame, TEACHING } from './models/ModelFrame';
 
 type Tab = 'backlog' | 'growth' | 'pacing' | 'montecarlo';
 
@@ -43,21 +44,21 @@ export function ModelsModule() {
     <div>
       <div className="page-head">
         <div>
-          <h1>数值模型实验室</h1>
+          <h1>数值模型</h1>
           <p className="desc">
-            四套独立的分析能力。每套模型都公开计算方式与适用假设。
-            模型只提出候选假设，<strong>不能替代实机性能和真人试玩</strong>。
+            用可以拖动的例子理解积压、成长和节奏。每套模型先说清楚它解决什么问题，再给参数，最后公开公式和它忽略了什么。
+            <strong>模型不能替代实机性能和真人试玩。</strong>
           </p>
         </div>
         <div className="actions">
           <button className={tab === 'backlog' ? 'active' : ''} onClick={() => setTab('backlog')}>
-            怪潮积压
+            怪物积压
           </button>
           <button className={tab === 'growth' ? 'active' : ''} onClick={() => setTab('growth')}>
             成长感知
           </button>
           <button className={tab === 'pacing' ? 'active' : ''} onClick={() => setTab('pacing')}>
-            压力与节奏
+            战斗节奏
           </button>
           <button className={tab === 'montecarlo' ? 'active' : ''} onClick={() => setTab('montecarlo')}>
             蒙特卡洛
@@ -65,10 +66,26 @@ export function ModelsModule() {
         </div>
       </div>
 
-      {tab === 'backlog' && <BacklogModel />}
-      {tab === 'growth' && <GrowthModel />}
-      {tab === 'pacing' && <PacingModel />}
-      {tab === 'montecarlo' && <MonteCarloModel />}
+      {tab === 'backlog' && (
+        <ModelFrame title="怪物积压" teaching={TEACHING.backlog}>
+          <BacklogModel />
+        </ModelFrame>
+      )}
+      {tab === 'growth' && (
+        <ModelFrame title="成长感知" teaching={TEACHING.growth}>
+          <GrowthModel />
+        </ModelFrame>
+      )}
+      {tab === 'pacing' && (
+        <ModelFrame title="战斗节奏" teaching={TEACHING.pacing}>
+          <PacingModel />
+        </ModelFrame>
+      )}
+      {tab === 'montecarlo' && (
+        <ModelFrame title="蒙特卡洛" teaching={TEACHING.montecarlo}>
+          <MonteCarloModel />
+        </ModelFrame>
+      )}
     </div>
   );
 }

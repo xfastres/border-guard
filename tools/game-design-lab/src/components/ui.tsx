@@ -109,7 +109,7 @@ export function Stat({
   value,
   note,
 }: {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   note?: React.ReactNode;
 }) {
