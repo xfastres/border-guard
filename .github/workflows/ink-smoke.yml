@@ -310,7 +310,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   play:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-play]')
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-play]') || contains(github.event.head_commit.message, '[ink-win-smoke]'))
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -318,6 +318,17 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: lingguan-ink
+      - name: Keep developer tools out of the opt-in smoke export
+        if: contains(github.event.head_commit.message, '[ink-win-smoke]')
+        working-directory: lingguan-ink
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $preset = Join-Path (Get-Location) 'export_presets.cfg'
+          $text = [IO.File]::ReadAllText($preset)
+          $exclude = '(?m)^exclude_filter=""(?=\r?$)'
+          if ([regex]::Matches($text, $exclude).Count -ne 1) { throw 'unexpected Windows release export filter' }
+          [IO.File]::WriteAllText($preset, [regex]::Replace($text, $exclude, 'exclude_filter="tools/*"'))
       - name: Export a Windows x64 build
         working-directory: lingguan-ink
         shell: pwsh
@@ -378,7 +389,68 @@ jobs:
           $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'SHA256.txt'), "$zh  Lingguan-Ink-Windows-x64-$short.zip`n")
           Copy-Item $zip (Join-Path $env:RUNNER_TEMP 'play.zip') -Force
+      - name: Boot the exact Windows QA archive and exercise book keys, earned reward, and recap
+        if: contains(github.event.head_commit.message, '[ink-win-smoke]')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'play.zip'
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'SHA256.txt') -Raw).Trim() -split '\s+', 2)[0]
+          if ($digest -cne $expected) { throw 'test archive SHA-256 differs from the export receipt' }
+
+          $scratch = Join-Path $env:RUNNER_TEMP ('ink win smoke ' + [guid]::NewGuid().ToString('N'))
+          $package = Join-Path $scratch 'package'
+          Expand-Archive -LiteralPath $zip -DestinationPath $package
+          $bin = Join-Path $package 'LingguanInk.exe'
+          $runtime = Join-Path $package 'data_LingguanInk_windows_x86_64'
+          $dll = Join-Path $runtime 'LingguanInk.dll'
+          foreach ($part in @($bin, $dll, (Join-Path $runtime 'hostfxr.dll'), (Join-Path $runtime 'coreclr.dll'))) {
+            if (!(Test-Path -LiteralPath $part -PathType Leaf)) { throw "archive lacks $part" }
+          }
+          $binSha = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
+          $dllSha = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "WINDOWS QA source=$env:GITHUB_SHA zip=$digest exe=$binSha assembly=$dllSha"
+
+          function Invoke-PackagedCheck([string] $Label, [string[]] $Arguments, [string[]] $Markers) {
+            $sandboxHome = Join-Path $scratch $Label
+            New-Item -ItemType Directory -Path $sandboxHome | Out-Null
+            $engineLog = Join-Path $sandboxHome 'godot.log'
+            $start = [System.Diagnostics.ProcessStartInfo]::new()
+            $start.FileName = $bin
+            $start.WorkingDirectory = $package
+            $start.UseShellExecute = $false
+            foreach ($key in 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP') { $start.Environment[$key] = $sandboxHome }
+            foreach ($arg in @('--headless', '--log-file', $engineLog) + $Arguments) { $start.ArgumentList.Add($arg) }
+            $process = [System.Diagnostics.Process]::Start($start)
+            try {
+              if (!$process.WaitForExit(90000)) {
+                $process.Kill($true)
+                [void]$process.WaitForExit(5000)
+                throw "${Label}: timeout waiting for the packaged executable"
+              }
+              if ($process.ExitCode -ne 0) { throw "${Label}: exit 0x$($process.ExitCode.ToString('X8'))" }
+              if (!(Test-Path -LiteralPath $engineLog -PathType Leaf)) { throw "${Label}: no Godot log" }
+              $lines = [IO.File]::ReadAllText($engineLog)
+              if ($lines -cnotmatch '(?m)^Godot Engine v4\.7\.2\.stable\.mono\.official\.ed1daf0bf\b') { throw "${Label}: incorrect or missing runtime header" }
+              if ($lines -match '(?m)^\s*(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception|CrashHandlerException:)') { throw "${Label}: runtime failed" }
+              foreach ($marker in $Markers) {
+                if ($lines -cnotmatch ('(?m)^' + [regex]::Escape($marker) + '(?=\s|$)')) { throw "${Label}: missing $marker" }
+              }
+            } catch {
+              if (Test-Path -LiteralPath $engineLog) { Get-Content -LiteralPath $engineLog -Tail 25 | Write-Host }
+              throw
+            } finally { $process.Dispose() }
+            Write-Host "WINDOWS HEADLESS PASS ${Label}"
+          }
+
+          Invoke-PackagedCheck 'normal boot' @('--verbose', '--quit-after', '45') @(
+            '.NET: GodotPlugins initialized', "Completed load for: 'res://Main.tscn'")
+          Invoke-PackagedCheck 'game checks' @('--quit-after', '90', '--', '--ink-smoke') @(
+            'INK BOOK KEYS PASS', 'INK REWARD ACTION PASS', 'INK JOURNAL PASS',
+            'INK JOURNAL ADVICE PASS', 'INK SMOKE PASS')
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !contains(github.event.head_commit.message, '[ink-win-smoke]') }}
         with:
           name: Lingguan-Ink-Windows-x64
           path: |
