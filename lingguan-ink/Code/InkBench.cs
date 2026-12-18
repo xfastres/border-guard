@@ -15,14 +15,6 @@ internal static class InkBench
     private const int ObserveFrames = 720;
     private const int Schema = 2;
     private static readonly int[] Counts = { 50, 100, 200, 400, 600 };
-    private static readonly (string Name, int Preset, bool Assist)[] Profiles =
-    {
-        ("light", 1, false),
-        ("thunder", 2, true),
-        ("lantern", 3, true),
-        ("formation", 4, true),
-        ("sustained", 6, true)
-    };
 
     // fixture marks a lab layout, not a new official enemy.
     private static readonly (string Id, int Kind, int Count, string Success, bool Fixture)[] Scenes =
@@ -77,21 +69,69 @@ internal static class InkBench
     public static void Benchmark()
     {
         var dir = OutputDir();
-        var path = Path.Combine(dir, "benchmark.json");
+        var records = new List<string>();
+        const int frames = 180;
+        const int batches = 3;
+        for (int batch = 0; batch < batches; batch++)
+        foreach (int count in Counts)
+        {
+            records.Add(Sample("clear", count, batch, frames, sim =>
+            {
+                sim.Invincible = true;
+                sim.Assist = true;
+                sim.AutoSlash = true;
+                sim.Reset();
+                sim.ApplyPreset(4);
+                sim.PracticePack(count, 20261217 + batch);
+                sim.World.ManualOpen = false;
+            }, null));
+            records.Add(Sample("pressure", count, batch, frames, sim =>
+            {
+                sim.Invincible = true;
+                sim.Assist = true;
+                sim.AutoSlash = true;
+                sim.Reset();
+                sim.ApplyPreset(4);
+                sim.PracticePack(0, 20261217 + batch);
+                sim.World.ManualOpen = false;
+                sim.MaintainCrowd(count);
+            }, sim => sim.MaintainCrowd(count)));
+            records.Add(Sample("extreme", count, batch, frames, sim =>
+            {
+                sim.Invincible = true;
+                sim.Assist = true;
+                sim.AutoSlash = true;
+                sim.Reset();
+                sim.ApplyPreset(6);
+                sim.World.Manual.AddSchool(ActionSlot.Flying, SwordSchool.ReturnEdge);
+                sim.PracticePack(0, 20261217 + batch);
+                sim.World.ManualOpen = false;
+                sim.World.Hero.Intent = sim.World.Hero.MaxIntent;
+                sim.MaintainCrowd(count);
+                for (int i = 0; i < sim.World.Enemies.Count; i++)
+                {
+                    var enemy = sim.World.Enemies[i];
+                    enemy.Hp = Math.Min(enemy.Hp, 16f);
+                    if ((i & 1) == 0) enemy.BurnTimer = 2.4f;
+                }
+            }, sim =>
+            {
+                sim.MaintainCrowd(count);
+                sim.World.Hero.Intent = sim.World.Hero.MaxIntent;
+            }));
+        }
         var sb = new StringBuilder();
         sb.Append("[\n");
-        bool first = true;
-        const int frames = 240;
-        foreach (int count in Counts)
-        foreach (var profile in Profiles)
+        for (int i = 0; i < records.Count; i++)
         {
-            if (!first) sb.Append(",\n");
-            first = false;
-            sb.Append(Measure(profile.Name, count, profile.Preset, profile.Assist, frames));
+            if (i > 0) sb.Append(",\n");
+            sb.Append(records[i]);
         }
         sb.Append("\n]\n");
-        File.WriteAllText(path, sb.ToString());
-        GD.Print($"INK BENCH {path}");
+        string body = sb.ToString();
+        File.WriteAllText(Path.Combine(dir, "benchmark.json"), body);
+        File.WriteAllText(Path.Combine(dir, "benchmark-summary.json"), BenchSummary(body));
+        GD.Print($"INK BENCH rows={records.Count} {dir}");
     }
 
     public static void Balance()
@@ -348,56 +388,124 @@ internal static class InkBench
         return nearest < float.MaxValue;
     }
 
-    private static string Measure(string name, int count, int preset, bool assist, int frames)
+    private static string Sample(string mode, int count, int batch, int frames, Action<CombatSimulation> setup, Action<CombatSimulation>? refill)
     {
-        var sim = new CombatSimulation(true) { Invincible = true, Assist = assist, AutoSlash = true };
-        sim.Reset();
-        sim.ApplyPreset(preset);
-        sim.PracticePack(count, 20261217);
-        sim.World.ManualOpen = false;
-        for (int i = 0; i < 30; i++) sim.Step(Dt, default);
+        var sim = new CombatSimulation(true);
+        setup(sim);
+        InputFrame Aim() => mode == "extreme"
+            ? new InputFrame { LightHeld = true, AimDir = Vector2.Right, HeavyPressed = sim.World.Hero.HeavyCooldown <= 0f, FlyingPressed = sim.World.Hero.FlyingCooldown <= 0f, UltPressed = sim.World.Hero.Intent >= sim.World.Hero.MaxIntent }
+            : default;
+        for (int i = 0; i < 40; i++)
+        {
+            sim.Step(Dt, Aim());
+            refill?.Invoke(sim);
+        }
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
         long before = GC.GetTotalAllocatedBytes(false);
-        int gc0 = GC.CollectionCount(0);
+        int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);
         var samples = new double[frames];
-        int aliveMin = int.MaxValue, aliveMax = 0;
+        int aliveMin = int.MaxValue, aliveMax = 0, projPeak = 0, fxPeak = 0;
         long aliveSum = 0;
+        long memoryPeak = GC.GetTotalMemory(false);
         for (int i = 0; i < frames; i++)
         {
             long t0 = Stopwatch.GetTimestamp();
-            sim.Step(Dt, default);
+            sim.Step(Dt, Aim());
             samples[i] = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
-            int alive = sim.World.Enemies.Count;
+            refill?.Invoke(sim);
+            int alive = 0;
+            foreach (var enemy in sim.World.Enemies)
+                if (!enemy.Dead) alive++;
             aliveSum += alive;
             if (alive < aliveMin) aliveMin = alive;
             if (alive > aliveMax) aliveMax = alive;
+            var world = sim.World;
+            int proj = world.Waves.Count + world.FlyingSwords.Count + world.EnemyShots.Count;
+            int fx = world.Particles.Count + world.LightningBolts.Count + world.FireRings.Count + world.Slashes.Count + world.DamageNumbers.Count;
+            if (proj > projPeak) projPeak = proj;
+            if (fx > fxPeak) fxPeak = fx;
+            long memory = GC.GetTotalMemory(false);
+            if (memory > memoryPeak) memoryPeak = memory;
         }
         long alloc = GC.GetTotalAllocatedBytes(false) - before;
-        int collections = GC.CollectionCount(0) - gc0;
         Array.Sort(samples);
         double sum = 0;
         foreach (double sample in samples) sum += sample;
-        var world = sim.World;
-        int projectiles = world.Waves.Count + world.FlyingSwords.Count + world.EnemyShots.Count;
-        int effects = world.Particles.Count + world.LightningBolts.Count + world.FireRings.Count + world.Slashes.Count;
-        return "  {\"mode\":\"clear\",\"profile\":\"" + name + "\",\"enemies\":" + count
+        double seconds = frames / 60.0;
+        return "  {\"mode\":\"" + mode + "\",\"batch\":" + batch + ",\"enemies\":" + count
+            + ",\"seed\":" + (20261217 + batch)
             + ",\"frames\":" + frames
-            + ",\"logic_ticks\":" + sim.LogicTicks
+            + ",\"logic_ticks\":" + frames
+            + ",\"config\":\"Debug\""
             + ",\"mean_ms\":" + (sum / frames).ToString("F4", CultureInfo.InvariantCulture)
             + ",\"p50_ms\":" + samples[frames / 2].ToString("F4", CultureInfo.InvariantCulture)
             + ",\"p95_ms\":" + samples[(int)(frames * 0.95)].ToString("F4", CultureInfo.InvariantCulture)
             + ",\"p99_ms\":" + samples[(int)(frames * 0.99)].ToString("F4", CultureInfo.InvariantCulture)
             + ",\"max_ms\":" + samples[frames - 1].ToString("F4", CultureInfo.InvariantCulture)
             + ",\"alloc_bytes\":" + alloc
-            + ",\"gc0\":" + collections
+            + ",\"alloc_per_frame\":" + (alloc / frames)
+            + ",\"alloc_per_second\":" + ((long)(alloc / seconds))
+            + ",\"gc0\":" + (GC.CollectionCount(0) - gc0)
+            + ",\"gc1\":" + (GC.CollectionCount(1) - gc1)
+            + ",\"gc2\":" + (GC.CollectionCount(2) - gc2)
+            + ",\"memory_peak\":" + memoryPeak
             + ",\"alive_min\":" + aliveMin
             + ",\"alive_mean\":" + (aliveSum / (double)frames).ToString("F1", CultureInfo.InvariantCulture)
             + ",\"alive_max\":" + aliveMax
-            + ",\"alive\":" + world.Enemies.Count
-            + ",\"projectiles\":" + projectiles
-            + ",\"effects\":" + effects + "}";
+            + ",\"projectiles\":" + projPeak
+            + ",\"effects\":" + fxPeak
+            + ",\"particle_pool\":" + sim.PooledParticles
+            + ",\"number_pool\":" + sim.PooledNumbers + "}";
+    }
+
+    private static string BenchSummary(string body)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(body);
+        var groups = new Dictionary<string, List<System.Text.Json.JsonElement>>();
+        foreach (var row in doc.RootElement.EnumerateArray())
+        {
+            string key = row.GetProperty("mode").GetString() + ":" + row.GetProperty("enemies").GetInt32();
+            if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<System.Text.Json.JsonElement>();
+            list.Add(row);
+        }
+        var sb = new StringBuilder();
+        sb.Append("{\"schema_version\":2,\"note\":\"Headless combat step time. It is not a rendered frame time and does not imply a frame rate.\"");
+        sb.Append(",\"godot\":\"4.7.2\",\"dotnet\":\"").Append(System.Environment.Version).Append("\",\"os\":\"").Append(System.Environment.OSVersion).Append('"');
+        sb.Append(",\"config\":\"Debug\",\"batches\":3,\"warmup_frames\":40,\"sample_frames\":180,\"gpu_ms\":null,\"groups\":[");
+        bool first = true;
+        foreach (var pair in groups)
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            double mean = 0, p95 = 0, alive = 0;
+            int aliveMin = int.MaxValue, aliveMax = 0;
+            long alloc = 0;
+            foreach (var row in pair.Value)
+            {
+                mean += row.GetProperty("mean_ms").GetDouble();
+                p95 += row.GetProperty("p95_ms").GetDouble();
+                alive += row.GetProperty("alive_mean").GetDouble();
+                aliveMin = Math.Min(aliveMin, row.GetProperty("alive_min").GetInt32());
+                aliveMax = Math.Max(aliveMax, row.GetProperty("alive_max").GetInt32());
+                alloc += row.GetProperty("alloc_bytes").GetInt64();
+            }
+            int n = pair.Value.Count;
+            var sample = pair.Value[0];
+            sb.Append("{\"mode\":\"").Append(sample.GetProperty("mode").GetString())
+                .Append("\",\"enemies\":").Append(sample.GetProperty("enemies").GetInt32())
+                .Append(",\"batches\":").Append(n)
+                .Append(",\"mean_ms\":").Append((mean / n).ToString("F4", CultureInfo.InvariantCulture))
+                .Append(",\"p95_ms\":").Append((p95 / n).ToString("F4", CultureInfo.InvariantCulture))
+                .Append(",\"alive_min\":").Append(aliveMin)
+                .Append(",\"alive_mean\":").Append((alive / n).ToString("F1", CultureInfo.InvariantCulture))
+                .Append(",\"alive_max\":").Append(aliveMax)
+                .Append(",\"alloc_bytes\":").Append(alloc / n)
+                .Append('}');
+        }
+        sb.Append("]}");
+        return sb.ToString();
     }
 
     private static void WriteCsv(string path, List<FightRow> rows)

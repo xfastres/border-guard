@@ -43,6 +43,26 @@ public sealed partial class CombatSimulation
     public int LogicTicks { get; private set; }
     public int CatchUpDrops { get; private set; }
     public int Rejoins { get; private set; }
+    public int PooledParticles => _particlePool.Count;
+    public int PooledNumbers => _numberPool.Count;
+
+    public int MaintainCrowd(int target)
+    {
+        if (!Lab || target <= 0) return 0;
+        int alive = 0;
+        for (int i = 0; i < World.Enemies.Count; i++)
+            if (!World.Enemies[i].Dead) alive++;
+        int added = 0;
+        while (alive < target)
+        {
+            float angle = (alive + added) * 2.399963f;
+            float radius = 180f + ((alive + added) % 9) * 36f;
+            World.Enemies.Add(CreateEnemy(EnemyKind.Wisp, World.Hero.Pos + Vector2.FromAngle(angle) * radius));
+            alive++;
+            added++;
+        }
+        return added;
+    }
     public double Backlog => _simBacklog;
     private bool _edgeLight, _edgeHeavy, _edgeDash, _edgeFlying, _edgeUlt;
     private bool _aimLocked, _dashLocked;
@@ -1211,7 +1231,7 @@ public sealed partial class CombatSimulation
         if (e.Kind == EnemyKind.Boss)
         {
             World.ActiveBoss = null;
-            World.Victory = true;
+            if (!World.GameOver) World.Victory = true;
             World.HitstopTimer = 0.14f;
             AddDirectionalShake(Vector2.Down, 0.9f);
             World.EmitAudio("ult");
@@ -1224,7 +1244,7 @@ public sealed partial class CombatSimulation
             AddCallout(e.Pos + new Vector2(0, -36), "斩魔傀", new Color(1f, 0.85f, 0.45f), 1.25f);
         }
 
-        if (e.BurnTimer > 0f)
+        if (e.BurnTimer > 0f && !World.GameOver)
         {
             World.Hero.Hp = Mathf.Min(World.Hero.MaxHp, World.Hero.Hp + 2.5f);
             TriggerLotusExplosion(e.Pos, 114f * World.Hero.RangeMult, 36f * World.Hero.DamageMult);

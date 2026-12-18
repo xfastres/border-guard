@@ -58,6 +58,35 @@ internal static class InkAudit
         if (circle.Gap > 4 || circle.MeanNear < 30) Fail($"circle lost contact gap={circle.Gap:F2} near={circle.MeanNear:F1}");
         if (zigzag.Gap > 5 || zigzag.MeanNear < 30) Fail($"zigzag lost contact gap={zigzag.Gap:F2} near={zigzag.MeanNear:F1}");
         PreserveWounded();
+        SettleSameFrame();
+    }
+
+    private static void SettleSameFrame()
+    {
+        var heroFirst = Duel(bossFirst: false);
+        var bossFirst = Duel(bossFirst: true);
+        if (!(heroFirst.GameOver && !heroFirst.Victory))
+            Fail($"hero-first settled victory={heroFirst.Victory} over={heroFirst.GameOver} hp={heroFirst.Hero.Hp:F0}");
+        if (!(bossFirst.Victory && !bossFirst.GameOver && bossFirst.Hero.Hp > 0f))
+            Fail($"boss-first settled victory={bossFirst.Victory} over={bossFirst.GameOver} hp={bossFirst.Hero.Hp:F0}");
+    }
+
+    private static CombatWorld Duel(bool bossFirst)
+    {
+        var sim = new CombatSimulation(true) { Invincible = false, AutoSlash = false, Assist = false };
+        sim.Reset();
+        sim.PracticePack(0);
+        sim.World.ManualOpen = false;
+        sim.World.Enemies.Clear();
+        sim.World.Hero.Hp = 8f;
+        var wisp = new EnemyState { Id = 7, Kind = EnemyKind.Wisp, Pos = new Vector2(20f, 0f), Hp = 30f, MaxHp = 30f, Radius = 17f, Speed = 0f, AttackCooldown = 0f };
+        var boss = new EnemyState { Id = 8, Kind = EnemyKind.Boss, Pos = new Vector2(80f, 0f), Hp = 1f, MaxHp = 1650f, Radius = 48f, Speed = 0f, AttackCooldown = 5f, BurnTimer = 1f, BurnTickTimer = 0f };
+        // UpdateEnemies walks the list from the end, so the last entry is resolved first.
+        if (bossFirst) { sim.World.Enemies.Add(wisp); sim.World.Enemies.Add(boss); }
+        else { sim.World.Enemies.Add(boss); sim.World.Enemies.Add(wisp); }
+        sim.World.ActiveBoss = boss;
+        sim.Step(1f / 60f, default);
+        return sim.World;
     }
 
     private static void Require(string name, HordeSample sample, double gap, double near)
