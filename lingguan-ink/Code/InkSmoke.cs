@@ -78,6 +78,19 @@ internal static class InkSmoke
             Check(lab.Next == kind && lab.World.Enemies.Count == 200 && lab.Meter.Total == 0, "practice reset");
         }
 
+        // Real packs matter: a stationary dummy cannot detect a volley pre-empting its own formation.
+        for (int i = 0; i < 3; i++)
+        {
+            var crowd = new CombatSimulation(true) { Invincible = true };
+            crowd.Reset();
+            crowd.ApplyPreset(i + 4);
+            crowd.PracticePack(100);
+            crowd.World.ManualOpen = false;
+            Simulate(crowd, 300);
+            GD.Print($"PACK {i} casts={crowd.Meter.Casts[5+i]} damage={crowd.Meter.Damage[5+i]} kills={crowd.World.KillCount}");
+            Check(crowd.Meter.Casts[5+i] > 0 && crowd.Meter.Damage[5+i] > 0, "formation pre-empted " + i);
+        }
+
         var regular = new CombatSimulation(true) { Invincible = true };
         var reduced = new CombatSimulation(true) { Invincible = true };
         reduced.World.LowVfx = true;

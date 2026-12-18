@@ -125,7 +125,7 @@ public sealed partial class CombatSimulation
             m.SetSingle(ActionSlot.Dash, second);
             m.AddSchool(ActionSlot.Flying, second);
         }
-        _cooldown = 0;
+        _reserveTime = _cooldown = 0;
         World.Form = null;
         World.EmitAudio("chime");
     }
@@ -296,8 +296,13 @@ public sealed partial class CombatSimulation
                 World.DashBufferTimer = 0f;
                 ExecuteDash(input.Move);
             }
+            // Let the player see the formation before passive projectiles consume the entire pack.
+            // Manual E always takes priority. The hold expires even if melee is out of reach.
+            bool forming = Next != null && _cooldown <= 0 && _reserveTime < 2.6f;
+            if (forming && FindTarget(510f) != null) _reserveTime += dt;
             if (h.FlyingCooldown <= 0f && (World.FlyingBufferTimer > 0f ||
-                (Assist && (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
+                (Assist && !forming && World.Form == null &&
+                 (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
             {
                 World.FlyingBufferTimer = 0f;
                 ExecuteFlyingSwords();
@@ -1139,7 +1144,7 @@ public sealed partial class CombatSimulation
         SpawnBurstParticles(center, SwordManual.SchoolCore(SwordSchool.Lantern), 10, 290f, additive: true);
         World.EmitAudio("fire");
 
-        var lanternOnly = new[] { SwordSchool.Lantern };
+        // Splash may detonate enemies already burning, but cannot prime a new chain by itself.
         for (int i = 0; i < World.Enemies.Count; i++)
         {
             var e = World.Enemies[i];
@@ -1147,7 +1152,7 @@ public sealed partial class CombatSimulation
             if (e.Pos.DistanceSquaredTo(center) <= (radius + e.Radius) * (radius + e.Radius))
             {
                 Vector2 dir = (e.Pos - center).Normalized();
-                DamageEnemy(e, dmg, dir * 210f, dir.Angle(), lanternOnly, grantIntent: false, triggerChain: false);
+                DamageEnemy(e, dmg, dir * 210f, dir.Angle(), Pure, grantIntent: false, triggerChain: false);
             }
         }
     }

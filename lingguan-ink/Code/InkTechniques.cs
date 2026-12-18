@@ -82,7 +82,7 @@ public sealed partial class CombatSimulation
     private readonly bool[,] _learned = new bool[4, 3];
     public int Insight { get; private set; }
     private int _cycle;
-    private float _cooldown;
+    private float _cooldown, _reserveTime;
     private Random _fx = new(71);
     public Technique? Next => Formation.Resolve(World.Manual, _cycle);
     public float TechniqueCooldown => _cooldown;
@@ -95,7 +95,7 @@ public sealed partial class CombatSimulation
         World.NextEnemyId = 1;
         World.AudioEvents.Clear();
         World.Form = null;
-        _cooldown = 0;
+        _reserveTime = _cooldown = 0;
         _cycle = 0;
         Insight = 0;
         World.LightBufferTimer = World.HeavyBufferTimer = World.DashBufferTimer =
@@ -191,10 +191,11 @@ public sealed partial class CombatSimulation
             World.Form = new Formation(kind, h.Pos, center, dir, h);
             Meter.Casts[(int)HitSource.Net + (int)kind]++;
             _cooldown = 3.6f;
+            _reserveTime = 0;
             World.EmitAudio("array");
             AddCallout(h.Pos + Vector2.Up * 94, Formation.Name(kind), new Color(1f,.9f,.63f), 1.1f);
         }
-        if (Assist && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
+        if (Assist && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
     }
 
     private static readonly SwordSchool[] Pure = Array.Empty<SwordSchool>();
