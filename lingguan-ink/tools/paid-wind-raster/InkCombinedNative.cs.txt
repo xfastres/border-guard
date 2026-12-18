@@ -233,9 +233,26 @@ public partial class InkGame
         pivot>=R15CorridorStart&&t.CrossTicks.Count>0&&t.Feet&&t.Samples>=5&&t.Travel>=50&&
         t.Forward>=t.Travel*.9f&&t.NewDamage(s)>0;
 
+    private static void R17CheckInkSpine()
+    {
+        const float size=34f;
+        foreach(float phase in new[]{.21f,.45f})
+        {
+            var path=Enumerable.Range(0,13).Select(i=>R11WindReadLayer.R15PrimaryPoint(Vector2.Zero,Vector2.Right,phase,size,i/12f)).ToArray();
+            float along=(path.Max(p=>p.X)-path.Min(p=>p.X))/size;
+            float width=(path.Max(p=>p.Y)-path.Min(p=>p.Y))/size;
+            float gap=Enumerable.Range(0,12).Max(i=>path[i].DistanceTo(path[i+1]))/size;
+            var rows=new{phase,forwardSpan=along,width,maxStep=gap,tail=R15Pt(path[0]),fin=R15Pt(path[^1])};
+            R15Log("R17_SHAPE",rows);
+            R15Need(along>=1.72f&&width>=.40f&&width<=1.42f&&gap<.41f&&path[^1].X-path[0].X>=size*1.52f,
+                "R17 ink spine is not a coherent outward shape in flight");
+        }
+    }
+
     // Every branch replays ordinary input from t0. No entity, clock or HP edits.
     private void R15Discover()
     {
+        R17CheckInkSpine();
         R15Expired();
         var s=new CombatSimulation();
         R15Init(s);
@@ -360,7 +377,11 @@ public partial class InkGame
         _r15Path.AppendLine(FormattableString.Invariant($"{t}/{w.Hero.Pos}/{w.Hero.Hp:R}/{w.CameraPos}/{_r15Track?.Launch??-1}/{hero.LeftFoot}/{hero.RightFoot}/{center}/{s.Meter.Total:R}")
             +string.Join(";",w.Enemies.OrderBy(e=>e.Id).Select(e=>
              FormattableString.Invariant($"{e.Id}:{e.Pos}:{e.Hp:R}:{e.TelegraphTimer:R}"))));
-        if((_r15Track?.CrossTicks.Count??0)==1&&cross.Length>0 || t-_r15Pivot is -10 or 0 or 2 or 7 or 15 or 36)
+        // Preserve the first shared crossing; if the elongated stroke finds another later, capture
+        // that real crossing too. Keep the native upload bounded by omitting the redundant -10 still.
+        bool firstCross=cross.Length>0&&_r15Track!.CrossTicks.Count==1;
+        bool firstExtra=cross.Length>0&&t>_r15Pivot+3&&_r15Track!.CrossTicks.Count(k=>k>_r15Pivot+3)==1;
+        if(firstCross||firstExtra||(_r15Arm=="light"&&t==_r15Pivot-10)||t-_r15Pivot is 0 or 2 or 7 or 15 or 36)
         {
             R15Log("SHOT",new{t,active,tagged=center.HasValue,center=center is Vector2 c?R15Pt(c):null,
                 hero=R15Pt(hero.Pos),left=R15Pt(hero.LeftFoot),right=R15Pt(hero.RightFoot),shadow=R15Pt(shadow),

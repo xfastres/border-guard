@@ -12,6 +12,7 @@ LOCAL="5edfea578db0e5758ca5917c7767690288b7d4ef"
 REMOTE="b126aff2a77120cf98ef081e70f402e83d371758"
 TREE="5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 ENGINE="4.7.2.stable.mono.official.ed1daf0bf"
+STROKE="47990ff442d6d5f889974396097e76c64bb2e91d21210d0de45b0235b9dc21c8"
 PATCHES=["ready-hold-default-off.patch","confirm-fourth-opt-in.patch"]
 R16_PATCH="r16-independent-paid-pair.patch"
 MECHANICS={
@@ -47,26 +48,13 @@ def prepare(repo,selector,stage,old_lease):
     subprocess.run(["python3",str(HERE/"compose-wind.py"),str(project),str(HERE/"R11Probe.cs.txt")],check=True)
     if not old_lease:subprocess.run(["git","apply",str(HERE/R16_PATCH)],check=True,cwd=stage)
     # Probe cut: reusable original presentation draft, using only real arm/tag/movement receipts.
-    brush=(HERE/"R11WindReadLayer.cs.txt").read_text().replace("_sim.R11RealFoot+=LivingFoot;",
+    art=HERE/"R11WindReadLayer.cs.txt"
+    require(sha(art.read_bytes())==STROKE,"reviewed R17 brush hash changed")
+    brush=art.read_text().replace("_sim.R11RealFoot+=LivingFoot;",
         "_sim.R11RealFoot+=LivingFoot;_sim.R11FatalFoot+=FatalFoot;").replace(
         "if(_sim!=null)_sim.R11RealFoot-=LivingFoot;","if(_sim!=null){_sim.R11RealFoot-=LivingFoot;_sim.R11FatalFoot-=FatalFoot;}")
-    point="""    internal static Vector2 R15PrimaryPoint(Vector2 center,Vector2 forward,float t,float size,float u,int k=0)
-    {
-        float a=1.1f + 5.7f*t + k*Mathf.Pi + 2.12f*u;
-        float rad=size*Mathf.Lerp(.27f,1f,u);
-        return center + forward*(Mathf.Cos(a)*rad*.72f - (1f-u)*9f)
-            + forward.Orthogonal()*(Mathf.Sin(a)*rad*.84f);
-    }
-
-"""
-    anchor="    public override void _Draw()"
-    a="""                    float a=1.1f + 5.7f*t + k*Mathf.Pi + 2.12f*u;
-                    float rad=size*Mathf.Lerp(.27f,1f,u);
-                    _line[i]=center + forward*(Mathf.Cos(a)*rad*.72f - (1f-u)*9f)
-                        + side*(Mathf.Sin(a)*rad*.84f);"""
-    require(brush.count(a)==brush.count(anchor)==1,"pinned actual stroke expression missing")
-    brush=brush.replace(a,"                    _line[i]=R15PrimaryPoint(center,forward,t,size,u,k);")
-    (code/"R11WindReadLayer.cs").write_text(brush.replace(anchor,point+anchor))
+    require(brush.count("internal static Vector2 R15PrimaryPoint(")==1,"missing shared actual ink centreline")
+    (code/"R11WindReadLayer.cs").write_text(brush)
     old=(project/"tools/ward-movie/InkWardMovie.cs.txt").read_text()
     start="    private static InputFrame MovieHand("
     end="    private void PrepareWardMovie()"
@@ -201,7 +189,7 @@ def main():
                 all(not b["pass"] for b in branches if b["mode"]=="ordinary") and selected["target"]>0 and selected["target_red"],
                 "did not exhaust same-aim control first, or actual target/lane missing")
         receipt={"checkout":ref,"tree":TREE,"source_blobs":blobs,"unchanged_MovieHand_sha":hand,"Godot":ENGINE,"SDK":sdk,
-            "DLL_sha":dll_sha,"paid_pair_patch":None if a.old_lease_control else MECHANICS[R16_PATCH],"selection":summary,"mode":"headless trace only; zero PNGs" if a.trace_only else
+            "DLL_sha":dll_sha,"stroke_sha":STROKE,"paid_pair_patch":None if a.old_lease_control else MECHANICS[R16_PATCH],"selection":summary,"mode":"headless trace only; zero PNGs" if a.trace_only else
             "true native PNGs; perceptual acceptance pending","arms":{}}
         arms=["normal","low","bare","light"] if a.trace_only else ["normal","low","bare"]
         driver=["--headless"] if a.trace_only else ["--display-driver","x11","--rendering-method","gl_compatibility"]
@@ -218,8 +206,11 @@ def main():
         require(n["path"]==l["path"]==b["path"] and len({r["branch_match"] for r in receipt["arms"].values()})==1,
                 "core schedule or matched camera/hero/foe path changed with graphics")
         require(n["cross_ticks"]==selected["cross_ticks"],"headless selector and the actual rendered Main path differ")
-        if not a.trace_only:
-            t=n["cross_ticks"][0]
+        fixed=[3302,3303,3304]
+        require(pivot==3301 and aim_mode=="ordinary" and n["launch"]==3302 and selected["prior_heavy"]==0 and
+                n["cross_ticks"][:len(fixed)]==fixed,"exact original natural launch/overlap went away")
+        extra=next((t for t in n["cross_ticks"] if t>3304),None)
+        def red_at(t):
             a_mat=n["mat"][t];b_mat=b["mat"][t]
             ss=n["shots"][t];bs=b["shots"][t]
             points=red_probes(ss,a_mat)
@@ -236,7 +227,13 @@ def main():
             require(all(10<=x<=1270 and 10<=y<=710 for x,y in counts["real_projected_anchors"].values()),"boot or shadow off screen")
             verify_side(n,b,counts)
             require(counts["low"]>=2,"red warning lost in Low FX")
-            receipt["local_actual_red"]=counts
+            return counts
+        if not a.trace_only:
+            receipt["local_actual_red"]=red_at(3302)
+            require(all(receipt["local_actual_red"][k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
+                    "original 8 of 8 red-outline witnesses must remain")
+            if extra is not None:
+                receipt["additional_actual_red"]=red_at(extra)
         (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("R15 proof",receipt["mode"],"pivot",pivot,"cast",selected["launch"],"cross",selected["cross_ticks"],"active HP",selected["paid_heavy"])
 

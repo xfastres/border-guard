@@ -13,6 +13,7 @@ from PIL import Image
 PIN = "b126aff2a77120cf98ef081e70f402e83d371758"
 TREE = "5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 PAIR = "511524ce9570fe41ee4dc758f9590d8a15717675f59c4040acb95c6fb7b68bea"
+STROKE = "47990ff442d6d5f889974396097e76c64bb2e91d21210d0de45b0235b9dc21c8"
 ARMS = ("normal", "low", "bare")
 LOGS = ("build", "import", "discover", *ARMS)
 META = ("receipt.json", "selection.json")
@@ -95,17 +96,27 @@ def stage(raw, console, output, exit_code):
 
     if not exit_code:
         need(receipt is not None and receipt.get("checkout") == PIN and receipt.get("tree") == TREE and
-             receipt.get("source_blobs") == 115 and receipt.get("paid_pair_patch") == PAIR, "exact frozen CI source receipt absent")
+             receipt.get("source_blobs") == 115 and receipt.get("paid_pair_patch") == PAIR and
+             receipt.get("stroke_sha") == STROKE, "exact frozen CI source/art receipt absent")
         chosen = receipt["selection"]["selected"]
+        fixed = [3302, 3303, 3304]
         need(chosen["mode"] == "ordinary" and chosen["order"] == 3301 and chosen["launch"] == 3302 and
-             chosen["cross_ticks"] == [3302, 3303, 3304] and chosen["prior_heavy"] == 0,
-             "natural corridor geometry/wind input changed")
+             chosen["cross_ticks"][:len(fixed)] == fixed and chosen["prior_heavy"] == 0,
+             "original natural corridor geometry/wind input changed")
+        extra = next((tick for tick in chosen["cross_ticks"] if tick > 3304), None)
         need(set(receipt["arms"]) == set(ARMS) and all(len(p) >= 6 for p in pic_hashes.values()), "native PNG arm roster absent")
         for arm in ARMS:
             r = receipt["arms"][arm]
             need(r["raster"] and r["mute"] and not r["numbers"] and r["png_sha"] == pic_hashes[arm],
                  "capture altered, audible, or damage numbers present")
-        need(receipt["local_actual_red"]["t"] == 3302, "actual red comparison missing")
+        base = receipt["local_actual_red"]
+        need(base["t"] == 3302 and all(base[k] == 8 for k in ("local_edge_probes","normal","bare","low","matched")),
+             "original 8 of 8 red probes did not pass")
+        if extra is not None:
+            x = receipt.get("additional_actual_red", {})
+            need(x["t"] == extra and x["transforms_equal"] and x["hero_foot_equal"] and
+                 min(x["normal"],x["bare"],x["low"],x["matched"]) >= 2 and 4*x["matched"] >= 3*x["bare"],
+                 "first new crossing did not pass the unchanged red gates")
         status["result"] = "native_machine_checks_passed_human_review_pending"
 
     status["pngs"] = sum(len(x) for x in pic_hashes.values())

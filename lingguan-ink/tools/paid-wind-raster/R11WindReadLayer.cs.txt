@@ -19,7 +19,7 @@ public partial class R11WindReadLayer : Node2D
     private readonly Dictionary<Volley,Coil> _coils=new(4);
     private readonly Dictionary<int,Foot> _feet=new(16);
     private readonly List<int> _expired=new(16);
-    private readonly Vector2[] _line=new Vector2[13];
+    private readonly Vector2[] _line=new Vector2[13], _fin=new Vector2[3];
     private CombatSimulation? _sim;
     internal bool Paint { get; set; }
     internal int LivingReceipts { get; private set; }
@@ -84,6 +84,23 @@ public partial class R11WindReadLayer : Node2D
         return new(active,_coils.Count,LivingReceipts,FatalReceipts,active>0?center/active:Vector2.Zero);
     }
 
+    // Render and both test arms use the same stroke centreline. The initial cast mark is the
+    // existing anchored hook; after leaving the blade it develops one long, open advancing spine.
+    internal static Vector2 R15PrimaryPoint(Vector2 center,Vector2 forward,float phase,float size,float u)
+    {
+        Vector2 side=forward.Orthogonal();
+        float launchAngle=1.1f+5.7f*phase+2.12f*u;
+        float launchRadius=size*Mathf.Lerp(.27f,1f,u);
+        Vector2 launch=center+forward*(Mathf.Cos(launchAngle)*launchRadius*.72f-(1f-u)*9f)
+            +side*(Mathf.Sin(launchAngle)*launchRadius*.84f);
+        if(phase<=.095f)return launch;
+        float bend=2.95f+u*5.45f+.48f*Mathf.Sin(5f*phase);
+        float bloom=Mathf.SmoothStep(.12f,.88f,u);
+        Vector2 traveling=center+forward*(size*(-1.36f+2.34f*u+.33f*Mathf.Cos(bend)*bloom))
+            +side*(size*(Mathf.Sin(bend)*(.18f+.49f*bloom)+.08f*(u-.5f)));
+        return launch.Lerp(traveling,Mathf.SmoothStep(.095f,.183f,phase));
+    }
+
     public override void _Draw()
     {
         if(!Paint||_sim==null)return;
@@ -94,23 +111,29 @@ public partial class R11WindReadLayer : Node2D
             Vector2 center=q.Pos/q.Count,forward=q.Dir.Normalized(),side=forward.Orthogonal();
             float t=q.Phase/q.Count;
             float size=Mathf.Clamp(q.Radius*.52f,23f,49f);
-            float strength=1f-Mathf.SmoothStep(.78f,1f,t);
-            int arms=low?1:2;
-            for(int k=0;k<arms;k++)
+            float strength=1f-Mathf.SmoothStep(.74f,1f,t);
+            for(int i=0;i<_line.Length;i++)
+                _line[i]=R15PrimaryPoint(center,forward,t,size,(float)i/(_line.Length-1));
+
+            // One open tapered stroke, no fill, additive halo, independent ring or cyan lightning.
+            // Dark wet edges give the white/silver spine body without overpowering foreground red.
+            DrawPolyline(_line,new Color(.13f,.193f,.21f,strength*.70f),low?5.8f:8.1f,true);
+            for(int i=0;i<_line.Length-1;i++)
             {
-                // Opposed open ink hooks, broadside to true travel. No filled disc or rim of danger.
-                for(int i=0;i<_line.Length;i++)
-                {
-                    float u=(float)i/(_line.Length-1);
-                    float a=1.1f + 5.7f*t + k*Mathf.Pi + 2.12f*u;
-                    float rad=size*Mathf.Lerp(.27f,1f,u);
-                    _line[i]=center + forward*(Mathf.Cos(a)*rad*.72f - (1f-u)*9f)
-                        + side*(Mathf.Sin(a)*rad*.84f);
-                }
-                float alpha=strength*(k==0?.86f:.57f);
-                if(!low)DrawPolyline(_line,new Color(.16f,.27f,.32f,alpha*.82f),6f,true);
-                DrawPolyline(_line,new Color(.75f,.89f,.92f,alpha),low?2.3f:3.3f,true);
-                if(!low)DrawLine(_line[^3],_line[^1],new Color(.87f,.95f,.94f,alpha*.82f),2f,true);
+                float u=(i+.5f)/(_line.Length-1),front=Mathf.SmoothStep(.16f,.92f,u);
+                float width=Mathf.Lerp(low?1.1f:1.5f,low?4.1f:5.65f,front);
+                var ink=new Color(.78f+.17f*front,.806f+.142f*front,.772f+.149f*front,
+                    strength*Mathf.Lerp(.42f,.96f,front));
+                DrawLine(_line[i],_line[i+1],ink,width,true);
+            }
+            // A short crest attached at the nose reads as direction, never as a second semicircle.
+            float fin=Mathf.SmoothStep(.125f,.205f,t)*strength;
+            if(fin>0)
+            {
+                _fin[0]=_line[8]-forward*3f+side*size*.17f;
+                _fin[1]=_line[10]+side*size*.16f;
+                _fin[2]=_line[^1];
+                DrawPolyline(_fin,new Color(.88f,.91f,.87f,fin*(low?.63f:.78f)),low?1.2f:2.05f,true);
             }
         }
         if(low)return; // Low FX keeps the moving cue, not separate foot embellishments.
