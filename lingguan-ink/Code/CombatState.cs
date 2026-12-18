@@ -554,6 +554,13 @@ public sealed class CombatWorld
     public bool ManualOpen;
     public bool LowVfx;
     public bool ShowNumbers = true;
+    public bool DetailedNumbers;
+    public void CycleNumbers()
+    {
+        if (!ShowNumbers) ShowNumbers = true;
+        else if (!DetailedNumbers) DetailedNumbers = true;
+        else { ShowNumbers = false; DetailedNumbers = false; }
+    }
     public bool ReduceShake;
     public bool GameOver;
     public Random Rng { get; internal set; } = new(20261217);

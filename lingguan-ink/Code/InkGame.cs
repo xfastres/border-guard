@@ -328,6 +328,9 @@ public partial class InkGame : Node2D
                 _lab.Slow = false;
                 _lab.Assist = _lab.Reinforcements = true;
                 _lab.World.LowVfx = _run.World.LowVfx;
+                _lab.World.ReduceShake = _run.World.ReduceShake;
+                _lab.World.ShowNumbers = _run.World.ShowNumbers;
+                _lab.World.DetailedNumbers = _run.World.DetailedNumbers;
                 _lab.World.ManualOpen = true;
                 _lab.ApplyPreset(4);
                 BindSession(_lab);
@@ -356,7 +359,7 @@ public partial class InkGame : Node2D
         bool f2Down = Input.IsKeyPressed(Key.F2);
         if (f2Down && !_prevF2) Sim.World.LowVfx = !Sim.World.LowVfx;
         _prevF2 = f2Down;
-        if (Input.IsKeyPressed(Key.F6) && !_prevF6) Sim.World.ShowNumbers = !Sim.World.ShowNumbers;
+        if (Input.IsKeyPressed(Key.F6) && !_prevF6) Sim.World.CycleNumbers();
         _prevF6 = Input.IsKeyPressed(Key.F6);
         if (Input.IsKeyPressed(Key.F7) && !_prevF7) Sim.World.ReduceShake = !Sim.World.ReduceShake;
         _prevF7 = Input.IsKeyPressed(Key.F7);
@@ -430,22 +433,33 @@ public partial class InkGame : Node2D
             frame = AdvanceFeel();
         if (_previewFrame >= 0)
         {
-            // Record three five-second encounters using the real simulation and default auto target.
-            int slice = _previewFrame / 300;
-            int tick = _previewFrame % 300;
-            if (tick == 0 && slice < 3)
+            // 900 rendered frames: normal controls, then three moving encounters.
+            int tick = _previewFrame++;
+            if (tick < 180)
             {
-                _lab.Reset();
-                _lab.Invincible = true;
-                _lab.ApplyPreset(4 + slice);
-                _lab.PracticePack(100);
-                _lab.World.ManualOpen = false;
-                BindSession(_lab);
+                _run.World.ManualOpen = tick >= 110;
+                frame = new InputFrame { AimDir = Vector2.Right, Move = Vector2.Right,
+                    DashPressed = tick == 38, LightPressed = tick == 72 };
             }
-            if (tick == 299 && slice < 3)
-                GD.Print($"PREVIEW {slice}: casts={Sim.Meter.Casts[5 + slice]} damage={Sim.Meter.Damage[5 + slice]} kills={Sim.World.KillCount}");
-            frame = new InputFrame { AimDir = Vector2.Right };
-            _previewFrame++;
+            else
+            {
+                int slice = (tick - 180) / 240;
+                int phase = (tick - 180) % 240;
+                if (phase == 0 && slice < 3)
+                {
+                    _lab.Reset();
+                    _lab.Invincible = false;
+                    _lab.ApplyPreset(4 + slice);
+                    _lab.PracticePack(100);
+                    _lab.World.ManualOpen = false;
+                    BindSession(_lab);
+                }
+                Vector2 move = phase < 55 ? Vector2.Right : phase < 110 ? Vector2.Left : Vector2.Up;
+                frame = new InputFrame { Move = move, AimDir = move,
+                    LightPressed = phase == 55, HeavyPressed = phase == 90, DashPressed = phase == 120 };
+                if (phase == 239 && slice < 3)
+                    GD.Print($"PREVIEW {slice}: casts={Sim.Meter.Casts[5 + slice]} damage={Sim.Meter.Damage[5 + slice]} kills={Sim.World.KillCount}");
+            }
         }
         var view = GetViewport().GetVisibleRect().Size;
         if (view.X > 2f && view.Y > 2f) Sim.VisibleHalf = view * 0.5f;

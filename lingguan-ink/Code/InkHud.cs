@@ -34,8 +34,8 @@ public partial class InkHud : CanvasLayer
     public bool ShowMeter;
     private int _shownHp = int.MinValue, _shownMax = int.MinValue, _shownIntent = int.MinValue;
     private int _shownLevel = int.MinValue, _shownXp = int.MinValue, _shownXpNext = int.MinValue;
-    private int _shownKills = int.MinValue, _shownAlive = int.MinValue, _shownCombo = int.MinValue;
-    private bool _shownUlt, _shownAuto, _shownLab, _shownLow, _shownNumbers = true, _shownShake;
+    private int _shownCombo = int.MinValue;
+    private bool _shownUlt;
     private string _shownNext = "";
     private Label _manualTitle = null!, _manualHint = null!, _formula = null!, _next = null!;
     private PanelContainer _meterPanel = null!;
@@ -43,6 +43,7 @@ public partial class InkHud : CanvasLayer
     private VBoxContainer _labTools = null!;
     private HBoxContainer _training = null!;
     private Label _hint = null!, _mode = null!;
+    private Button _numbers = null!, _shake = null!, _effects = null!;
     private readonly Button[] _perks = new Button[3];
     private Button _assist = null!, _slow = null!, _immune = null!, _waves = null!;
     private BattleMeter? _displayed;
@@ -178,7 +179,7 @@ public partial class InkHud : CanvasLayer
         {
             AnchorLeft = 1f,
             AnchorRight = 1f,
-            OffsetLeft = -475,
+            OffsetLeft = -332,
             OffsetRight = -20,
             OffsetTop = 18,
             OffsetBottom = 74
@@ -194,7 +195,7 @@ public partial class InkHud : CanvasLayer
         _statsLabel.HorizontalAlignment = HorizontalAlignment.Right;
         vb.AddChild(_statsLabel);
 
-        _hint = MakeLabel("", 12, new Color(0.68f, 0.74f, 0.85f));
+        _hint = MakeLabel("", 14, new Color(0.68f, 0.74f, 0.85f));
         _hint.HorizontalAlignment = HorizontalAlignment.Right;
         vb.AddChild(_hint);
         _next = MakeLabel("", 14, new Color(.6f,.93f,.89f));
@@ -210,44 +211,44 @@ public partial class InkHud : CanvasLayer
             AnchorRight = 0.5f,
             AnchorTop = 1f,
             AnchorBottom = 1f,
-            OffsetLeft = -345,
-            OffsetRight = 345,
-            OffsetTop = -92,
+            OffsetLeft = -298,
+            OffsetRight = 298,
+            OffsetTop = -76,
             OffsetBottom = -18
         };
-        hbox.AddThemeConstantOverride("separation", 12);
+        hbox.AddThemeConstantOverride("separation", 9);
         AddChild(hbox);
 
-        string[] keys = { "左键 / J", "第四斩 / 右键 K", "Space", "协攻 / E", "Q" };
-        string[] names = { "四连斩", "破阵重击", "御风闪步", "灵剑齐发", "万剑归宗" };
+        string[] keys = { "左键", "右键 / K", "Space", "E", "Q" };
+        string[] names = { "连斩", "重击", "闪避", "飞剑", "绝技" };
 
         for (int i = 0; i < 5; i++)
         {
-            var card = new Control { CustomMinimumSize = new Vector2(128, 70) };
+            var card = new Control { CustomMinimumSize = new Vector2(112, 54) };
             hbox.AddChild(card);
 
-            var bg = new ColorRect { Size = new Vector2(128, 70), Color = new Color(0.05f, 0.058f, 0.088f, 0.88f) };
+            var bg = new ColorRect { Size = new Vector2(112, 54), Color = new Color(0.05f, 0.058f, 0.088f, 0.88f) };
             card.AddChild(bg);
 
-            var accent = new ColorRect { Position = new Vector2(0, 0), Size = new Vector2(128, 4), Color = Colors.White };
+            var accent = new ColorRect { Position = new Vector2(0, 0), Size = new Vector2(112, 3), Color = Colors.White };
             card.AddChild(accent);
             _slotAccents[i] = accent;
 
-            var cd = new ColorRect { Position = new Vector2(0, 4), Size = new Vector2(128, 0), Color = new Color(0.02f, 0.02f, 0.04f, 0.72f) };
+            var cd = new ColorRect { Position = new Vector2(0, 4), Size = new Vector2(112, 0), Color = new Color(0.02f, 0.02f, 0.04f, 0.72f) };
             card.AddChild(cd);
             _slotCdOverlays[i] = cd;
 
-            var kLbl = MakeLabel(keys[i], 11, new Color(0.64f, 0.70f, 0.82f));
-            kLbl.Position = new Vector2(9, 7);
+            var kLbl = MakeLabel(keys[i], 13, new Color(0.64f, 0.70f, 0.82f));
+            kLbl.Position = new Vector2(9, 5);
             if (i == 0) _mode = kLbl;
             card.AddChild(kLbl);
 
             var nLbl = MakeLabel(names[i], 15, new Color(0.95f, 0.96f, 0.99f));
-            nLbl.Position = new Vector2(9, 24);
+            nLbl.Position = new Vector2(9, 25);
             card.AddChild(nLbl);
 
             var sLbl = MakeLabel(i < 4 ? "回锋" : "积满释放", 12, new Color(0.75f, 0.95f, 0.95f));
-            sLbl.Position = new Vector2(9, 47);
+            sLbl.Position = new Vector2(52, 26);
             card.AddChild(sLbl);
             _slotSchoolLabels[i] = sLbl;
         }
@@ -271,7 +272,7 @@ public partial class InkHud : CanvasLayer
         AddChild(_manualPanel);
 
         var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 13);
+        root.AddThemeConstantOverride("separation", 8);
         _manualPanel.AddChild(root);
 
         _manualTitle = MakeLabel("", 25, new Color(1f,.86f,.60f));
@@ -346,7 +347,13 @@ public partial class InkHud : CanvasLayer
         foreach (int count in new[] { 0, 50, 100, 200 })
             Tool(packs, count == 0 ? "清场重置" : $"重置  ·  {count} 只", () => _sim?.PracticePack(count));
         Tool(packs, "B   召首领", () => _sim?.SummonBossNow());
-        Tool(root, "合上剑谱    /    Tab", () => { if (_sim != null) _sim.World.ManualOpen = false; });
+        var display = Row(root);
+        _effects = Tool(display, "", () => { if (_sim != null) _sim.World.LowVfx = !_sim.World.LowVfx; });
+        _numbers = Tool(display, "", () => _sim?.World.CycleNumbers());
+        _shake = Tool(display, "", () => { if (_sim != null) _sim.World.ReduceShake = !_sim.World.ReduceShake; });
+        root.AddChild(MakeLabel("WASD 移动    空格闪避    左键 / J 连斩    右键 / K 重击    E 飞剑    Q 绝技    T 切换自动连斩", 15, Colors.White));
+        root.AddChild(MakeLabel("F4 演武场与预设    F3 战斗监控    R 重开本局    Esc 返回战斗", 14, new Color(.73f, .79f, .88f)));
+        Tool(root, "返回战斗    /    Tab", () => { if (_sim != null) _sim.World.ManualOpen = false; });
     }
 
     private static HBoxContainer Row(VBoxContainer parent)
@@ -461,7 +468,7 @@ public partial class InkHud : CanvasLayer
         {
             _shownUlt = ultReady;
             _shownIntent = intentShown;
-            _intentText.Text = ultReady ? "剑意已满！按 Q 释放「万剑归宗」" : $"剑意 {intentShown}%  (斩妖蓄满按 Q)";
+            _intentText.Text = ultReady ? "剑意已满    Q  万剑归宗" : $"剑意 {intentShown}%";
         }
 
         float xpPct = Mathf.Clamp(h.Xp / Mathf.Max(1f, h.XpToNext), 0f, 1f);
@@ -480,37 +487,22 @@ public partial class InkHud : CanvasLayer
             ? "首领激战中！"
             : (w.BossSpawned ? "已破关" : $"距首领 {Math.Max(0, w.KillsToBoss - w.KillCount)} 斩");
         if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
-        _hint.Text = _sim.Lab ? "Tab 演武设置   /   1–6 换谱   /   B 首领   /   F3 监控"
-            : "Tab 剑谱   /   F2 低特效   /   F3 监控   /   F4 演武场   /   R 重来";
+        _statsLabel.Text = _sim.Lab ? $"演武场    场上 {w.Enemies.Count}    F4 返回" : bossHint;
+        _hint.Text = _sim.Lab ? "Tab 调整敌群    1–6 换谱    B 首领"
+            : _sim.Insight > 0 ? $"Tab  选新剑诀    悟道 ×{_sim.Insight}"
+            : w.ElapsedTime < 9f ? "WASD 移动    空格闪避    Tab 剑谱" : "Tab  剑谱与操作";
+        _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
         string nextText = _sim.Next is Technique next
-            ? $"第四斩  ·  {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
-            : "飞剑叠两派，第四斩起阵";
-        if (!_sim.Lab && _sim.Insight > 0) nextText += $"     Tab  悟道 ×{_sim.Insight}";
+            ? $"第四斩 · {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
+            : "飞剑装入两派剑诀，第四斩起阵";
+        _next.Visible = _sim.Next != null && !w.ManualOpen;
         if (nextText != _shownNext)
         {
             _shownNext = nextText;
             _next.Text = nextText;
         }
-        if (_sim.AutoSlash != _shownAuto)
-        {
-            _shownAuto = _sim.AutoSlash;
-            _mode.Text = _sim.AutoSlash ? "T  自动  /  左键接管" : "T  手动  /  左键 J";
-        }
+        _mode.Text = _sim.AutoSlash ? "自动 · 左键接管" : "左键 / J";
         RefreshMeter(_sim);
-        if (w.KillCount != _shownKills || w.Enemies.Count != _shownAlive || _sim.Lab != _shownLab || w.LowVfx != _shownLow
-            || w.ShowNumbers != _shownNumbers || w.ReduceShake != _shownShake)
-        {
-            _shownKills = w.KillCount;
-            _shownAlive = w.Enemies.Count;
-            _shownLab = _sim.Lab;
-            _shownLow = w.LowVfx;
-            _shownNumbers = w.ShowNumbers;
-            _shownShake = w.ReduceShake;
-            _statsLabel.Text = $"斩妖 {w.KillCount}  ·  场上 {w.Enemies.Count}  ·  {bossHint}"
-                + (w.LowVfx ? " [低特效]" : "")
-                + (w.ShowNumbers ? "" : " [无数字]")
-                + (w.ReduceShake ? " [稳镜头]" : "");
-        }
         int comboShown = w.ComboKills >= 5 ? w.ComboKills : 0;
         if (comboShown != _shownCombo)
         {
@@ -533,7 +525,7 @@ public partial class InkHud : CanvasLayer
         }
 
         // Bottom 5 action cards
-        float[] cdRatios =
+        Span<float> cdRatios = stackalloc float[]
         {
             0f,
             Mathf.Clamp(h.HeavyCooldown / (h.HeavyMaxCooldown * h.CooldownMult), 0f, 1f),
@@ -548,22 +540,29 @@ public partial class InkHud : CanvasLayer
                 ? SwordManual.SchoolPrimary(w.Manual.Primary((ActionSlot)i))
                 : (ultReady ? new Color(1f, 0.84f, 0.32f) : new Color(0.50f, 0.56f, 0.68f));
             _slotAccents[i].Color = col;
-            _slotCdOverlays[i].Size = new Vector2(128f, 66f * cdRatios[i]);
+            _slotCdOverlays[i].Size = new Vector2(112f, 50f * cdRatios[i]);
             _slotSchoolLabels[i].AddThemeColorOverride("font_color", col);
-            _slotSchoolLabels[i].Text = i < 4
-                ? w.Manual.FormatSlotSchools((ActionSlot)i)
-                : (ultReady ? "就绪 · 按 Q" : $"{Mathf.FloorToInt(intentPct * 100f)}%");
+            _slotSchoolLabels[i].Text = i switch
+            {
+                0 => SwordManual.SchoolName(w.Manual.Primary(ActionSlot.Light)),
+                4 => ultReady ? "就绪" : $"{intentShown}%",
+                _ when cdRatios[i] <= 0f => "就绪",
+                _ => $"{(i == 1 ? h.HeavyCooldown : i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
+            };
         }
 
         // Sword manual overlay
         _manualPanel.Visible = w.ManualOpen;
         if (_manualPanel.Visible)
         {
+            _effects.Text = w.LowVfx ? "F2   精简特效" : "F2   完整特效";
+            _numbers.Text = "F6   伤害数字 · " + (!w.ShowNumbers ? "关闭" : w.DetailedNumbers ? "完整" : "精简");
+            _shake.Text = w.ReduceShake ? "F7   轻微震动" : "F7   标准震动";
             _labTools.Visible = _sim.Lab;
             _training.Visible = !_sim.Lab;
             _manualTitle.Text = _sim.Lab ? "演武场    /    六套剑谱自由试招" : $"剑谱    /    悟道  {_sim.Insight}";
             _manualHint.Text = _sim.Lab ? "换诀或切预设将重开本轮并清零统计。F4 返回原对局。"
-                : "一点悟道习得一诀，已学免费装卸。每槽保留一诀。下方修炼也消耗一点悟道。";
+                : "点「学」消耗 1 点悟道。◆ 已装备，○ 可装入。每槽至少留一诀。修炼也消耗 1 点。";
             _manualTitle.Text += _sim.AutoSlash ? "     T  自动连斩已开" : "     T  自动连斩已关";
             _formula.Text = "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发"
                 + "\n" + _next.Text + $"    ·    伤害 ×{h.DamageMult:F2}    范围 ×{h.RangeMult:F2}";

@@ -9,6 +9,7 @@ public partial class InkActorRenderer : Node2D
     private CombatWorld? _world;
     private readonly List<EnemyState> _sortedEnemies = new(256);
     private static readonly Comparison<EnemyState> ByDepth = (a, b) => a.Pos.Y.CompareTo(b.Pos.Y);
+    private readonly Rect2[] _numberBounds = new Rect2[12];
     private Font _calloutFont = null!;
 
     public void Bind(CombatWorld world) => _world = world;
@@ -75,17 +76,33 @@ public partial class InkActorRenderer : Node2D
             DrawCircle(p.Pos, p.Size * life, new Color(p.Color.R, p.Color.G, p.Color.B, p.Color.A * life));
         }
 
-        // 8. Bouncing damage numbers (pop-in scale punch + shadow!)
-        for (int i = 0; i < _world.DamageNumbers.Count; i++)
+        // In a crowd give fresh criticals and heavy hits first pick of unobstructed space.
+        int used = 0;
+        var heroBounds = new Rect2(_world.Hero.Pos - new Vector2(32, 60), new Vector2(64, 76));
+        bool compact = !_world.DetailedNumbers;
+        int limit = _world.LowVfx ? 6 : _numberBounds.Length;
+        for (int pass = 0; _world.ShowNumbers && pass < (compact ? 2 : 1); pass++)
+        for (int i = _world.DamageNumbers.Count - 1; i >= 0; i--)
         {
+            if (compact && used >= limit) break;
             var dn = _world.DamageNumbers[i];
-            if (!_world.ShowNumbers) continue;
+            if (compact && ((dn.IsCrit || dn.Meaty) != (pass == 0))) continue;
             float t = dn.Age / dn.Duration;
             float alpha = 1f - Mathf.SmoothStep(dn.IsCrit ? 0.45f : 0.28f, 1f, t);
             float pop = t < 0.1f ? Mathf.Lerp(dn.IsCrit ? 1.35f : 1.12f, 1.0f, t / 0.1f) : 1.0f;
             int fontSize = Mathf.RoundToInt((dn.IsCrit ? 18f : dn.Meaty ? 14f : 12f) * dn.Scale * pop);
             Vector2 sz = _calloutFont.GetStringSize(dn.Text, HorizontalAlignment.Center, -1, fontSize);
             Vector2 pos = dn.Pos - new Vector2(sz.X * 0.5f, 0f);
+            if (compact)
+            {
+                var bounds = new Rect2(pos - new Vector2(3, sz.Y), sz + new Vector2(6, 5));
+                if (bounds.Intersects(heroBounds)) continue;
+                bool overlaps = false;
+                for (int j = 0; j < used; j++)
+                    if (_numberBounds[j].Intersects(bounds)) { overlaps = true; break; }
+                if (overlaps) continue;
+                _numberBounds[used++] = bounds;
+            }
             DrawString(_calloutFont, pos + new Vector2(1.5f, 1.5f), dn.Text, HorizontalAlignment.Left, -1, fontSize, new Color(0.02f, 0.02f, 0.04f, alpha * 0.9f));
             DrawString(_calloutFont, pos, dn.Text, HorizontalAlignment.Left, -1, fontSize, new Color(dn.Color.R, dn.Color.G, dn.Color.B, alpha));
         }
