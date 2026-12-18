@@ -185,10 +185,10 @@ internal sealed class InkActorArt : IActorArt
             _canvas.DrawLine(corner, edge, lining, 1.7f, true);
             _canvas.DrawLine(edge, fold, gold, 1.4f, true);
         }
-        Vector2 collar = Rot(Vector2.Right * 10, bodyRot);
-        _canvas.DrawColoredPolygon(new[] { shoulder-collar, shoulder+collar, hip+Vector2.Right*8, hip-Vector2.Right*8 }, robeMain);
-        _canvas.DrawLine(shoulder-collar, hip+new Vector2(4,-2), robeShade, 3f, true);
-        _canvas.DrawLine(shoulder+collar, hip-new Vector2(5,1), lining, 2f, true);
+        ProjectRobeCollar(shoulder, hip, bodyRot, out var collarLeft, out var collarRight);
+        _canvas.DrawColoredPolygon(new[] { collarLeft, collarRight, hip+Vector2.Right*8, hip-Vector2.Right*8 }, robeMain);
+        _canvas.DrawLine(collarLeft, hip+new Vector2(4,-2), robeShade, 3f, true);
+        _canvas.DrawLine(collarRight, hip-new Vector2(5,1), lining, 2f, true);
         _canvas.DrawLine(hip-Vector2.Right*9, hip+Vector2.Right*9, lining, 5f, true);
         _canvas.DrawLine(hip, hem + new Vector2(4, 5), red, 3f, true);
         _canvas.DrawCircle(hip, 2.5f, gold);
@@ -223,6 +223,23 @@ internal sealed class InkActorArt : IActorArt
         float steel = heavy ? 4.2f : finisher ? 3.4f : 2.5f;
         _canvas.DrawLine(hand, tip, new Color(aura.R, aura.G, aura.B, 0.95f), steel, true);
         _canvas.DrawLine(hand, tip, new Color(0.97f, 0.98f, 1f), 1.35f, true);
+    }
+
+    // At the bottom of a down-screen lunge the projected shoulder can meet the
+    // belt. Compress only the painted collar's tilt in that case. Keep both
+    // collar tips above the belt and its extended line above both belt corners:
+    // the four robe vertices then stay convex even while the body leans sideways.
+    internal static void ProjectRobeCollar(Vector2 shoulder, Vector2 hip, float bodyRot,
+        out Vector2 left, out Vector2 right)
+    {
+        Vector2 span = Rot(Vector2.Right * 10f, bodyRot);
+        shoulder.Y = Mathf.Min(shoulder.Y, hip.Y - 1f);
+        float rise = hip.Y - shoulder.Y - 1f;
+        float reach = Mathf.Max(span.X, Mathf.Abs(hip.X - shoulder.X) + 8f);
+        float tilt = rise * span.X / reach;
+        span.Y = Mathf.Clamp(span.Y, -tilt, tilt);
+        left = shoulder - span;
+        right = shoulder + span;
     }
 
     private static Vector2 Rot(Vector2 v, float a)

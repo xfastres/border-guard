@@ -4,39 +4,134 @@ namespace LingguanInk;
 
 public partial class InkGame
 {
-    private int _growthPreview = -1;
+    private enum GrowthPreviewBeat { Starter, Fight, Draft, Refreshed, Banked, Reopened, Book, Reslot, TestCast }
+    private int _growthPreview = -1, _growthBeatStart, _growthResumeCasts;
+    private float _growthResumeLightDamage;
+    private GrowthPreviewBeat _growthBeat;
+    private InkDraftOffer? _growthSavedOffer;
 
-    // Deterministic Godot movie capture. Separate profile-free entry; not a
-    // performance benchmark and not a replacement for an actual full playthrough.
+    private void NextGrowthBeat(GrowthPreviewBeat beat, int frame)
+    {
+        _growthBeat = beat;
+        _growthBeatStart = frame;
+    }
+
+    // Explicit fixed-step camera script, not human or device performance evidence.
+    // Combat is driven only by normal inputs. No free XP, spawn, cooldown or clock edits.
     private InputFrame GrowthPreviewInput()
     {
-        int t = _growthPreview++;
+        int t = _growthPreview++, beatAge = t - _growthBeatStart;
         var w = _run.World;
-        switch (t)
+        var h = w.Hero;
+        if (t == 899)
         {
-            case 110:
-                GD.Print($"GROWTH PREVIEW starter={_run.ChooseGrowthStarter(SwordSchool.Thunder)}");
+            int casts = _run.Meter.Casts[(int)HitSource.Flying] - _growthResumeCasts;
+            float lightDamage = _run.Meter.Damage[(int)HitSource.Light] - _growthResumeLightDamage;
+            bool complete = _growthBeat == GrowthPreviewBeat.TestCast && casts > 0 && lightDamage > 0 && !w.GameOver;
+            GD.Print(FormattableString.Invariant($"GROWTH PREVIEW complete={complete} frame={t + 1} kills={w.KillCount} afterReslotFlying={casts} afterReslotLightDamage={lightDamage:F1}"));
+            if (!complete) GD.PushError("Growth preview did not complete the earned draft and live test cast in 900 frames.");
+        }
+        if (w.GameOver || w.Victory) return default;
+
+        switch (_growthBeat)
+        {
+            case GrowthPreviewBeat.Starter when t >= 80 && _run.NeedsStarter:
+                if (_run.ChooseGrowthStarter(SwordSchool.Thunder))
+                {
+                    GD.Print($"GROWTH PREVIEW starter=True frame={t}");
+                    NextGrowthBeat(GrowthPreviewBeat.Fight, t);
+                }
                 break;
-            case 230 when _run.GrowthPending == 0:
-                w.XpOrbs.Add(new XpOrb { Pos = w.Hero.Pos, Value = w.Hero.XpToNext });
+
+            case GrowthPreviewBeat.Fight when _run.GrowthOffer is { Rows.Count: 3 } &&
+                w.KillCount > 0 && h.Level == 2 && _run.GrowthPending == 1:
+                GD.Print($"GROWTH PREVIEW earned=True frame={t} kills={w.KillCount} fightTicks={_run.Journey?.Ticks}");
+                NextGrowthBeat(GrowthPreviewBeat.Draft, t);
                 break;
-            case 320:
-                GD.Print($"GROWTH PREVIEW refresh={_run.RefreshGrowth()}");
+
+            case GrowthPreviewBeat.Draft when beatAge >= 64:
+                if (_run.RefreshGrowth())
+                {
+                    GD.Print($"GROWTH PREVIEW refresh=True frame={t}");
+                    NextGrowthBeat(GrowthPreviewBeat.Refreshed, t);
+                }
                 break;
-            case 400: w.ManualOpen = false; break;
-            case 475: w.ManualOpen = true; break;
-            case 530:
-                if (_run.GrowthOffer is { Rows.Count: > 0 } offer)
-                    GD.Print($"GROWTH PREVIEW choice={_run.AcceptGrowth(offer.Rows[0])}");
+
+            case GrowthPreviewBeat.Refreshed when beatAge >= 68 && _run.GrowthOffer is { Refreshed: true } offerToBank:
+                _growthSavedOffer = offerToBank;
+                w.ManualOpen = false; // Same as the draft's 暂存 button.
+                NextGrowthBeat(GrowthPreviewBeat.Banked, t);
                 break;
-            case 600 when w.ManualOpen:
-                GD.Print($"GROWTH PREVIEW reslot={_run.MoveInkCard(InkCards.Starter(SwordSchool.Thunder), ActionSlot.Flying)}");
+
+            case GrowthPreviewBeat.Banked when beatAge >= 96:
+                w.ManualOpen = true; // Same as Tab reopen.
+                if (ReferenceEquals(_growthSavedOffer, _run.GrowthOffer))
+                {
+                    GD.Print($"GROWTH PREVIEW bank=True frame={t} fightTicks={_run.Journey?.Ticks}");
+                    NextGrowthBeat(GrowthPreviewBeat.Reopened, t);
+                }
                 break;
-            case 650: w.ManualOpen = false; break;
+
+            case GrowthPreviewBeat.Reopened when beatAge >= 66 && _run.GrowthOffer is { Rows.Count: 3 } offer:
+                if (_run.AcceptGrowth(offer.Rows[0]))
+                {
+                    GD.Print($"GROWTH PREVIEW choice=True frame={t} reward={offer.Rows[0]}");
+                    NextGrowthBeat(GrowthPreviewBeat.Book, t);
+                }
+                break;
+
+            case GrowthPreviewBeat.Book when beatAge >= 48 && _run.GrowthPending == 0:
+                int card = InkCards.Starter(SwordSchool.Thunder);
+                if (_run.MoveInkCard(card, ActionSlot.Flying) && w.Manual.EquippedSlot(card) == ActionSlot.Flying)
+                {
+                    GD.Print($"GROWTH PREVIEW reslot=True frame={t} card={card} slot={ActionSlot.Flying}");
+                    NextGrowthBeat(GrowthPreviewBeat.Reslot, t);
+                }
+                break;
+
+            case GrowthPreviewBeat.Reslot when beatAge >= 68:
+                _growthResumeCasts = _run.Meter.Casts[(int)HitSource.Flying];
+                _growthResumeLightDamage = _run.Meter.Damage[(int)HitSource.Light];
+                w.ManualOpen = false;
+                NextGrowthBeat(GrowthPreviewBeat.TestCast, t);
+                break;
         }
 
-        Vector2 dir = t < 230 ? Vector2.Right : t < 650 ? Vector2.Zero : new Vector2(.7f, .7f);
-        return new InputFrame { Move = dir, AimDir = Vector2.Right, LightHeld = t >= 660 && t < 740,
-            DashPressed = t == 735, FlyingPressed = t == 795 };
+        if (w.ManualOpen || _run.NeedsStarter) return default;
+
+        // Aim at real enemies on the current camera; pursue nearby drops when
+        // the path is clear. The tail earns its visual hits rather than swiping air.
+        var half = _run.VisibleHalf;
+        bool Visible(Vector2 point) => Mathf.Abs(point.X - w.CameraPos.X) <= half.X &&
+            Mathf.Abs(point.Y - w.CameraPos.Y) <= half.Y;
+        EnemyState? nearest = null;
+        float nearSq = float.PositiveInfinity;
+        foreach (var enemy in w.Enemies)
+        {
+            if (enemy.Dead || !Visible(enemy.Pos)) continue;
+            float d = h.Pos.DistanceSquaredTo(enemy.Pos);
+            if (d < nearSq) { nearSq = d; nearest = enemy; }
+        }
+        if (nearest == null)
+        {
+            Vector2 toward = new Vector2(1f, .35f).Normalized();
+            foreach (var orb in w.XpOrbs)
+            {
+                if (!Visible(orb.Pos)) continue;
+                float d = h.Pos.DistanceSquaredTo(orb.Pos);
+                if (d < nearSq) { nearSq = d; toward = h.Pos.DirectionTo(orb.Pos); }
+            }
+            return new InputFrame { Move = toward, AimDir = toward };
+        }
+
+        Vector2 aim = h.Pos.DirectionTo(nearest.Pos);
+        Vector2 run = nearSq > 122f * 122f ? aim : aim.Orthogonal();
+        bool uncork = _growthBeat == GrowthPreviewBeat.TestCast ? t - _growthBeatStart >= 96 : w.ElapsedTime > 1.20f;
+        return new InputFrame
+        {
+            Move = run, AimDir = aim, LightHeld = nearSq < 162f * 162f,
+            HeavyPressed = uncork && h.HeavyCooldown <= 0f && nearSq < 240f * 240f,
+            FlyingPressed = uncork && h.FlyingCooldown <= 0f && nearSq < 490f * 490f
+        };
     }
 }

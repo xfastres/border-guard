@@ -22,6 +22,39 @@ public static class InkJourneySmoke
         throw new Exception("site pool");
     }
     private static void Wait(CombatSimulation s,int ticks) { for(int i=0;i<ticks;i++)s.Step(1f/60f,default); }
+    // This fixture jumps only to the duel and uses overkill to request the first floor. The
+    // actual incoming strike, no-damage dodge, Z traversal and deferred seal break all use
+    // production inputs/ticks. No external profile or altered permanent progression.
+    private static void CheckCounterAndRetreat()
+    {
+        var s=Start(119);s.World.Enemies.Clear();s.AutoSlash=s.Assist=false;
+        var h=s.World.Hero;var j=s.Journey!;
+        for(int i=0;i<InkJourney.FinaleTicks;i++)j.AdvanceClock();
+        Wait(s,121);var b=s.World.ActiveBoss!;
+        h.Pos=b.Pos+Vector2.Right*102;h.DamageMult=250;
+        for(int i=0;i<65 && !s.WardActive;i++)
+            s.Step(1f/60,new InputFrame{LightPressed=true,AimDir=(b.Pos-h.Pos).Normalized()});
+        Check(s.WardActive,"test failed to enter first ward"); h.DamageMult=1;
+        for(int i=0;i<50 && s.JourneyDanger.Count==0;i++)Wait(s,1);
+        var shot=s.JourneyDanger[0];
+        while(j.Ticks<shot.Impact-3)Wait(s,1);
+        h.Pos=b.Pos+s.WardFacing*117;h.Vel=Vector2.Zero;h.InvulnTimer=0;
+        float before=h.Hp;Check(shot.Contains(h.Pos),"real dodge starts outside marked lane");
+        s.Step(1f/60,new InputFrame{Move=-s.WardFacing,DashPressed=true,AimDir=-s.WardFacing});
+        for(int i=0;i<56 && s.WardCounterPunishes==0;i++)
+            s.Step(1f/60,new InputFrame{LightHeld=true,AimDir=(b.Pos-h.Pos).Normalized()});
+        Check(h.Hp==before && s.World.Counter.Earned==1 && s.World.Counter.Casts==1 &&
+            s.WardCounterPunishes==1 && s.WardCuts==2 && s.WardOpportunities==1 && s.WardActive,
+            $"true Z did not punish first recovery: hp={h.Hp}/{before} earned={s.World.Counter.Earned} casts={s.World.Counter.Casts} paid={s.WardCounterPunishes} cracks={s.WardCuts}");
+        // Stay well away; the next two attacks still resolve. A ranged build cannot get
+        // permanently blocked by a melee-only puzzle, nor pay extra side cuts off from afar.
+        for(int i=0;i<650 && s.WardActive;i++) {
+            h.Pos=b.Pos+Vector2.Right*850;h.Vel=Vector2.Zero;
+            s.Step(1f/60,default);
+        }
+        Check(!s.WardActive && s.WardOpportunities==3 && s.WardInterrupts==0,
+            "avoiding all further opportunities didn't exhaust the three-stroke guard");
+    }
     public static void Run()
     {
         var s=new CombatSimulation();s.BeginGrowthRun(71); var w=s.World;
@@ -124,6 +157,9 @@ public static class InkJourneySmoke
         for(int i=0;i<InkJourney.FinaleTicks;i++)duel.Journey!.AdvanceClock();
         Wait(duel,121);var chief=duel.World.ActiveBoss!;Check(chief!=null,"missing encounter");
         duel.World.Hero.DamageMult=240; // artificial overkill to prove both cutoffs; NOT a balance run
+        int cutsBankedBeforeImpact=0, credited=0,lastPaidOpportunity=-1;
+        bool sawCommittedPose=false,sawPaidOpening=false,sawConsumedOpening=false;
+        int patternsSeen=0;
         int floorCount=0;bool sawFirst=false,sawSecond=false;int activeWard=0;
         for(int i=0;i<2000 && !duel.World.Victory;i++)
         {
@@ -131,6 +167,13 @@ public static class InkJourneySmoke
             var h0=duel.World.Hero;
             if(duel.WardActive)
             {
+                if(chief!.SealLoad>.45f && chief.SealAim.LengthSquared()>.95f)sawCommittedPose=true;
+                if(duel.WardExposed)sawPaidOpening=true;
+                if(duel.WardTell.StartsWith("裂纹已成",StringComparison.Ordinal))sawConsumedOpening=true;
+                if(duel.WardTell.StartsWith("穿门",StringComparison.Ordinal))patternsSeen|=1;
+                if(duel.WardTell.StartsWith("回刃",StringComparison.Ordinal))patternsSeen|=2;
+                if(duel.WardTell.StartsWith("落印",StringComparison.Ordinal))patternsSeen|=4;
+                if(!sawSecond && duel.WardOpportunities==0) cutsBankedBeforeImpact=Math.Max(cutsBankedBeforeImpact,duel.WardCuts);
                 activeWard++;h0.Pos=chief!.Pos+duel.WardFacing.Orthogonal()*90;
                 if(Math.Abs(chief.Hp-chief.MaxHp*.70f)<1)sawFirst=true;
                 if(Math.Abs(chief.Hp-chief.MaxHp*.32f)<1)sawSecond=true;
@@ -138,7 +181,16 @@ public static class InkJourneySmoke
             else h0.Pos=chief!.Pos+Vector2.Left*87;
             var aim=(chief.Pos-h0.Pos).Normalized();
             duel.Step(1f/60f,new InputFrame {LightPressed=true,LightHeld=true,AimDir=aim});
+            if(duel.WardPunishes!=credited) {
+                Check(duel.WardPunishes==credited+1 && duel.WardOpportunities>lastPaidOpportunity &&
+                    !duel.WardExposed, "one live strike paid multiple seal cuts or left the gold opening visible");
+                credited++;lastPaidOpportunity=duel.WardOpportunities;
+            }
         }
+        Check(cutsBankedBeforeImpact==0,$"prepaid {cutsBankedBeforeImpact} openings by hitting a winding guard");
+        Check(credited>=3 && sawCommittedPose && sawPaidOpening && sawConsumedOpening && patternsSeen==7,
+            $"missing authored exchange: paid={credited} pose={sawCommittedPose} open={sawPaidOpening}/{sawConsumedOpening} patterns={patternsSeen}");
+        CheckCounterAndRetreat();
         if(sawFirst)floorCount++;if(sawSecond)floorCount++;
         Check(duel.World.Victory && floorCount==2 && duel.WardInterrupts>0 && duel.WardOpportunities>=4 && activeWard>=426,
             $"overkill skipped recovery path floors={floorCount} victory={duel.World.Victory} cuts={duel.WardInterrupts} ticks={activeWard}");
@@ -164,6 +216,6 @@ public static class InkJourneySmoke
         parade.World.Hero.Pos=captain.Pos-shieldFace*290;Check(!parade.TryJourneyGuard(captain,out _),"captain protected its flank");
         parade.World.Hero.Pos=captain.Pos+shieldFace*140;Check(!parade.TryJourneyGuard(captain,out _),"captain immune at close range");
         parade.World.Hero.Pos=oldHero;
-        GD.Print("INK JOURNEY SMOKE PASS fixedClock=30/60 paused+hitstop=ok entry=anchored sites=3 early=time+kills+interact forced=26mFixture windows=balanced geometry=lowFX+dodge doubleWard=overkill+flank+4actualImpacts vanguard=staggered+counterable");
+        GD.Print("INK JOURNEY SMOKE PASS fixedClock=30/60 paused+hitstop=ok entry=anchored sites=3 early=time+kills+interact forced=26mFixture windows=balanced geometry=lowFX+dodge doubleWard=noPrepay+oneReplyPerOpening+perfectZ+threeStrokeRetreat vanguard=staggered+counterable");
     }
 }

@@ -81,7 +81,7 @@ internal sealed class InkRunJournal
             // Seeing a forecast or even casting into empty air doesn't discover a combination.
             // Attempts are kept in the run recap, separately from unlocked codex evidence.
             if (meter.Casts[i] != 0 || meter.Damage[i] > 0)
-                combos.Add(new(key, meter.Casts[i], meter.Kills[i], meter.Damage[i]));
+                combos.Add(new(key, meter.Casts[i], meter.Kills[i], meter.Damage[i], meter.SingleCastPeaks[i]));
         }
         Result = new(_runId, InkRunOrigin.Interactive, DateTimeOffset.UtcNow, world.Victory && !world.GameOver,
             _seed, _starter, world.ElapsedTime, world.Hero.Level, world.KillCount, meter.Total, meter.Taken,
@@ -107,6 +107,9 @@ internal sealed class InkRunJournal
 
     internal bool CanStartNextRun(bool discardPending)
     {
+        // The interactive input adapter calls this before stepping and observing the
+        // frame. Do not discard a fight or race a terminal frame that isn't published yet.
+        if (Result == null) return false;
         if (discardPending || LastCommit?.State is not InkMetaWriteState.Unavailable) return true;
         return RetryCommit()?.State is not InkMetaWriteState.Unavailable;
     }

@@ -13,8 +13,14 @@ public partial class InkDangerLayer
         if(sim.WardActive && sim.World.ActiveBoss is {} b)
         {
             float angle=sim.WardFacing.Angle();
-            for(int i=-1;i<=1;i+=2)
-                DrawArc(b.Pos,54,angle+i*1.34f-.17f,angle+i*1.34f+.17f,8,new Color(.91f,.85f,.57f),3,true);
+            // Gold follows the actual legal flank boundary, only during payable recovery.
+            // During windup the opaque blue front is a guard, not an invitation to attack.
+            float rim=Mathf.Acos(.25f);
+            if(sim.WardExposed) {
+                DrawArc(b.Pos,55,angle+rim,angle+Mathf.Tau-rim,36,new Color(.98f,.84f,.53f),3.2f,true);
+                var mark=b.Pos-Vector2.FromAngle(angle)*55f;
+                DrawCircle(mark,4f,new Color(1f,.93f,.7f));
+            } else DrawArc(b.Pos,53,angle-rim,angle+rim,24,new Color(.61f,.74f,.81f,.87f),2.7f,true);
         }
         foreach(var e in sim.World.Enemies) {
             if(e.Dead || !sim.TryJourneyGuard(e,out var f))continue;

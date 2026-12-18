@@ -17,7 +17,7 @@ public static class InkCards
     // Index = slot * three schools + school. These are the abilities already
     // executed by the live actions, not new effects created for the tooltip.
     private static readonly string[] SlotEffects = [
-        "剑影晚一拍复斩原扇面", "命中向邻敌传导；独敌连续三斩引雷", "剑伤点燃目标，灼杀可爆出火莲",
+        "剑影晚一拍复斩原扇面", "命中向邻敌传导；独敌连续三斩引雷", "灼杀绽开火莲，换位贴莲可回复气血",
         "重斩分出交叉的两道剑气", "剑气引爆沿途雷印并激起雷弧", "重斩划出烈焰剑气与灼烧径",
         "原地留下一道追斩的残影", "沿闪避路径布下三枚雷印", "起步处留火环，圈内可回气血",
         "八剑扇形穿透前敌", "飞剑命中后向邻敌传雷", "飞剑命中后绽开火莲",

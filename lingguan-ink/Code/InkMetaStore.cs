@@ -12,7 +12,7 @@ internal enum InkMetaReadState { New, Ready, Recovered, Corrupt, FutureVersion, 
 internal enum InkMetaWriteState { Saved, Duplicate, NotInteractive, InvalidResult, Corrupt, FutureVersion, Unavailable }
 
 internal sealed record InkRunCard(string Slot, string Id, int Rank);
-internal sealed record InkRunCombination(string Id, int Casts, int Kills, float Damage);
+internal sealed record InkRunCombination(string Id, int Casts, int Kills, float Damage, float PeakDamage = 0);
 internal sealed record InkRunResult(Guid Id, InkRunOrigin Source, DateTimeOffset EndedUtc, bool Won,
     int? Seed, string? StartingSchool, float Seconds, int Level, int Kills, float Damage, float Taken,
     IReadOnlyList<InkRunCard> Build, IReadOnlyList<string> Learned, IReadOnlyList<InkRunCombination> Combinations,
@@ -21,6 +21,11 @@ internal sealed record InkRunResult(Guid Id, InkRunOrigin Source, DateTimeOffset
     [JsonIgnore]
     public InkRunCombination? BestCombination => Combinations.Where(x => x.Damage > 0)
         .OrderByDescending(x => x.Damage).ThenBy(x => x.Id, StringComparer.Ordinal).FirstOrDefault();
+
+    // Old saves have only aggregate damage. Never estimate a cast peak from that history.
+    [JsonIgnore]
+    public InkRunCombination? BestSingleCombination => Combinations.Where(x => x.PeakDamage > 0)
+        .OrderByDescending(x => x.PeakDamage).ThenBy(x => x.Id, StringComparer.Ordinal).FirstOrDefault();
 }
 
 internal sealed record InkMetaProfile(int Version, long Runs, long Wins, long Kills,
@@ -234,7 +239,9 @@ internal sealed class InkMetaStore
         run.Build.Select(x => (x.Slot, x.Id)).Distinct().Count() == run.Build.Count &&
         ValidIds(run.Learned, 64) && ValidIds(run.PendingEvolutions, 64) &&
         run.Combinations is { Count: <= 64 } && run.Combinations.All(x => x != null && ValidId(x.Id) &&
-            x.Casts >= 0 && x.Kills >= 0 && Finite(x.Damage) && (x.Kills == 0 || x.Damage > 0)) &&
+            x.Casts >= 0 && x.Kills >= 0 && Finite(x.Damage) && Finite(x.PeakDamage) &&
+            x.PeakDamage <= x.Damage + 0.01f && (x.PeakDamage == 0 || x.Casts > 0) &&
+            (x.Kills == 0 || x.Damage > 0)) &&
         run.Combinations.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == run.Combinations.Count;
 
     private static bool ValidProfile(InkMetaProfile p) =>

@@ -21,9 +21,10 @@ internal static class InkGrowthCurveChecks
         {
             if (!ok) throw new InvalidOperationException("INK GROWTH CURVE: " + message);
         }
+        InkOpeningRhythmChecks.Run();
         Need(InkGrowthCurve.CostToNext(1) == 26, "first price");
-        Need(Levels(25) == 0 && Levels(26) == 1 && Levels(66) == 1 && Levels(67) == 2, "orb boundaries");
-        Need(Levels(80) == 2, "legacy multi-level test fixture");
+        Need(Levels(25) == 0 && Levels(26) == 1 && Levels(175) == 1 && Levels(176) == 2 && Levels(385) == 2 && Levels(386) == 3, "orb boundaries");
+        Need(Levels(2666) == 9 && Levels(2667) == 10, "opening must rejoin old cumulative budget");
         for (int l = 1; l <= 100; l++)
             Need(InkGrowthCurve.CostToNext(l + 1) > InkGrowthCurve.CostToNext(l), "prices must grow");
         Need(InkGrowthCurve.CostToNext(int.MaxValue) == int.MaxValue, "extreme save/import value overflow");

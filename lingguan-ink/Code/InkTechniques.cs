@@ -13,6 +13,7 @@ public sealed class Formation
     public readonly bool Automatic;
     public float Age;
     public int Pulse;
+    internal float EffectiveDamage;
     public readonly System.Collections.Generic.HashSet<int> Caught = new();
     public const float Cast = .38f;
     public const float Collapse = .64f;
@@ -94,6 +95,7 @@ public sealed class BattleMeter
     public readonly int[] Casts = new int[HitSources.Count], Kills = new int[HitSources.Count];
     public readonly float[] Damage = new float[HitSources.Count], AutoDamage = new float[HitSources.Count];
     public float Taken, Total;
+    internal readonly float[] SingleCastPeaks = new float[HitSources.Count];
     public int Spawned;
     public readonly int[] Automatic = new int[HitSources.Count], Finished = new int[HitSources.Count], Misses = new int[HitSources.Count];
     public int LightMisses, Peak, Alive;
@@ -401,6 +403,8 @@ public sealed partial class CombatSimulation
         f.Age += dt;
         if (f.Age < Formation.Cast) return;
         float t = f.Age - Formation.Cast;
+        int source = (int)HitSource.Net + (int)f.Kind;
+        float damageBefore = Meter.Damage[source];
         if (f.Kind == Technique.Net)
         {
             if (f.Pulse == 0) { f.Pulse++; World.EmitAudio("net"); }
@@ -431,6 +435,10 @@ public sealed partial class CombatSimulation
                 f.Pulse++;
             }
         }
+        // The meter counts only health actually removed (after wards and overkill),
+        // so an interrupted cast still records the part that connected.
+        f.EffectiveDamage += Meter.Damage[source] - damageBefore;
+        Meter.SingleCastPeaks[source] = MathF.Max(Meter.SingleCastPeaks[source], f.EffectiveDamage);
         if (f.Age >= f.End) World.Form = null;
     }
 }

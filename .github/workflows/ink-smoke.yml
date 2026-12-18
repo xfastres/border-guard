@@ -40,14 +40,17 @@ jobs:
           timeout 60 "$exe" --headless --path . --quit-after 90 -- --ink-smoke 2>&1 | tee "$RUNNER_TEMP/test.log"
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
           grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
+      - name: Prepare the fixed-step video recorder
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]'))
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
       - name: Capture three hands-free encounters at fixed 60 Hz
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
         working-directory: lingguan-ink
         run: |
           set -euo pipefail
           exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
           export LIBGL_ALWAYS_SOFTWARE=1
           timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/trial.avi" --quit-after 900 -- --ink-preview > "$RUNNER_TEMP/movie.log" 2>&1 || { tail -50 "$RUNNER_TEMP/movie.log"; exit 1; }
           tail -20 "$RUNNER_TEMP/movie.log"
@@ -68,12 +71,13 @@ jobs:
         run: |
           set -euo pipefail
           exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
           export LIBGL_ALWAYS_SOFTWARE=1
           timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/growth.avi" --quit-after 900 -- --ink-growth-preview > "$RUNNER_TEMP/growth.log" 2>&1 || { tail -50 "$RUNNER_TEMP/growth.log"; exit 1; }
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/growth.log"; then tail -50 "$RUNNER_TEMP/growth.log"; exit 1; fi
           grep 'GROWTH PREVIEW starter=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW earned=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW bank=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW complete=True frame=900' "$RUNNER_TEMP/growth.log"
           grep 'GROWTH PREVIEW refresh=True' "$RUNNER_TEMP/growth.log"
           grep 'GROWTH PREVIEW choice=True' "$RUNNER_TEMP/growth.log"
           grep 'GROWTH PREVIEW reslot=True' "$RUNNER_TEMP/growth.log"
@@ -85,6 +89,36 @@ jobs:
         with:
           name: Lingguan-Ink-Growth-Fixed-Step
           path: ${{ runner.temp }}/Lingguan-Ink-Growth-Fixed-Step.mp4
+          if-no-files-found: error
+          retention-days: 7
+      - name: Film an earned final encounter and settlement
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-movie]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          scratch="$RUNNER_TEMP/ward-movie-game"
+          mkdir "$scratch"
+          cp -R Code Main.tscn LingguanInk.csproj LingguanInk.sln project.godot NuGet.Config "$scratch/"
+          python3 tools/ward-movie/prepare.py "$scratch"
+          cd "$scratch"
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$RUNNER_TEMP/ward-movie-profile"
+          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/ward.avi" --quit-after 900 -- --ink-ward-movie > "$RUNNER_TEMP/ward.log" 2>&1 || { tail -50 "$RUNNER_TEMP/ward.log"; exit 1; }
+          if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/ward.log"; then tail -50 "$RUNNER_TEMP/ward.log"; exit 1; fi
+          grep -E 'WARD MOVIE frame=899 win=True' "$RUNNER_TEMP/ward.log"
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/ward.avi" -c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$RUNNER_TEMP/Lingguan-Ink-Ward-Fixed-Step.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Ward-Fixed-Step.mp4"
+      - name: Save verified encounter recording and controller log
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-movie]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Ward-Fixed-Step
+          path: |
+            ${{ runner.temp }}/Lingguan-Ink-Ward-Fixed-Step.mp4
+            ${{ runner.temp }}/ward.log
           if-no-files-found: error
           retention-days: 7
   balance:

@@ -205,7 +205,7 @@ public sealed partial class CombatSimulation
             string phase=j.Phase switch {JourneyPhase.Build=>"聚潮",JourneyPhase.Crest=>"浪峰",JourneyPhase.Ebb=>"退潮",JourneyPhase.Breath=>"歇剑", _=>"叩关"};
             int t=j.Seconds;
             if(_bossArrival)return "关印将裂 · 首领入场";
-            if(World.ActiveBoss!=null)return WardActive ? (WardCuts>=3 ? "阵纹已破 · 移步避锋" : $"阵衣 · 错身破纹 {WardCuts}/3") : $"墨渊镇关将 · {t/60:00}:{t%60:00}";
+            if(World.ActiveBoss!=null)return WardActive ? $"{WardTell} · 裂纹 {WardCuts}/3" : $"墨渊镇关将 · {t/60:00}:{t%60:00}";
             return $"第{j.Tier+1}潮 · {phase}    {t/60:00}:{t%60:00} / 26:00";
         }
     }

@@ -127,6 +127,14 @@ internal static class InkAutoChecks
         var (blocked,lane)=Gallery();
         blocked.Step(Dt,new InputFrame { Move=lane.Axis });
         Check(Cast(blocked,HitSource.Step)==0,"chose a landing still inside the gallery lane");
+        var (late,delayed)=Gallery();
+        var hero=late.World.Hero;hero.Pos=delayed.Center+delayed.Axis.Orthogonal()*(delayed.Width+36);
+        late.World.HitstopTimer=.35f;
+        for(int n=0;n<35 && !delayed.ImpactVisible;n++)late.Step(Dt,default);
+        Check(delayed.ImpactVisible && late.Journey!.Ticks>delayed.Impact+12 && !delayed.Spent,"fixture did not exercise delayed live window");
+        hero.Pos=delayed.Center+delayed.Axis.Orthogonal()*(delayed.Width-1);late.World.CameraPos=hero.Pos;
+        late.Step(Dt,new InputFrame{Move=delayed.Axis.Orthogonal()});
+        Check(Auto(late,HitSource.Step)==1 && late.Meter.Taken==0,"auto dodge ignored a still-live delayed impact");
     }
     public static void Run()
     {

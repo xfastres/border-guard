@@ -35,9 +35,10 @@ internal static class InkGrowthChecks
         w.Enemies.Remove(right);
         Need(s.FindDirectedFormationTarget(Vector2.Zero, Vector2.Right) == null, "aim snapped behind");
         w.Enemies.Clear();
-        w.XpOrbs.Add(new XpOrb { Value = 80 });
+        // One real pickup spanning two current thresholds must still queue both choices.
+        w.XpOrbs.Add(new XpOrb { Value = InkGrowthCurve.CostToNext(1) + InkGrowthCurve.CostToNext(2) + 13 });
         s.Step(1.0/60.0, default);
-        Need(w.ManualOpen && s.GrowthPending == 2 && w.Hero.Level == 3, "multi-level paused queue");
+        Need(w.ManualOpen && s.GrowthPending == 2 && w.Hero.Level == 3 && w.Hero.Xp == 13, "multi-level paused queue");
         float before = w.ElapsedTime;
         s.Step(1f, default);
         Need(w.ElapsedTime == before, "not paused");

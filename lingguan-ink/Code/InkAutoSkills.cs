@@ -91,7 +91,7 @@ public sealed partial class CombatSimulation
         if(Journey is {} journey) {
             int last=journey.Ticks+(int)MathF.Ceiling(horizon*InkJourney.Hz);
             foreach(var danger in JourneyDanger)
-                if(!danger.Spent && last>=danger.Impact && journey.Ticks<=danger.Impact+12 && danger.Contains(p))
+                if(danger.Outstanding(journey.Ticks) && last>=danger.Impact && danger.Contains(p))
                     return true;
         }
         foreach(var shot in World.EnemyShots) {

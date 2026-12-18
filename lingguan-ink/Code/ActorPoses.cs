@@ -109,6 +109,11 @@ internal static class ActorPoses
         bool heavy = e.Kind is EnemyKind.Brute or EnemyKind.Boss;
         bool slamming = e.Kind == EnemyKind.Brute || (e.Kind == EnemyKind.Boss && e.BossPattern == 1);
         float slam = slamming ? Mathf.Clamp((e.Squash - 1f) / .38f, 0, 1) : 0;
+        bool guard=e.SealAim.LengthSquared()>.001f;
+        if(guard) {
+            direction=e.SealAim;windup=Mathf.SmoothStep(0,1,e.SealLoad);
+            slam=e.SealRelease;slamming=true;readying=windup>0;
+        }
         float weight = e.Kind == EnemyKind.Boss ? .28f : heavy ? .45f : 1f;
         float gait = readying || charging || e.StaggerTimer > 0 ? 0f : Mathf.Clamp(e.Vel.Length()/60f, 0, 1);
         float hop = Mathf.Abs(Mathf.Sin(e.WalkPhase)) * (heavy ? 2.2f : 3.4f) * gait;
@@ -123,8 +128,12 @@ internal static class ActorPoses
         if (slamming) offset.Y += slam*6f - windup*5f;
         else if (e.Kind is EnemyKind.Charger or EnemyKind.Boss)
             offset += direction * (charging ? 6f : -windup * 5f);
+        if(guard) {
+            offset += direction * (slam*8f-windup*4f);
+            lean += direction.X * (slam*.15f-windup*.09f);
+        }
         float scale = 1f - .06f * react * (heavy ? .4f : .7f) - slam*.14f;
-        float face = (charging || readying) && Mathf.Abs(direction.X) > .08f ? Mathf.Sign(direction.X) : e.FacingX;
+        float face = (charging || readying || guard) && Mathf.Abs(direction.X) > .08f ? Mathf.Sign(direction.X) : e.FacingX;
         return new EnemyPose(e.Id, e.Kind, e.Pos, e.Radius, face, Mathf.Clamp(e.Hp / Mathf.Max(1,e.MaxHp),0,1),
             step, offset, lean, scale, Mathf.Sin(e.WalkPhase*1.4f)*4f, react, e.HitDir,
             e.HitFlashTimer > .012f, e.BurnTimer > 0, e.ThunderMarked, windup, charging, direction, slam, time);

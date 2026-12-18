@@ -74,12 +74,26 @@ public partial class InkHud
         _renderedJournal = result;
         _renderedResultState = state;
         var end = TimeSpan.FromSeconds(result.Seconds);
-        string best = result.BestCombination is { } bestLink
-            ? InkRunJournal.CombinationLabel(bestLink.Id) + $" · 合计 {bestLink.Damage:F0} 伤害"
-            : "本局未命中组合阵法";
+        string best = result.BestSingleCombination is { } bestLink
+            ? InkRunJournal.CombinationLabel(bestLink.Id) + $" · {bestLink.PeakDamage:F0} 伤害"
+            : "无";
+        var paidLinks = result.Combinations.Where(x => x.Damage > 0).OrderByDescending(x => x.Damage)
+            .Select(x => $"{InkRunJournal.CombinationLabel(x.Id)} {x.Damage:F0}");
+        string linkTotals = result.BestCombination != null
+            ? "阵法累计伤害：" + string.Join(" / ", paidLinks) : "";
         var progress = _journal?.LastCommit;
         string findings = progress is { State: InkMetaWriteState.Saved } && progress.NewCards.Count > 0
             ? "新发现：" + string.Join("、", progress.NewCards.Select(JournalCardName)) : "";
+        string combinations = progress is { State: InkMetaWriteState.Saved } && progress.NewCombinations.Count > 0
+            ? "新阵法：" + string.Join("、", progress.NewCombinations.Select(InkRunJournal.CombinationLabel)) : "";
+        string unlock = string.Join("、", new[]
+        {
+            InkMetaContent.VoltJustUnlocked(progress, result) ? InkMetaContent.VoltName : "",
+            progress is { State: InkMetaWriteState.Saved } && progress.NewCombinations.Contains("garden", StringComparer.Ordinal)
+                ? InkMetaRewardPool.VigilName : ""
+        }.Where(x => x.Length > 0));
+        if (unlock.Length > 0) unlock = "已解锁：" + unlock;
+        string discoveries = string.Join("　", new[] { findings, combinations, unlock }.Where(x => x.Length > 0));
         string hint = result.PendingEvolutions.FirstOrDefault() is { } clue && ParseCard(clue) is int id
             ? "下局可试：" + InkCards.EvolutionHint(id) : "";
         string build = string.Join("　", result.Build.GroupBy(x => x.Slot).Select(group =>
@@ -91,8 +105,8 @@ public partial class InkHud
                 : "本局存档未写入（现有存档保持不动）";
         _journalDetail.Text = string.Join("\n", new[]
         {
-            $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  最高累计联动：{best}",
-            build, findings, hint, save
+            $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  单次最强阵法：{best}",
+            linkTotals, build, discoveries, hint, save
         }.Where(x => x.Length > 0));
     }
 

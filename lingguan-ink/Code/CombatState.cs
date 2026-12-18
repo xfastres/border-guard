@@ -131,7 +131,7 @@ public sealed partial class SwordManual
     {
         (ActionSlot.Light, SwordSchool.ReturnEdge) => "每斩召出霜青剑影延迟追劈",
         (ActionSlot.Light, SwordSchool.Thunder) => "命中向附近妖群弹射紫雷弧",
-        (ActionSlot.Light, SwordSchool.Lantern) => "附着业火，灼杀爆开火莲并回血",
+        (ActionSlot.Light, SwordSchool.Lantern) => "灼杀绽放火莲，换位贴莲回气血",
         (ActionSlot.Heavy, SwordSchool.ReturnEdge) => "劈出双道交叉回锋月牙剑气",
         (ActionSlot.Heavy, SwordSchool.Thunder) => "剑波沿途降下落雷并引爆雷印",
         (ActionSlot.Heavy, SwordSchool.Lantern) => "重劈烈焰巨弧，留下灼烧火径",
@@ -272,6 +272,10 @@ public sealed class EnemyState
     public Vector2 HitDir = Vector2.Right;
     public float HitCut;
     public Vector2 HitOffset;
+
+    // Presentation of the authored Boss guard. Collision uses the committed JourneyStrike.
+    public Vector2 SealAim;
+    public float SealLoad, SealRelease;
 
     // Attack telegraph & execution
     public float AttackCooldown;

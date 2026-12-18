@@ -22,6 +22,8 @@ internal static class InkJournalChecks
             var game = new CombatSimulation { Assist = false };
             game.Reset();
             journal.Begin(game, 42001, SwordSchool.ReturnEdge);
+            Need(!journal.CanStartNextRun(false) && !journal.CanStartNextRun(true),
+                "restart keys must not discard a live run");
             var lab = new CombatSimulation(true);
             lab.Reset();
             lab.World.Victory = true;
@@ -63,10 +65,30 @@ internal static class InkJournalChecks
             });
             for (int i = 0; i < 8 && !game.World.GameOver; i++) game.Step(1.0 / 60, default);
             Need(game.World.GameOver, "test did not reach real defeat");
+            Need(!journal.CanStartNextRun(false), "restart could race an unpublished terminal result");
             var result = journal.Observe(game);
             Need(result is { Won: false, Seed: 42001 } && result.BestCombination is { Id: "net", Damage: > 0 } &&
                 result.Damage == game.Meter.Total && result.Kills == game.World.KillCount,
                 "terminal snapshot wasn't drawn from paid events");
+            var first = result?.BestSingleCombination;
+            Need(first is { Id: "net", PeakDamage: > 0 } && first.PeakDamage == first.Damage,
+                "the first real cast did not produce a measured single-cast peak");
+            var saved = store.Load().Profile.History[0];
+            Need(saved.BestSingleCombination?.PeakDamage == first?.PeakDamage,
+                "the single-cast peak did not survive reload");
+            var mixed = saved with
+            {
+                Combinations =
+                [
+                    new("net", 9, 2, 640, 100),
+                    new("garden", 2, 3, 380, 300),
+                    new("fault", 1, 0, 0)
+                ]
+            };
+            Need(mixed.BestCombination?.Id == "net" && mixed.BestSingleCombination?.Id == "garden",
+                "settlement conflated most cumulative damage with hardest cast");
+            Need((mixed with { Combinations = [new("net", 9, 2, 640)] }).BestSingleCombination == null,
+                "historical totals without a peak were reinterpreted as evidence");
             Need(journal.LastCommit?.State == InkMetaWriteState.Saved &&
                 store.Load().Profile.CombinationsSeen.Count == 1, "real combination didn't reach the codex");
             Need(ReferenceEquals(result, journal.Observe(game)) && store.Load().Profile.Runs == 1,

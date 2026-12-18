@@ -88,6 +88,7 @@ public sealed partial class CombatSimulation
         World.Enemies.Clear();
         World.EnemyShots.Clear();
         World.Counter.Reset();
+        ResetLanternSustain();
         World.Corpses.Clear();
         World.HitFlashes.Clear();
         World.DamageNumbers.Clear();
@@ -1397,8 +1398,9 @@ public sealed partial class CombatSimulation
 
         if (e.BurnTimer > 0f && !World.GameOver)
         {
-            World.Hero.Hp = Mathf.Min(World.Hero.MaxHp, World.Hero.Hp + 2.5f);
-            TriggerLotusExplosion(e.Pos, 114f * World.Hero.RangeMult, 36f * World.Hero.DamageMult);
+            float radius = 114f * World.Hero.RangeMult;
+            ClaimLanternBloom(e.Pos, radius);
+            TriggerLotusExplosion(e.Pos, radius, 36f * World.Hero.DamageMult);
         }
         if (e.ThunderMarked)
         {
@@ -1747,8 +1749,7 @@ public sealed partial class CombatSimulation
             if (ring.TickTimer <= 0f)
             {
                 ring.TickTimer = 0.36f;
-                if (ring.HealHeroInside && World.Hero.Pos.DistanceTo(ring.Pos) <= ring.Radius)
-                    World.Hero.Hp = Mathf.Min(World.Hero.MaxHp, World.Hero.Hp + 2.5f);
+                BreatheInsideLamp(ring);
 
                 for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
                 {
