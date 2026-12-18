@@ -169,7 +169,7 @@ public static class InkJourneySmoke
             {
                 if(chief!.SealLoad>.45f && chief.SealAim.LengthSquared()>.95f)sawCommittedPose=true;
                 if(duel.WardExposed)sawPaidOpening=true;
-                if(duel.WardTell.StartsWith("裂纹已成",StringComparison.Ordinal))sawConsumedOpening=true;
+                if(duel.WardTell.StartsWith("金隙已用",StringComparison.Ordinal))sawConsumedOpening=true;
                 if(duel.WardTell.StartsWith("穿门",StringComparison.Ordinal))patternsSeen|=1;
                 if(duel.WardTell.StartsWith("回刃",StringComparison.Ordinal))patternsSeen|=2;
                 if(duel.WardTell.StartsWith("落印",StringComparison.Ordinal))patternsSeen|=4;

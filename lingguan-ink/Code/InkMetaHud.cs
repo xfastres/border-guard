@@ -28,15 +28,21 @@ public partial class InkHud
         if (_metaStarterButton != null) _metaStarterButton.Visible = sim.CanChooseMetaStarter;
     }
 
-    private void BuildMetaArchive(VBoxContainer root)
+    private void BuildMetaArchive(HBoxContainer heading)
     {
-        _metaArchiveRow = Row(root);
-        _metaArchiveRow.Visible = false;
-        Tool(_metaArchiveRow, "江湖录 · 图鉴与战绩", () => _metaArchiveOpen = !_metaArchiveOpen);
+        _metaArchiveRow = new HBoxContainer { Visible = false, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        heading.AddChild(_metaArchiveRow);
+        var link = Tool(_metaArchiveRow, "江湖录", () => _metaArchiveOpen = !_metaArchiveOpen);
+        link.Name = "JournalCornerLink";
+        link.CustomMinimumSize = new Vector2(82, 30);
+        link.TooltipText = "图鉴与战绩";
+        link.AccessibilityName = "江湖录 · 图鉴与战绩";
+        QuietDecisionButton(link);
 
         // Separate, scrollable panel: the existing three draft choices and pause shortcuts remain accessible.
         _metaArchivePane = new PanelContainer
         {
+            Name = "JournalArchivePanel",
             AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -316, OffsetRight = -12,
             OffsetTop = 108, OffsetBottom = 594, Visible = false
         };

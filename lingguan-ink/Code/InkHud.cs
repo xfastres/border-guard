@@ -283,10 +283,11 @@ public partial class InkHud : CanvasLayer
 
         _manualTitle = MakeLabel("", 25, new Color(1f,.86f,.60f));
         _manualHint = MakeLabel("", 15, new Color(.81f,.88f,.95f));
-        root.AddChild(_manualTitle);
+        var heading = Row(root);
+        _manualTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        heading.AddChild(_manualTitle);
+        BuildMetaArchive(heading);
         root.AddChild(_manualHint);
-
-        BuildMetaArchive(root);
         BuildGrowthPanel(root);
         _manualTools = new VBoxContainer();
         _manualTools.AddThemeConstantOverride("separation", 8);

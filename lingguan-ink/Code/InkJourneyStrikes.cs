@@ -44,7 +44,7 @@ public sealed partial class CombatSimulation
         Journey is {} j && j.Ticks>=_wardOpensAt && j.Ticks<=_wardClosesAt;
     public bool WardExposed => WardRecovering && !_answeredBeat;
     public Vector2 WardFacing => _wardFacing;
-    public string WardTell => WardExposed ? "金隙 · 错身还剑" : WardRecovering ? "裂纹已成 · 防下一式" : _wardPattern switch {
+    public string WardTell => WardExposed ? "金隙 · 错身还剑" : WardRecovering ? "金隙已用 · 防下一式" : _wardPattern switch {
         0=>"穿门 · 离开枪路",1=>"回刃 · 越过刃线",_=>"落印 · 踏入内圈"};
     private int _ambientAt,_ambientBeat,_wardStart,_wardPhase,_wardPattern;
     private Vector2 _wardFacing;

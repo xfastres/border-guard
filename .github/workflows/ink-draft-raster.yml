@@ -1,0 +1,86 @@
+name: Ink draft journal · optional native-dimension A/B
+on:
+  push:
+    branches: [feat/ink-gameplay-growth]
+permissions:
+  contents: read
+jobs:
+  draft-raster:
+    if: contains(github.event.head_commit.message, '[ink-draft-raster]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          sparse-checkout: lingguan-ink
+          persist-credentials: false
+      - name: Check out exact delivered R8 baseline
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: d81273791f8a36f650fafebc8b5b0bd41a82d5d5
+          path: .review-draft-baseline
+          sparse-checkout: lingguan-ink
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare recording utilities and pinned Godot
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
+          work="$RUNNER_TEMP/ink-draft-review"
+          mkdir "$work" "$work/proof" "$work/engine"
+          archive=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$work/$archive" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$archive"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $work/$archive" | sha256sum -c -
+          unzip -q "$work/$archive" -d "$work/engine"
+          exe="$work/engine/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          dotnet --list-sdks > "$work/proof/sdk-list.txt"
+          sdk=$(awk '$1 ~ /^8[.]0[.][0-9]+$/ {print $1}' "$work/proof/sdk-list.txt" | sort -V | tail -n 1)
+          test -n "$sdk" || { echo 'No .NET 8 SDK installed on the standard runner'; exit 2; }
+          printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" > "$work/global.json"
+          (cd "$work"; dotnet --version | tee "$work/proof/dotnet-selected.txt")
+          grep -xF "$sdk" "$work/proof/dotnet-selected.txt"
+          printf 'GODOT_MONO=%s\nGODOT_FEED=%s\n' "$exe" "$(dirname "$exe")/GodotSharp/Tools/nupkgs" >> "$GITHUB_ENV"
+      - name: Record the same earned award with both real window sizes and journal open
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/ink-draft-review"
+          tool="$GITHUB_WORKSPACE/lingguan-ink/tools/draft-journal-review/run.sh"
+          old="$GITHUB_WORKSPACE/.review-draft-baseline"
+          git -C "$old" rev-parse HEAD > "$w/proof/baseline.commit"
+          git -C "$GITHUB_WORKSPACE" rev-parse HEAD > "$w/proof/candidate.commit"
+          grep -xF d81273791f8a36f650fafebc8b5b0bd41a82d5d5 "$w/proof/baseline.commit"
+          grep -xF "$GITHUB_SHA" "$w/proof/candidate.commit"
+          bash "$tool" render "$old/lingguan-ink" "$w/old"
+          bash "$tool" render "$GITHUB_WORKSPACE/lingguan-ink" "$w/new"
+          for arm in old new; do
+            for size in 1280x720 960x540; do
+              d="$w/$arm/$size"
+              cp "$d/real.log" "$w/proof/$arm-$size.log"
+              cp "$d/draft-01.png" "$w/proof/$arm-$size-choice.png"
+              cp "$d/draft-02.png" "$w/proof/$arm-$size-archive.png"
+              grep -E 'GROWTH PREVIEW|DRAFT JOURNAL REVIEW realMouseArchive|DRAFT JOURNAL REVIEW mousePicked' "$d/real.log" > "$w/proof/$arm-$size.events"
+            done
+          done
+          cmp "$w/proof/old-1280x720.events" "$w/proof/new-1280x720.events"
+          cmp "$w/proof/old-960x540.events" "$w/proof/new-960x540.events"
+          cmp "$w/proof/new-1280x720.events" "$w/proof/new-960x540.events"
+          for size in 1280x720 960x540; do
+            grep -F 'archiveInTitle=False' "$w/proof/old-$size.log"
+            grep -F 'archiveInTitle=True' "$w/proof/new-$size.log"
+          done
+          ffmpeg -nostdin -v error -i "$w/new/1280x720/actual.avi" -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$w/proof/Lingguan-Ink-Draft-Journal-Fixed-Step.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$w/proof/Lingguan-Ink-Draft-Journal-Fixed-Step.mp4"
+      - name: Save only bounded frames and review evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-R9-Draft-Journal-AB
+          path: |
+            ${{ runner.temp }}/ink-draft-review/proof/
+            ${{ runner.temp }}/ink-draft-review/*/*/build.log
+            ${{ runner.temp }}/ink-draft-review/*/*/import.log
+            ${{ runner.temp }}/ink-draft-review/*/*/real.log
+          if-no-files-found: warn
+          retention-days: 7
