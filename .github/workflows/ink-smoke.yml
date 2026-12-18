@@ -173,8 +173,11 @@ jobs:
           dotnet build LingguanInk.csproj -p:NuGetAudit=false
           tpz=Godot_v4.7.2-stable_mono_export_templates.tpz
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 300 -o "$RUNNER_TEMP/$tpz" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$tpz"
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable.mono"
-          tar -xf "$RUNNER_TEMP/$tpz" -C "$HOME/.local/share/godot/export_templates/4.7.2.stable.mono" --strip-components=1
+          test "$(stat -c%s "$RUNNER_TEMP/$tpz")" -gt 100000000
+          stage="$RUNNER_TEMP/tpl"
+          mkdir -p "$stage" "$HOME/.local/share/godot/export_templates/4.7.2.stable.mono"
+          unzip -q "$RUNNER_TEMP/$tpz" -d "$stage"
+          cp -a "$stage/templates/." "$HOME/.local/share/godot/export_templates/4.7.2.stable.mono/"
           out="$RUNNER_TEMP/play"
           mkdir -p "$out"
           "$exe" --headless --path . --export-release "Windows Desktop" "$out/LingguanInk.exe"
