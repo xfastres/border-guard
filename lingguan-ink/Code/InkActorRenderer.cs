@@ -15,7 +15,7 @@ public partial class InkActorRenderer : Node2D
     public override void _Ready()
     {
         var sf = new SystemFont();
-        sf.FontNames = new[] { "KaiTi", "STKaiti", "FangSong", "Microsoft YaHei UI", "SimHei" };
+        sf.FontNames = new[] { "KaiTi", "STKaiti", "FangSong", "Microsoft YaHei UI", "SimHei", "Noto Serif CJK SC" };
         sf.FontWeight = 700;
         _calloutFont = sf;
     }

@@ -54,7 +54,7 @@ public partial class InkHud : CanvasLayer
     public override void _Ready()
     {
         var sf = new SystemFont();
-        sf.FontNames = new[] { "Microsoft YaHei UI", "KaiTi", "SimHei" };
+        sf.FontNames = new[] { "Microsoft YaHei UI", "KaiTi", "SimHei", "Noto Sans CJK SC" };
         _font = sf;
 
         BuildTopLeftBars();

@@ -31,6 +31,7 @@ public partial class InkGame : Node2D
     private bool _prevR;
     private bool _prevB;
     private bool _prevF2;
+    private int _previewFrame = -1;
     public override void _Ready()
     {
         _camera = GetNode<Camera2D>("WorldCamera");
@@ -48,6 +49,8 @@ public partial class InkGame : Node2D
         AddChild(_danger);
         _run.Reset();
         BindSession(_run);
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-preview") >= 0)
+            _previewFrame = 0;
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-smoke") >= 0)
         {
             try
@@ -186,6 +189,25 @@ public partial class InkGame : Node2D
         _prevE = eDown;
         _prevQ = qDown;
 
+        if (_previewFrame >= 0)
+        {
+            // Record three five-second encounters using the real simulation and default auto target.
+            int slice = _previewFrame / 300;
+            int tick = _previewFrame % 300;
+            if (tick == 0 && slice < 3)
+            {
+                _lab.Reset();
+                _lab.Invincible = true;
+                _lab.ApplyPreset(4 + slice);
+                _lab.PracticePack(100);
+                _lab.World.ManualOpen = false;
+                BindSession(_lab);
+            }
+            if (tick == 299 && slice < 3)
+                GD.Print($"PREVIEW {slice}: casts={Sim.Meter.Casts[5 + slice]} damage={Sim.Meter.Damage[5 + slice]} kills={Sim.World.KillCount}");
+            frame = new InputFrame { AimDir = Vector2.Right };
+            _previewFrame++;
+        }
         Sim.Step(dt, frame);
 
         while (Sim.World.AudioEvents.Count > 0)
