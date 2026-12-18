@@ -159,6 +159,8 @@ public partial class InkGroundRenderer : Node2D
             }
         }
 
+        DrawJourneyMarks();
+
         // 3. Fallen enemy ink stains on stone
         for (int i = 0; i < _world.Stains.Count; i++)
         {

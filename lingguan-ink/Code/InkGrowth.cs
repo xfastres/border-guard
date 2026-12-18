@@ -7,8 +7,8 @@ namespace LingguanInk;
 
 public sealed partial class CombatSimulation
 {
-    private const int Temper = 12, Reach = 13, Recovery = 14, Quickened = 15, Cleave = 16;
-    private const int ShardCache = 90, FieldTonic = 91, SwordIntent = 92;
+    private const int Temper = 100, Reach = 101, Recovery = 102, Quickened = 103, Cleave = 104;
+    private const int ShardCache = 110, FieldTonic = 111, SwordIntent = 112;
     private static readonly string[] GrowthPerkNames =
     [
         "淬锋：伤害 +18%", "展弧：范围 +12%", "养元：上限 +15，回 40 血",
@@ -19,11 +19,12 @@ public sealed partial class CombatSimulation
     private InkDraft? _draft;
     public bool GrowthActive => _draft != null;
     public bool NeedsStarter { get; private set; }
+    internal SwordSchool? GrowthStarter { get; private set; }
     public int GrowthPending => _growthLevels.Count;
     public int GrowthShards { get; private set; }
     internal bool CanBanishGrowth(int id) => id is >= 0 and < ShardCache && _draft is { ExclusionsRemaining: > 0 };
     internal InkDraftOffer? GrowthOffer =>
-        _draft != null && World.ManualOpen && _growthLevels.TryPeek(out int level)
+        _draft != null && World.ManualOpen && !World.Victory && !World.GameOver && _growthLevels.TryPeek(out int level)
             ? _draft.Open(GrowthCatalog(), level) : null;
 
     public void BeginGrowthRun(int seed)
@@ -38,6 +39,7 @@ public sealed partial class CombatSimulation
         World.NextEnemyId = 1;
         Meter.Spawned = 0;
         SpawnRingPack(14, 340f, 520f, includeCharger: false, includeBrute: false);
+        ResetJourney(seed);
         NeedsStarter = true;
         World.ManualOpen = true;
     }
@@ -46,10 +48,10 @@ public sealed partial class CombatSimulation
     {
         if (!NeedsStarter || !Enum.IsDefined(school)) return false;
         Array.Clear(_learned);
-        for (int i = 0; i < 4; ++i) World.Manual.ClearSlot((ActionSlot)i);
-        World.Manual.SetSingle(ActionSlot.Light, school);
+        World.Manual.BeginCards(school);
         _learned[(int)ActionSlot.Light, (int)school] = true;
         NeedsStarter = false;
+        GrowthStarter = school;
         World.ManualOpen = false;
         ClearCombatInput();
         World.EmitAudio("chime");
@@ -62,11 +64,13 @@ public sealed partial class CombatSimulation
         _growthLevels.Clear();
         Array.Clear(_growthRanks);
         GrowthShards = 0;
+        GrowthStarter = null;
         NeedsStarter = false;
     }
 
     private void QueueGrowth(int level)
     {
+        if (World.Victory || World.GameOver) return;
         _growthLevels.Enqueue(level);
         World.ManualOpen = true;
         World.EmitAudio("levelup");
@@ -74,17 +78,9 @@ public sealed partial class CombatSimulation
 
     private IEnumerable<InkReward> GrowthCatalog()
     {
-        for (int slot = 0; slot < 4; ++slot)
-        for (int school = 0; school < 3; ++school)
-        {
-            if (_learned[slot, school]) continue;
-            var theme = (SwordSchool)school;
-            int priority = World.Manual.Has(ActionSlot.Light, theme) ? 4 : 0;
-            if (World.Manual.Has(ActionSlot.Flying, theme)) priority += 2;
-            if ((ActionSlot)slot == ActionSlot.Flying && World.Manual.GetAll(ActionSlot.Flying).Count == 1)
-                priority += 4; // a missing side of an existing formation
-            yield return new(slot * 3 + school, priority);
-        }
+        for (int id = 0; id < InkCards.RewardCount; ++id)
+            if (World.Manual.CanAcquire(id))
+                yield return new(id, World.Manual.CardPriority(id), InkCards.IsSurprise(id));
         if (_growthRanks[0] < 3) yield return new(Temper, 1);
         if (_growthRanks[1] < 3 && World.Hero.RangeMult < 1.6f) yield return new(Reach, 1);
         if (_growthRanks[2] < 3) yield return new(Recovery, World.Hero.Hp * 2f < World.Hero.MaxHp ? 4 : 0);
@@ -102,9 +98,7 @@ public sealed partial class CombatSimulation
         if (id == FieldTonic) return "回春：恢复 30 气血，另得 2 灵砂";
         if (id == SwordIntent) return "蓄意：恢复 45 剑意，另得 2 灵砂";
         if (id >= Temper && id <= Cleave) return GrowthPerkNames[id - Temper];
-        var slot = (ActionSlot)(id / 3);
-        var school = (SwordSchool)(id % 3);
-        return SwordManual.SlotName(slot) + " · " + SwordManual.SchoolName(school) + "\n" + SwordManual.EffectHint(slot, school);
+        return InkCards.Name(id) + "\n" + InkCards.ShortText(id);
     }
 
     internal bool RefreshGrowth() => GrowthOffer is { Refreshed:false } && _growthLevels.TryPeek(out int level)
@@ -125,10 +119,7 @@ public sealed partial class CombatSimulation
         }
         else if (id < Temper)
         {
-            var slot = (ActionSlot)(id / 3);
-            var school = (SwordSchool)(id % 3);
-            _learned[(int)slot, (int)school] = true;
-            World.Manual.AddSchool(slot, school);
+            if (!World.Manual.Acquire(id)) return false;
         }
         else
         {

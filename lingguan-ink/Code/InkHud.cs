@@ -45,7 +45,7 @@ public partial class InkHud : CanvasLayer
     private Label _hint = null!, _mode = null!;
     private Button _numbers = null!, _shake = null!, _effects = null!;
     private readonly Button[] _perks = new Button[3];
-    private Button _assist = null!, _slow = null!, _immune = null!, _waves = null!;
+    private Button _slow = null!, _immune = null!, _waves = null!;
     private BattleMeter? _displayed;
     private ulong _lastSample;
 
@@ -286,10 +286,16 @@ public partial class InkHud : CanvasLayer
         root.AddChild(_manualTitle);
         root.AddChild(_manualHint);
 
+        BuildMetaArchive(root);
         BuildGrowthPanel(root);
         _manualTools = new VBoxContainer();
         _manualTools.AddThemeConstantOverride("separation", 8);
         root.AddChild(_manualTools);
+
+        BuildCardBook(_manualTools);
+        _legacySlots = new VBoxContainer();
+        _legacySlots.AddThemeConstantOverride("separation", 8);
+        _manualTools.AddChild(_legacySlots);
 
         SwordSchool[] schools = { SwordSchool.ReturnEdge, SwordSchool.Thunder, SwordSchool.Lantern };
         for (int s = 0; s < 4; s++)
@@ -297,7 +303,7 @@ public partial class InkHud : CanvasLayer
             var slot = (ActionSlot)s;
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
-            _manualTools.AddChild(row);
+            _legacySlots.AddChild(row);
 
             var slotLbl = MakeLabel(SwordManual.SlotName(slot), 16, new Color(0.96f, 0.94f, 0.90f));
             slotLbl.CustomMinimumSize = new Vector2(54, 38);
@@ -351,7 +357,6 @@ public partial class InkHud : CanvasLayer
             Tool(presets, $"{index}   {names[i]}", () => _sim?.ApplyPreset(index));
         }
         var controls = Row(_labTools);
-        _assist = Tool(controls, "", () => { if (_sim != null) _sim.Assist = !_sim.Assist; });
         _slow = Tool(controls, "", () => { if (_sim != null) _sim.Slow = !_sim.Slow; });
         _immune = Tool(controls, "", () => { if (_sim != null) _sim.Invincible = !_sim.Invincible; });
         _waves = Tool(controls, "", () => { if (_sim != null) _sim.Reinforcements = !_sim.Reinforcements; });
@@ -359,6 +364,7 @@ public partial class InkHud : CanvasLayer
         foreach (int count in new[] { 0, 50, 100, 200 })
             Tool(packs, count == 0 ? "清场重置" : $"重置  ·  {count} 只", () => _sim?.PracticePack(count));
         Tool(packs, "B   召首领", () => _sim?.SummonBossNow());
+        BuildAutoSwitches(_manualTools);
         var display = Row(_manualTools);
         _effects = Tool(display, "", () => { if (_sim != null) _sim.World.LowVfx = !_sim.World.LowVfx; });
         _numbers = Tool(display, "", () => _sim?.World.CycleNumbers());
@@ -418,7 +424,7 @@ public partial class InkHud : CanvasLayer
         for (int i = 0; i < HitSources.Count; ++i)
         {
             if (m.Damage[i] <= 0f && m.Casts[i] == 0) continue;
-            bool castable = i <= (int)HitSource.Fault;
+            bool castable = i <= (int)HitSource.Fault || i == (int)HitSource.Counter;
             string casts = castable ? $"{m.Casts[i] - m.Automatic[i]}/{m.Automatic[i]}" : "—";
             sb.AppendLine($"{HitSources.Names[i],-6} {casts,7} {m.Damage[i],7:F0} {m.AutoDamage[i],7:F0} {m.Kills[i],3}");
         }
@@ -452,7 +458,10 @@ public partial class InkHud : CanvasLayer
         _endLabel = MakeLabel("", 22, new Color(1f, 0.90f, 0.78f));
         _endLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _endLabel.VerticalAlignment = VerticalAlignment.Center;
-        _endBanner.AddChild(_endLabel);
+        var content = new VBoxContainer();
+        content.AddChild(_endLabel);
+        _endBanner.AddChild(content);
+        BuildJournal(content);
     }
 
     public void Refresh()
@@ -499,12 +508,14 @@ public partial class InkHud : CanvasLayer
         string bossHint = w.ActiveBoss != null
             ? "首领激战中！"
             : (w.BossSpawned ? "已破关" : $"距首领 {Math.Max(0, w.KillsToBoss - w.KillCount)} 斩");
+        if (_sim.Journey != null) bossHint = _sim.JourneyStatus;
         if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
         _statsLabel.Text = _sim.Lab ? $"演武场    场上 {w.Enemies.Count}    F4 返回" : bossHint;
         _hint.Text = _sim.Lab ? "Tab 调整敌群    1–6 换谱    B 首领"
             : _sim.GrowthPending > 0 ? $"Tab  继续参悟  ×{_sim.GrowthPending}"
             : _sim.Insight > 0 ? $"Tab  选新剑诀    悟道 ×{_sim.Insight}"
             : w.ElapsedTime < 9f ? "WASD 移动    空格闪避    Tab 剑谱" : "Tab  剑谱与操作";
+        if (_sim.Journey != null && !_sim.World.ManualOpen && _sim.JourneyHint.Length > 0) _hint.Text += "    ·    " + _sim.JourneyHint;
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
         string nextText = _sim.Next is Technique next
             ? $"第四斩 · {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
@@ -558,7 +569,7 @@ public partial class InkHud : CanvasLayer
             _slotSchoolLabels[i].AddThemeColorOverride("font_color", col);
             _slotSchoolLabels[i].Text = i switch
             {
-                0 => SwordManual.SchoolName(w.Manual.Primary(ActionSlot.Light)),
+                0 => w.Manual.FormatSlotSchools(ActionSlot.Light),
                 4 => ultReady ? "就绪" : $"{intentShown}%",
                 _ when cdRatios[i] <= 0f => "就绪",
                 _ => $"{(i == 1 ? h.HeavyCooldown : i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
@@ -566,7 +577,7 @@ public partial class InkHud : CanvasLayer
         }
 
         // Sword manual overlay
-        _manualPanel.Visible = w.ManualOpen;
+        _manualPanel.Visible = w.ManualOpen && !w.GameOver && !w.Victory;
         if (_manualPanel.Visible)
         {
             _effects.Text = w.LowVfx ? "F2   精简特效" : "F2   完整特效";
@@ -583,9 +594,11 @@ public partial class InkHud : CanvasLayer
                 _manualHint.Text = "点已获得的剑诀可以免费装卸。未习得的剑诀在升级时获得。";
             }
             _manualTitle.Text += _sim.AutoSlash ? "     T  自动连斩已开" : "     T  自动连斩已关";
-            _formula.Text = "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发"
+            _formula.Text = (w.Manual.CardsActive
+                ? "跨槽组合：装入不同门派，第四斩在敌群引阵"
+                : "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发")
                 + "\n" + _next.Text + $"    ·    伤害 ×{h.DamageMult:F2}    范围 ×{h.RangeMult:F2}";
-            _assist.Text = _sim.Assist ? "自动协攻  开" : "自动协攻  关";
+            RefreshAutoSwitches(_sim);
             _slow.Text = _sim.Slow ? "慢放  ×0.25" : "正常  ×1";
             _immune.Text = _sim.Invincible ? "无敌  开" : "无敌  关";
             _waves.Text = _sim.Reinforcements ? "刷怪  开" : "刷怪  关";
@@ -612,7 +625,7 @@ public partial class InkHud : CanvasLayer
             }
         }
 
-        if (_manualPanel.Visible) RefreshGrowthPanel(_sim);
+        if (_manualPanel.Visible) { UpdateCardBook(_sim); RefreshGrowthPanel(_sim); }
 
         // End banner (Victory or GameOver)
         if (w.Victory)
@@ -629,5 +642,7 @@ public partial class InkHud : CanvasLayer
         {
             _endBanner.Visible = false;
         }
+        RefreshJournal();
+        RefreshMetaArchive();
     }
 }

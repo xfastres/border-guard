@@ -63,6 +63,13 @@ internal static class InkSmoke
     {
         InkDraftChecks.Run();
         InkGrowthChecks.Run();
+        InkCardChecks.Run();
+        InkCounterChecks.Run();
+        InkAutoChecks.Run();
+        InkMetaChecks.Run();
+        InkJournalChecks.Run();
+        InkMetaUnlockChecks.Run();
+        InkJourneySmoke.Run();
         CheckPoses();
         var run = new CombatSimulation();
         run.Reset();

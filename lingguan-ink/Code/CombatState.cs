@@ -16,7 +16,8 @@ public enum ActionSlot
     Light = 0,  // 普攻 (左键 / J)
     Heavy = 1,  // 重击 (右键 / K)
     Dash = 2,   // 闪避 (Space)
-    Flying = 3  // 飞剑 (E)
+    Flying = 3, // 飞剑 (E)
+    Ultimate = 4 // 绝技 (Q)
 }
 
 public enum EnemyKind
@@ -27,7 +28,7 @@ public enum EnemyKind
     Boss        // 关底首领 · 墨渊镇关将：多阶段红线/扇形/大环预警
 }
 
-public sealed class SwordManual
+public sealed partial class SwordManual
 {
     // Each action slot can now stack MULTIPLE sword schools simultaneously!
     private readonly List<SwordSchool>[] _slots =
@@ -35,7 +36,8 @@ public sealed class SwordManual
         new() { SwordSchool.ReturnEdge }, // Light
         new() { SwordSchool.Lantern },    // Heavy
         new() { SwordSchool.Thunder },    // Dash
-        new() { SwordSchool.ReturnEdge }  // Flying
+        new() { SwordSchool.ReturnEdge }, // Flying
+        new() // Ultimate
     };
 
     public IReadOnlyList<SwordSchool> GetAll(ActionSlot slot) => _slots[(int)slot];
@@ -52,6 +54,7 @@ public sealed class SwordManual
 
     public void SetSingle(ActionSlot slot, SwordSchool school)
     {
+        if (CardsActive) return;
         var list = _slots[(int)slot];
         list.Clear();
         list.Add(school);
@@ -59,6 +62,7 @@ public sealed class SwordManual
 
     public bool AddSchool(ActionSlot slot, SwordSchool school)
     {
+        if (CardsActive) return false;
         var list = _slots[(int)slot];
         if (list.Contains(school)) return false;
         list.Add(school);
@@ -67,6 +71,7 @@ public sealed class SwordManual
 
     public void ToggleSchool(ActionSlot slot, SwordSchool school, bool allowEmpty = false)
     {
+        if (CardsActive) return;
         var list = _slots[(int)slot];
         if (list.Contains(school))
         {
@@ -118,6 +123,7 @@ public sealed class SwordManual
         ActionSlot.Heavy => "重击",
         ActionSlot.Dash => "闪避",
         ActionSlot.Flying => "飞剑",
+        ActionSlot.Ultimate => "绝技",
         _ => ""
     };
 
@@ -401,6 +407,7 @@ public sealed class FlyingSwordState
 
 public sealed class ThunderMineState
 {
+    public bool Automatic;
     public Vector2 Pos;
     public float Age;
     public float Duration;
@@ -420,6 +427,7 @@ public sealed class LightningBoltVfx
 
 public sealed class FireRingState
 {
+    public bool Automatic;
     public Vector2 Pos;
     public float Radius;
     public float Age;
@@ -431,6 +439,7 @@ public sealed class FireRingState
 
 public sealed class ShadowEchoState
 {
+    public bool Automatic;
     public Vector2 Pos;
     public float FacingAngle;
     public float Age;
@@ -453,6 +462,7 @@ public sealed class DashAfterimage
 
 public sealed class UltSwordDrop
 {
+    public bool Automatic;
     public Vector2 TargetPos;
     public float Age;
     public float FallTime;
@@ -460,6 +470,7 @@ public sealed class UltSwordDrop
     public bool Impacted;
     public float Tilt;
     public SwordSchool School;
+    public IReadOnlyList<SwordSchool>? AppliedSchools;
 }
 
 public sealed class InkParticle
@@ -536,6 +547,7 @@ public sealed class CombatWorld
     public List<FloatingCallout> Callouts { get; } = new(64);
 
     public Formation? Form;
+    public CounterTrace Counter { get; } = new();
 
     // Boss tracking
     public EnemyState? ActiveBoss;

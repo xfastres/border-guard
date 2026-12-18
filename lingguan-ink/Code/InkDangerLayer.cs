@@ -9,6 +9,7 @@ public partial class InkDangerLayer : Node2D
 
     public override void _Draw()
     {
+        DrawJourneyDanger();
         var marker = World.Hero.Pos + Vector2.Up * 83;
         DrawPolyline(new[] { marker + new Vector2(-7, -5), marker, marker + new Vector2(7, -5) },
             new Color(1f, .91f, .64f, .96f), 2.6f, true);

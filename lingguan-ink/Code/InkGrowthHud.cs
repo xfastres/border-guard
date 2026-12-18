@@ -41,6 +41,7 @@ public partial class InkHud
                 Refresh();
             });
         }
+        BuildMetaStarter(_growthPanel);
         _growthActions = Row(_growthPanel);
         _growthRefresh = Tool(_growthActions, "免费刷新", () => { _sim?.RefreshGrowth(); Refresh(); });
         Tool(_growthActions, "暂存，继续战斗", () =>
@@ -57,6 +58,7 @@ public partial class InkHud
         var offer = sim.GrowthOffer;
         _growthPanel.Visible = starter || offer != null;
         _manualTools.Visible = !_growthPanel.Visible;
+        RefreshMetaStarter(sim);
         if (!_growthPanel.Visible) return;
         _manualTitle.Text = starter ? "选一式，再入妖潮" : $"境界突破 · 参悟剑诀  ×{sim.GrowthPending}";
         _manualHint.Text = starter ? "只为普攻装入初始剑诀，之后可跨派。"

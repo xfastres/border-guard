@@ -58,8 +58,18 @@ public partial class InkGame : Node2D
         AddChild(_danger);
         bool tools = System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg.StartsWith("--ink-", System.StringComparison.Ordinal) && !arg.StartsWith("--ink-seed=", System.StringComparison.Ordinal));
         if (tools) _run.Reset();
-        else _run.BeginGrowthRun(GrowthRunSeed());
+        else
+        {
+            _journal = new InkRunJournal(ProjectSettings.GlobalizePath("user://"), CaptureInkBuild);
+            _hud.BindJournal(_journal);
+            BeginJournalRun();
+        }
         BindSession(_run);
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-growth-preview") >= 0)
+        {
+            _run.BeginGrowthRun(97);
+            _growthPreview = 0;
+        }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-preview") >= 0)
             _previewFrame = 0;
         var userArgs = OS.GetCmdlineUserArgs();
@@ -122,6 +132,10 @@ public partial class InkGame : Node2D
 
     private void RunBatch(System.Action run)
     {
+        // SceneTree.Quit is deferred. A CLI audit has no interactive frames; do not start
+        // gameplay or an AudioStreamPlayback on a stray frame while the tree is exiting.
+        SetProcess(false);
+        SetProcessInput(false);
         try
         {
             run();
@@ -140,7 +154,9 @@ public partial class InkGame : Node2D
         _blockMouse = true;
         _forms.World = Sim.World;
         _danger.World = Sim.World;
+        _danger.JourneySim = session;
         _ground.Bind(Sim.World);
+        _ground.BindJourney(Sim);
         _actors.Bind(Sim.World);
         _vfx.Bind(Sim.World);
         _hud.Bind(Sim);
@@ -153,6 +169,7 @@ public partial class InkGame : Node2D
         Vector2 aim = ReadAim(move, Input.IsKeyPressed(Key.J) || Input.IsKeyPressed(Key.K));
         if (@event is InputEventKey key && key.Pressed && !key.Echo)
         {
+            if (key.Keycode == Key.F) { Sim.TryJourneyInteract(); return; }
             InputFrame edge = key.Keycode switch
             {
                 Key.J => new InputFrame { LightPressed = true, Move = move, AimDir = aim },
@@ -334,10 +351,10 @@ public partial class InkGame : Node2D
             else
             {
                 _lab.Reset();
-                _lab.AutoSlash = _run.AutoSlash;
+                _lab.CopyAutoSkills(_run);
                 _lab.Invincible = true;
                 _lab.Slow = false;
-                _lab.Assist = _lab.Reinforcements = true;
+                _lab.Reinforcements = true;
                 _lab.World.LowVfx = _run.World.LowVfx;
                 _lab.World.ReduceShake = _run.World.ReduceShake;
                 _lab.World.ShowNumbers = _run.World.ShowNumbers;
@@ -357,7 +374,7 @@ public partial class InkGame : Node2D
         bool restarted = rDown && !_prevR;
         if (restarted)
         {
-            if (Sim.GrowthActive) Sim.BeginGrowthRun(GrowthRunSeed());
+            if (Sim.GrowthActive) BeginJournalRun();
             else Sim.Reset();
             if (Sim.Lab) Sim.Reinforcements = true;
             SyncAttackKeys();
@@ -405,6 +422,7 @@ public partial class InkGame : Node2D
                     SyncAttackKeys();
                 }
                 else if (i < 3 && Sim.NeedsStarter) Sim.ChooseGrowthStarter((SwordSchool)i);
+                else if (i == 3 && Sim.NeedsStarter) Sim.ChooseMetaStarter();
                 else if (i < 3 && Sim.GrowthOffer is { } offer && i < offer.Rows.Count)
                     Sim.AcceptGrowth(offer.Rows[i]);
             }
@@ -479,11 +497,14 @@ public partial class InkGame : Node2D
                     GD.Print($"PREVIEW {slice}: casts={Sim.Meter.Casts[5 + slice]} damage={Sim.Meter.Damage[5 + slice]} kills={Sim.World.KillCount}");
             }
         }
+        if (_growthPreview >= 0) frame = GrowthPreviewInput();
         var view = GetViewport().GetVisibleRect().Size;
         if (view.X > 2f && view.Y > 2f) Sim.VisibleHalf = view * 0.5f;
         if (_hud.ShowMeter && !Sim.World.ManualOpen && !Sim.World.GameOver && !Sim.World.Victory)
             Sim.Meter.RecordFrame((float)delta * 1000);
+        if (!Sim.Lab && Sim.GrowthStarter is { } school) _journal?.SetStartingSchool(school);
         Sim.Step(dt, frame);
+        _journal?.Observe(Sim);
 
         while (Sim.World.AudioEvents.Count > 0)
             _audio.Play(Sim.World.AudioEvents.Dequeue());

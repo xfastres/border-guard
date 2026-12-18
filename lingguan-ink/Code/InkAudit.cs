@@ -543,7 +543,8 @@ internal static class InkAudit
 
     private static bool SessionsStayApart()
     {
-        var run = new CombatSimulation { AutoSlash = false };
+        // This tests a discarded manual edge, not the independent targeting of automatic flying swords.
+        var run = new CombatSimulation { AutoSlash = false, Assist = false };
         var lab = Fresh(false);
         run.Reset();
         run.World.ManualOpen = false;
@@ -552,7 +553,7 @@ internal static class InkAudit
         bool labClean = lab.Meter.Casts[3] == 0 && lab.PendingEdges == 0;
         run.ClearCombatInput();
         run.Step(1.0 / 60.0, default);
-        return labClean && run.Meter.Casts[3] == 0 && run.PendingEdges == 0;
+        return labClean && run.Meter.Casts[3] == 0 && run.PendingEdges == 0 && run.ConsumedEdges == 0;
     }
 
     private static bool CrossAims()

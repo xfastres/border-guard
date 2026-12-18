@@ -82,8 +82,12 @@ public sealed partial class CombatSimulation
 
     public void Reset()
     {
+        World.Manual.EndCards();
+        _castUltSchools = null;
+        ClearJourney();
         World.Enemies.Clear();
         World.EnemyShots.Clear();
+        World.Counter.Reset();
         World.Corpses.Clear();
         World.HitFlashes.Clear();
         World.DamageNumbers.Clear();
@@ -218,7 +222,8 @@ public sealed partial class CombatSimulation
 
     public void Step(double rawDt, InputFrame input)
     {
-        if (NeedsStarter) World.ManualOpen = true;
+        if (World.Victory || World.GameOver) World.ManualOpen = false;
+        else if (NeedsStarter) World.ManualOpen = true;
         if (World.ManualOpen)
         {
             if (rawDt > 0) PausedTime += rawDt;
@@ -359,6 +364,7 @@ public sealed partial class CombatSimulation
         if (input.FlyingPressed) { World.FlyingBufferTimer = 0.18f; _bufFlying = _aimFlying; }
         if (input.UltPressed) { World.UltBufferTimer = 0.20f; _bufUlt = _aimUlt; }
 
+        AdvanceJourneyClock();
         if (World.HitstopTimer > 0f)
         {
             World.HitstopTimer = Mathf.Max(0f, World.HitstopTimer - rawDt);
@@ -383,9 +389,11 @@ public sealed partial class CombatSimulation
 
         UpdateScheduled(dt);
         UpdateHero(dt, input);
+        UpdateCounter(dt);
         UpdateFormation(dt);
         UpdateUltimate(dt);
-        if (!Lab || Reinforcements) UpdateHordeDirector(dt);
+        if (Journey != null) AdvanceJourneyWorld();
+        else if (!Lab || Reinforcements) UpdateHordeDirector(dt);
         UpdateEnemies(dt);
         UpdateEnemyShots(dt);
         UpdateWaves(dt);
@@ -494,6 +502,7 @@ public sealed partial class CombatSimulation
 
         if (!World.ManualOpen)
         {
+            EvaluateAutoSkills(input.Move, manualAim);
             if (World.UltBufferTimer > 0f && h.Intent >= h.MaxIntent && h.UltActiveTimer <= 0f)
             {
                 World.UltBufferTimer = 0f;
@@ -510,7 +519,7 @@ public sealed partial class CombatSimulation
             bool forming = Next != null && _cooldown <= 0 && _reserveTime < 2.6f;
             if (forming && FindTarget(510f) != null) _reserveTime += dt;
             if (h.FlyingCooldown <= 0f && (World.FlyingBufferTimer > 0f ||
-                (Assist && !forming && World.Form == null &&
+                (AutoFlying && !forming && World.Form == null &&
                  (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
             {
                 bool automatic = World.FlyingBufferTimer <= 0f;
@@ -616,6 +625,7 @@ public sealed partial class CombatSimulation
     private void ExecuteLightSlash(bool automatic)
     {
         Meter.Cast(HitSource.Light, automatic);
+        UseCounterIfReady(automatic);
         var h = World.Hero;
         var schools = World.Manual.GetAll(ActionSlot.Light);
         var primary = World.Manual.Primary(ActionSlot.Light);
@@ -693,7 +703,7 @@ public sealed partial class CombatSimulation
             _ => "slash_edge"
         });
 
-        if (isFinisher) FinishCombo();
+        if (isFinisher) FinishCombo(automatic);
         int hits = ApplyArcDamage(
             h.Pos + h.AimDir * 14f,
             centerAngle,
@@ -705,6 +715,7 @@ public sealed partial class CombatSimulation
             out int kills,
             automatic: automatic);
 
+        if (hits > 0) OnInkCast(ActionSlot.Light, swingDir, automatic);
         if (hits == 0) Meter.LightMisses++;
         if (hits > 0)
         {
@@ -758,9 +769,10 @@ public sealed partial class CombatSimulation
         }
     }
 
-    private void ExecuteHeavySlash(bool followThrough = false)
+    private void ExecuteHeavySlash(bool followThrough = false, bool independent = false)
     {
-        Meter.Cast(HitSource.Heavy, followThrough);
+        bool automatic = followThrough || independent;
+        Meter.Cast(HitSource.Heavy, automatic);
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Heavy);
         bool hasReturn = World.Manual.Has(ActionSlot.Heavy, SwordSchool.ReturnEdge);
@@ -776,8 +788,7 @@ public sealed partial class CombatSimulation
             h.LastSwingSign = -h.LastSwingSign;
             h.SwingKind = 4;
             h.Squash = 1.16f;
-            h.LungeTimer = 0.11f;
-            h.LungeVel = h.AimDir * 360f;
+            if (!independent) { h.LungeTimer = 0.11f; h.LungeVel = h.AimDir * 360f; }
         }
 
         float angle = h.AimDir.Angle();
@@ -816,16 +827,17 @@ public sealed partial class CombatSimulation
         var volley = new Volley(hasReturn ? 2 : 1);
         if (hasReturn)
         {
-            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, followThrough);
-            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, followThrough);
+            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, automatic);
+            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, automatic);
         }
         else
         {
-            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir, primary, hasThunder, hasLantern, dmg, rad, followThrough);
+            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir, primary, hasThunder, hasLantern, dmg, rad, automatic);
         }
 
         AddDirectionalShake(h.AimDir, 0.36f);
         World.EmitAudio("heavy");
+        OnInkCast(ActionSlot.Heavy, h.AimDir, automatic);
     }
 
     private void SpawnCrescentWave(Volley volley, Vector2 pos, Vector2 dir, SwordSchool school, bool hasThunder, bool hasLantern, float damage, float radius, bool automatic)
@@ -848,15 +860,16 @@ public sealed partial class CombatSimulation
         });
     }
 
-    private void ExecuteDash(Vector2 moveInput)
+    private void ExecuteDash(Vector2 moveInput, bool automatic = false)
     {
-        Meter.Casts[(int)HitSource.Step]++;
+        Meter.Cast(HitSource.Step, automatic);
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Dash);
         bool hasReturn = World.Manual.Has(ActionSlot.Dash, SwordSchool.ReturnEdge);
         bool hasThunder = World.Manual.Has(ActionSlot.Dash, SwordSchool.Thunder);
         bool hasLantern = World.Manual.Has(ActionSlot.Dash, SwordSchool.Lantern);
 
+        ArmCounterDodge();
         h.DashCooldown = h.DashMaxCooldown * h.CooldownMult;
         h.DashTimer = 0.16f;
         h.InvulnTimer = 0.32f;
@@ -869,6 +882,7 @@ public sealed partial class CombatSimulation
         World.EmitAudio("dash");
         SpawnBurstParticles(startPos, SwordManual.SchoolPrimary(primary), 10, 220f, additive: true);
 
+        OnInkCast(ActionSlot.Dash, dashDir, automatic);
         if (hasThunder)
         {
             for (int i = 0; i < 3; i++)
@@ -882,6 +896,7 @@ public sealed partial class CombatSimulation
                         Age = 0f,
                         Duration = 5.2f,
                         Radius = 120f * World.Hero.RangeMult,
+                        Automatic = automatic,
                         Damage = 52f * World.Hero.DamageMult
                     });
                     World.ShockRings.Add(new ShockRingVfx
@@ -909,7 +924,8 @@ public sealed partial class CombatSimulation
                 TriggerTime = 0.22f,
                 Duration = 0.56f,
                 HasThunder = hasThunder,
-                HasLantern = hasLantern
+                HasLantern = hasLantern,
+                Automatic = automatic
             });
         }
 
@@ -923,6 +939,7 @@ public sealed partial class CombatSimulation
                 Duration = 3.2f,
                 TickTimer = 0.1f,
                 DamagePerTick = 20f * h.DamageMult,
+                Automatic = automatic,
                 HealHeroInside = true
             });
         }
@@ -939,6 +956,7 @@ public sealed partial class CombatSimulation
 
         h.FlyingCooldown = h.FlyingMaxCooldown * h.CooldownMult;
         int count = hasReturn ? 8 : 5;
+        OnInkCast(ActionSlot.Flying, h.AimDir, automatic);
 
         World.EmitAudio("flying");
         World.ShockRings.Add(new ShockRingVfx
@@ -977,9 +995,10 @@ public sealed partial class CombatSimulation
         }
     }
 
-    private void ExecuteUltimate()
+    private void ExecuteUltimate(bool automatic = false)
     {
-        Meter.Casts[(int)HitSource.Ult]++;
+        Meter.Cast(HitSource.Ult, automatic);
+        _ultWasAutomatic = automatic;
         var h = World.Hero;
         h.Intent = 0f;
         h.UltActiveTimer = 2.05f;
@@ -987,7 +1006,9 @@ public sealed partial class CombatSimulation
         h.InvulnTimer = Mathf.Max(h.InvulnTimer, 1.1f);
         h.Squash = 1.35f;
 
-        var school = World.Manual.Primary(ActionSlot.Light);
+        SealInkUltimate();
+        var school = InkUltimatePalette();
+        OnInkCast(ActionSlot.Ultimate, h.AimDir, automatic);
         World.HitstopTimer = 0.075f;
         AddDirectionalShake(Vector2.Down, 0.70f);
         World.EmitAudio("ult");
@@ -1012,7 +1033,7 @@ public sealed partial class CombatSimulation
         {
             h.UltActiveTimer -= dt;
             h.UltSpawnAccum += dt;
-            var school = World.Manual.Primary(ActionSlot.Light);
+            var school = InkUltimatePalette();
 
             while (h.UltSpawnAccum >= 0.068f)
             {
@@ -1035,7 +1056,9 @@ public sealed partial class CombatSimulation
                     FallTime = 0.16f,
                     LingerTime = 0.42f,
                     Tilt = (float)(_fx.NextDouble() * 0.24 - 0.12),
-                    School = school
+                    School = school,
+                    Automatic = _ultWasAutomatic,
+                    AppliedSchools = _castUltSchools
                 });
             }
         }
@@ -1061,7 +1084,7 @@ public sealed partial class CombatSimulation
                 });
                 SpawnBurstParticles(drop.TargetPos, SwordManual.SchoolCore(drop.School), 8, 280f, additive: true);
 
-                var singleSchool = new[] { drop.School };
+                var singleSchool = drop.AppliedSchools ?? new[] { drop.School };
                 for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
                 {
                     var e = World.Enemies[eIdx];
@@ -1069,7 +1092,7 @@ public sealed partial class CombatSimulation
                     if (e.Pos.DistanceSquaredTo(drop.TargetPos) <= (120f + e.Radius) * (120f + e.Radius))
                     {
                         Vector2 push = (e.Pos - drop.TargetPos).Normalized();
-                        DamageEnemy(e, 68f * h.DamageMult, push * 320f, Mathf.Pi * 0.5f, singleSchool, grantIntent: false, triggerChain: true, source: HitSource.Ult);
+                        DamageEnemy(e, 68f * h.DamageMult, push * 320f, Mathf.Pi * 0.5f, singleSchool, grantIntent: false, triggerChain: true, source: HitSource.Ult, automatic: drop.Automatic);
                     }
                 }
             }
@@ -1137,6 +1160,8 @@ public sealed partial class CombatSimulation
         float finalDmg = isCrit ? damage * 1.55f : damage;
         SwordSchool primary = schools.Count > 0 ? schools[0] : SwordSchool.ReturnEdge;
 
+        finalDmg=JudgeJourneyBlow(e,finalDmg,source);
+        if(finalDmg<=0f)return false;
         Meter.Hit(source, e.Hp, finalDmg, automatic);
         e.Hp -= finalDmg;
         bool tick = source == HitSource.Burn || source == HitSource.Ring;
@@ -1295,6 +1320,7 @@ public sealed partial class CombatSimulation
         if (e.Dead) return;
         e.Dead = true;
         World.KillCount++;
+        OnJourneyKill(e);
         World.ComboKills++;
         World.ComboKillTimer = 2.6f;
 
@@ -1516,7 +1542,7 @@ public sealed partial class CombatSimulation
             if (e.Pos.DistanceSquaredTo(mine.Pos) <= (mine.Radius + e.Radius) * (mine.Radius + e.Radius))
             {
                 Vector2 dir = (e.Pos - mine.Pos).Normalized();
-                DamageEnemy(e, mine.Damage, dir * 280f, dir.Angle(), ThunderOnly, grantIntent: true, triggerChain: false, source: HitSource.Step);
+                DamageEnemy(e, mine.Damage, dir * 280f, dir.Angle(), ThunderOnly, grantIntent: true, triggerChain: false, source: HitSource.Step, automatic: mine.Automatic);
             }
         }
 
@@ -1729,7 +1755,7 @@ public sealed partial class CombatSimulation
                     var e = World.Enemies[eIdx];
                     if (e.Dead) continue;
                     if (e.Pos.DistanceSquaredTo(ring.Pos) <= (ring.Radius + e.Radius) * (ring.Radius + e.Radius))
-                        DamageEnemy(e, ring.DamagePerTick, Vector2.Zero, 0f, LanternOnly, grantIntent: false, triggerChain: false, source: HitSource.Ring);
+                        DamageEnemy(e, ring.DamagePerTick, Vector2.Zero, 0f, LanternOnly, grantIntent: false, triggerChain: false, source: HitSource.Ring, automatic: ring.Automatic);
                 }
             }
             if (ring.Age >= ring.Duration) World.FireRings.RemoveAt(i);
@@ -1763,7 +1789,7 @@ public sealed partial class CombatSimulation
                 var list = new List<SwordSchool> { SwordSchool.ReturnEdge };
                 if (echo.HasThunder) list.Add(SwordSchool.Thunder);
                 if (echo.HasLantern) list.Add(SwordSchool.Lantern);
-                ApplyArcDamage(echo.Pos, echo.FacingAngle, Mathf.DegToRad(280f), rad + 12f, 44f * World.Hero.DamageMult, 240f, list, out _, triggerChain: echo.HasThunder, source: HitSource.Step);
+                ApplyArcDamage(echo.Pos, echo.FacingAngle, Mathf.DegToRad(280f), rad + 12f, 44f * World.Hero.DamageMult, 240f, list, out _, triggerChain: echo.HasThunder, source: HitSource.Step, automatic: echo.Automatic);
             }
             if (echo.Age >= echo.Duration) World.ShadowEchoes.RemoveAt(i);
         }
@@ -1831,10 +1857,10 @@ public sealed partial class CombatSimulation
         }
     }
 
-    private void SpawnBoss()
+    private void SpawnBoss(Vector2? seam = null)
     {
         World.BossSpawned = true;
-        Vector2 spawnPos = World.Hero.Pos + World.Hero.AimDir * 460f;
+        Vector2 spawnPos = seam ?? (World.Hero.Pos + World.Hero.AimDir * 460f);
         var boss = new EnemyState
         {
             Id = World.NextEnemyId++,
@@ -1985,7 +2011,7 @@ public sealed partial class CombatSimulation
                 e.ChargeTimer -= dt;
                 float spd = e.Kind == EnemyKind.Boss ? 820f : 680f;
                 e.Vel = e.ChargeDir * spd;
-                if (dist <= e.Radius + 22f)
+                if (CounterableCircle(e.Pos, e.Radius + 22f))
                     DamageHero(e.Kind == EnemyKind.Boss ? 22f : 14f, e.ChargeDir * 300f);
             }
             else if (e.StaggerTimer <= 0f && e.StandOff)
@@ -2094,7 +2120,7 @@ public sealed partial class CombatSimulation
                 Color = new Color(0.95f, 0.22f, 0.28f),
                 Width = 6f
             });
-            if (hero.Pos.DistanceTo(e.Pos) <= 128f)
+            if (CounterableCircle(e.Pos, 128f))
                 DamageHero(20f, (hero.Pos - e.Pos).Normalized() * 340f);
         }
         else if (e.Kind == EnemyKind.Boss)
@@ -2125,7 +2151,7 @@ public sealed partial class CombatSimulation
                     Color = new Color(1f, 0.20f, 0.28f),
                     Width = 8f
                 });
-                if (hero.Pos.DistanceTo(e.Pos) <= 195f)
+                if (CounterableCircle(e.Pos, 195f))
                     DamageHero(24f, (hero.Pos - e.Pos).Normalized() * 420f);
             }
             else
@@ -2160,7 +2186,7 @@ public sealed partial class CombatSimulation
             var s = World.EnemyShots[i];
             s.Age += dt;
             s.Pos += s.Dir * s.Speed * dt;
-            if (s.Pos.DistanceTo(hero.Pos) <= s.Radius + 16f)
+            if (CounterableCircle(s.Pos, s.Radius + 16f))
             {
                 DamageHero(s.Damage, s.Dir * 240f);
                 World.EnemyShots.RemoveAt(i);
@@ -2173,9 +2199,11 @@ public sealed partial class CombatSimulation
     private void DamageHero(float amount, Vector2 push)
     {
         var h = World.Hero;
-        if (h.InvulnTimer > 0f || World.GameOver || World.Victory) return;
+        if (World.GameOver || World.Victory) return;
+        if (h.InvulnTimer > 0f) { EarnCounter(); return; }
 
         if (Lab && Invincible) return;
+        World.Counter.ReadyUntil = -1;
         Meter.Taken += Mathf.Min(h.Hp, amount);
         h.Hp = Mathf.Max(0f, h.Hp - amount);
         h.InvulnTimer = 0.55f;

@@ -22,6 +22,7 @@ public partial class InkFormationLayer : Node2D
 
     public override void _Draw()
     {
+        DrawCounterTrace(World.Counter);
         if (World.Form is not Formation f) return;
         float fade = Unit((f.End - f.Age) / .34f);
         if (f.Kind == Technique.Net) DrawNet(f, fade);

@@ -10,6 +10,7 @@ public sealed class Formation
     public readonly Technique Kind;
     public readonly Vector2 Origin, Center, Aim;
     public readonly float Radius, Damage;
+    public readonly bool Automatic;
     public float Age;
     public int Pulse;
     public readonly System.Collections.Generic.HashSet<int> Caught = new();
@@ -26,12 +27,13 @@ public sealed class Formation
         _ => (Pillars - 1) * Beat
     });
 
-    public Formation(Technique kind, Vector2 origin, Vector2 center, Vector2 aim, HeroState hero)
+    public Formation(Technique kind, Vector2 origin, Vector2 center, Vector2 aim, HeroState hero, bool automatic = true)
     {
         Kind = kind;
         Origin = origin;
         Center = center;
         Aim = aim;
+        Automatic = automatic;
         Radius = hero.RangeMult * (kind == Technique.Fault ? 88f : kind == Technique.Net ? 208f : 164f);
         Damage = hero.DamageMult;
     }
@@ -46,6 +48,7 @@ public sealed class Formation
     };
     public static Technique? Resolve(SwordManual m, int cycle)
     {
+        if (m.CardsActive) return m.CardFormation(cycle);
         bool sword = m.Has(ActionSlot.Flying, SwordSchool.ReturnEdge);
         bool bolt = m.Has(ActionSlot.Flying, SwordSchool.Thunder);
         bool fire = m.Has(ActionSlot.Flying, SwordSchool.Lantern);
@@ -60,15 +63,15 @@ public sealed class Formation
 public enum HitSource
 {
     Light, Heavy, Step, Flying, Ult, Net, Garden, Fault, Chain,
-    Echo, Burn, Ring, Lotus
+    Echo, Burn, Ring, Lotus, Counter
 }
 public static class HitSources
 {
-    public const int Count = 13;
+    public const int Count = 14;
     public static readonly string[] Names =
     {
         "普攻", "重击", "闪避", "飞剑", "绝技", "九霄雷剑", "焚天剑阵", "天雷地火", "雷电传导",
-        "普攻残影", "灼烧", "火圈", "火莲"
+        "普攻残影", "灼烧", "火圈", "火莲", "折影反击"
     };
 }
 // A double crescent or an eight-sword fan counts as one completed cast.
@@ -164,7 +167,7 @@ public sealed class BattleMeter
 public sealed partial class CombatSimulation
 {
     public bool Lab { get; }
-    public bool Assist = true, Invincible, Slow;
+    public bool Invincible, Slow;
     public bool Reinforcements = true;
     public BattleMeter Meter { get; private set; } = new();
     private readonly bool[,] _learned = new bool[4, 3];
@@ -209,10 +212,10 @@ public sealed partial class CombatSimulation
         Meter.Spawned = World.Enemies.Count;
     }
 
-    public bool Learned(ActionSlot slot, SwordSchool school) => Lab || _learned[(int)slot, (int)school];
+    public bool Learned(ActionSlot slot, SwordSchool school) => (uint)slot < 4 && (Lab || _learned[(int)slot, (int)school]);
     public void Select(ActionSlot slot, SwordSchool school)
     {
-        if (!World.ManualOpen) return;
+        if (!World.ManualOpen || World.Manual.CardsActive || (uint)slot >= 4) return;
         if (!Learned(slot, school))
         {
             if (GrowthActive || Insight == 0) return;
@@ -332,19 +335,43 @@ public sealed partial class CombatSimulation
         return best;
     }
 
-    private void FinishCombo()
+    // A manual fourth stroke never snaps through the hero to a closer bait.
+    // Preserve the existing automatic scan for fatigue-free runs and legacy trials.
+    internal EnemyState? FindDirectedFormationTarget(Vector2 origin, Vector2 aim)
+    {
+        if (aim.LengthSquared() < .001f) return null;
+        const float reach = 580f;
+        Vector2 forward = aim.Normalized();
+        var preferred = origin + forward * 245f;
+        EnemyState? target = null;
+        float best = float.PositiveInfinity;
+        foreach (var e in World.Enemies)
+        {
+            if (e.Dead || e.Hp <= 0f) continue;
+            Vector2 offset = e.Pos - origin;
+            float n = offset.LengthSquared();
+            if (n > reach * reach || n < .01f || offset.Dot(forward) < .64f * Mathf.Sqrt(n)) continue;
+            float score = e.Pos.DistanceSquaredTo(preferred);
+            if (score < best) { best = score; target = e; }
+        }
+        return target;
+    }
+
+    private void FinishCombo(bool automatic)
     {
         var h = World.Hero;
-        var target = FindTarget(580f);
+        bool directed = World.Manual.CardsActive && !automatic;
+        var target = directed ? FindDirectedFormationTarget(h.Pos, h.AimDir) : FindTarget(580f);
         if (target == null) return;
         if (Next is Technique kind && World.Form == null && _cooldown <= 0f)
         {
-            if (World.Manual.GetAll(ActionSlot.Flying).Count == 3) _cycle = (_cycle + 1) % 3;
-            Vector2 dir = (target.Pos - h.Pos).Normalized();
+            if (World.Manual.CardsActive || World.Manual.GetAll(ActionSlot.Flying).Count == 3) _cycle = (_cycle + 1) % 3;
+            Vector2 dir = directed ? h.AimDir.Normalized() : (target.Pos - h.Pos).Normalized();
             if (dir == Vector2.Zero) dir = h.AimDir;
             var center = kind == Technique.Fault ? h.Pos + dir * (180f * h.RangeMult) : target.Pos;
-            World.Form = new Formation(kind, h.Pos, center, dir, h);
-            Meter.Cast((HitSource)((int)HitSource.Net + (int)kind), true);
+            World.Form = new Formation(kind, h.Pos, center, dir, h, !directed);
+            OnInkFormation(World.Form);
+            Meter.Cast((HitSource)((int)HitSource.Net + (int)kind), !directed);
             if (Meter.FirstFormation < 0) Meter.FirstFormation = World.ElapsedTime;
             if (Meter.LastFormation >= 0)
             {
@@ -359,7 +386,7 @@ public sealed partial class CombatSimulation
             World.EmitAudio("array");
             AddCallout(h.Pos + Vector2.Up * 94, Formation.Name(kind), new Color(1f,.9f,.63f), 1.1f);
         }
-        if (Assist && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
+        if (AutoHeavy && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
     }
 
     private static readonly SwordSchool[] Pure = Array.Empty<SwordSchool>();
@@ -383,7 +410,7 @@ public sealed partial class CombatSimulation
                 {
                     float d = e.Pos.DistanceTo(f.Center);
                     if (e.Dead || d > previous + e.Radius || d < f.NetRadius - e.Radius || !f.Caught.Add(e.Id)) continue;
-                    DamageEnemy(e, 88f * f.Damage, (f.Center - e.Pos).Normalized() * 165f, 0, Pure, false, false, HitSource.Net, true);
+                    DamageEnemy(e, 88f * f.Damage, (f.Center - e.Pos).Normalized() * 165f, 0, Pure, false, false, HitSource.Net, f.Automatic);
                 }
             }
         }
@@ -399,7 +426,7 @@ public sealed partial class CombatSimulation
                 {
                     if (e.Dead || e.Pos.DistanceTo(center) > f.Radius + e.Radius) continue;
                     DamageEnemy(e, (garden ? 23f : 86f) * f.Damage, Vector2.Zero, 0,
-                        garden ? Flame : Pure, false, false, garden ? HitSource.Garden : HitSource.Fault, true);
+                        garden ? Flame : Pure, false, false, garden ? HitSource.Garden : HitSource.Fault, f.Automatic);
                 }
                 f.Pulse++;
             }

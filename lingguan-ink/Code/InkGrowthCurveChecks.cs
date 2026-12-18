@@ -7,8 +7,11 @@ internal static class InkGrowthCurveChecks
     static int Levels(int experience)
     {
         int levels = 0;
-        while (experience >= InkGrowthCurve.CostToNext(levels + 1))
-            experience -= InkGrowthCurve.CostToNext(++levels);
+        for (int cost = InkGrowthCurve.CostToNext(1); experience >= cost; cost = InkGrowthCurve.CostToNext(levels + 1))
+        {
+            experience -= cost;
+            levels++;
+        }
         return levels;
     }
 
@@ -27,8 +30,8 @@ internal static class InkGrowthCurveChecks
 
         // Controlled estimates, NOT a playthrough: roughly 70% of a 20-min drop
         // budget, a typical collected 24-min budget, and a near-perfect 26-min harvest.
-        Need(Levels(6500) == 25 && Levels(10000) == 30 && Levels(13800) == 35, "target bands");
-        Need(Levels(0) == 0 && Levels(3000) < 25 && Levels(18000) > 35,
+        Need(Levels(21000) == 25 && Levels(31000) == 30 && Levels(44500) == 35, "target bands");
+        Need(Levels(0) == 0 && Levels(3000) < 25 && Levels(47000) > 35,
             "no guaranteed levels, no artificial ceiling");
     }
 }

@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+public partial class InkGame
+{
+    private InkRunJournal? _journal;
+
+    private void BeginJournalRun()
+    {
+        int seed = GrowthRunSeed();
+        _run.BeginGrowthRun(seed);
+        _run.ApplyInkMetaUnlocks(_journal?.Profile);
+        _journal?.Begin(_run, seed);
+    }
+
+    private static InkRunBuildEvidence CaptureInkBuild(CombatSimulation sim)
+    {
+        var m = sim.World.Manual;
+        string[] slotKeys = ["light", "heavy", "dash", "flying", "ultimate"];
+        var cards = new List<InkRunCard>();
+        for (int i = 0; i < InkCards.SlotCount; i++)
+            foreach (int id in m.EquippedCards((ActionSlot)i))
+                cards.Add(new(slotKeys[i], $"verse-{id}", m.RankOf(id)));
+        var seen = new List<string>();
+        var next = new List<string>();
+        for (int id = 0; id < InkCards.RewardCount; id++)
+        {
+            if (m.RankOf(id) == 0) continue;
+            seen.Add($"verse-{id}");
+            if (InkCards.IsCard(id) && !m.IsEvolved(id)) next.Add($"verse-{id}");
+        }
+        return new(cards.AsReadOnly(), seen.AsReadOnly(), next.AsReadOnly());
+    }
+}
+
+public partial class InkHud
+{
+    private InkRunJournal? _journal;
+    private Label _journalDetail = null!;
+    private Button _retryJournal = null!;
+    private InkRunResult? _renderedJournal;
+    private InkMetaWriteState? _renderedResultState;
+
+    internal void BindJournal(InkRunJournal journal) => _journal = journal;
+
+    private void BuildJournal(VBoxContainer root)
+    {
+        _journalDetail = MakeLabel("", 15, new Color(.83f,.9f,.95f));
+        _journalDetail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _journalDetail.Visible = false;
+        root.AddChild(_journalDetail);
+        _retryJournal = Tool(root, "重试保存本局", () => { _journal?.RetryCommit(); Refresh(); });
+        _retryJournal.Visible = false;
+    }
+
+    private void RefreshJournal()
+    {
+        var result = _journal?.Result;
+        if (_sim is not { Lab: false } || !_endBanner.Visible || result == null)
+        {
+            _retryJournal.Visible = _journalDetail.Visible = false;
+            _renderedJournal = null;
+            return;
+        }
+        var state = _journal?.LastCommit?.State;
+        _journalDetail.Visible = true;
+        _retryJournal.Visible = state is InkMetaWriteState.Unavailable;
+        if (ReferenceEquals(_renderedJournal, result) && state == _renderedResultState) return;
+        _renderedJournal = result;
+        _renderedResultState = state;
+        var end = TimeSpan.FromSeconds(result.Seconds);
+        string best = result.BestCombination is { } bestLink
+            ? InkRunJournal.CombinationLabel(bestLink.Id) + $" · 合计 {bestLink.Damage:F0} 伤害"
+            : "本局未命中组合阵法";
+        var progress = _journal?.LastCommit;
+        string findings = progress is { State: InkMetaWriteState.Saved } && progress.NewCards.Count > 0
+            ? "新发现：" + string.Join("、", progress.NewCards.Select(JournalCardName)) : "";
+        string hint = result.PendingEvolutions.FirstOrDefault() is { } clue && ParseCard(clue) is int id
+            ? "下局可试：" + InkCards.EvolutionHint(id) : "";
+        string build = string.Join("　", result.Build.GroupBy(x => x.Slot).Select(group =>
+            InkRunJournal.SlotLabel(group.Key) + "：" + string.Join("、", group.Select(x => $"{JournalCardName(x.Id)}{x.Rank}重"))));
+        string save = state is InkMetaWriteState.Saved or InkMetaWriteState.Duplicate
+            ? $"已记录 · 历史 {_journal!.Profile.Runs} 局／胜 {_journal.Profile.Wins} 局"
+            : "本局存档未写入（现有存档保持不动）";
+        _journalDetail.Text = string.Join("\n", new[]
+        {
+            $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  最高累计联动：{best}",
+            build, findings, hint, save
+        }.Where(x => x.Length > 0));
+    }
+
+    private static int? ParseCard(string id) =>
+        id.StartsWith("verse-", StringComparison.Ordinal) && int.TryParse(id.AsSpan(6), out int n)
+        && n >= 0 && n < InkCards.RewardCount ? n : null;
+
+    private static string JournalCardName(string id) =>
+        ParseCard(id) is int n ? InkCards.Name(n) : InkRunJournal.CardLabel(id);
+}
