@@ -86,5 +86,6 @@ internal static class InkBookKeyChecks
         w.Victory = true; hud.Refresh(); Tap(Key.Backspace);
         Need(b.EquippedSlot(0) == ActionSlot.Ultimate, "book accepted after the result");
         GD.Print("INK BOOK KEYS PASS real HUD InputEventKey five slots/cancel/reorder/uninstall/echo/draft");
+        InkGrowthRewardChecks.Run(game);
     }
 }

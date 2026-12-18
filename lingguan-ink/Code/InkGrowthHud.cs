@@ -55,6 +55,58 @@ public partial class InkHud
 
     private static string DraftSeat(int i) => i switch { 0 => "保底", 1 => "随机", _ => "惊喜位" };
 
+    // Read the current book; never simulate accepting, rolling or placing a card.
+    private static string GrowthChoiceLabel(SwordManual book, int id)
+    {
+        if (!InkCards.IsCard(id)) return CombatSimulation.GrowthLabel(id);
+
+        int rank = book.RankOf(id);
+        string name = InkCards.Name(id) + (rank == 0 ? " · 新诀" : $" · {rank}→{rank + 1} 重");
+        var school = InkCards.School(id);
+        if (rank == 0)
+        {
+            var slot = InkCards.PreferredSlot(id);
+            if (book.EquippedCards(slot).Count >= InkCards.Capacity)
+                return name + $"\n{SwordManual.SlotName(slot)}槽已满；先收入剑谱";
+            string effect = book.Has(slot, school) ? id switch
+            {
+                3 => "连斩同一独敌三次可引雷",
+                1 or 4 or 7 => "余招优先追击伤敌",
+                2 => "在目标附近留下守剑",
+                5 => "在目标处再种一枚雷印",
+                8 => "在目标处另留一盏养息灯",
+                _ => "已有同派效果，二重才添余招"
+            } : (slot, school) switch
+            {
+                (ActionSlot.Light, SwordSchool.ReturnEdge) => "剑影稍后复斩原扇面",
+                (ActionSlot.Light, SwordSchool.Thunder) => "命中传雷；独敌三斩可引雷",
+                (ActionSlot.Light, SwordSchool.Lantern) => "灼杀处绽开火莲",
+                (ActionSlot.Heavy, SwordSchool.ReturnEdge) => "重斩分出两道剑气",
+                (ActionSlot.Dash, SwordSchool.Thunder) => "沿途布下三枚雷印",
+                (ActionSlot.Dash, SwordSchool.Lantern) => "起步处留火环，圈内可回血",
+                (ActionSlot.Flying, SwordSchool.ReturnEdge) => "八柄飞剑呈扇形穿敌",
+                (ActionSlot.Flying, SwordSchool.Thunder) => "命中向邻敌传雷",
+                (ActionSlot.Flying, SwordSchool.Lantern) => "命中绽开火莲",
+                _ => SlotEffectForBook(id, slot)
+            };
+            return name + $"\n{RewardAction(slot)}：{effect}";
+        }
+
+        if (book.EquippedSlot(id) is not ActionSlot actualSlot) return name + "\n未装入；装入前不生效";
+        string upgrade = rank + 1 == InkCards.MaxRank
+            ? (book.RankOf(InkCards.Partner(id)) > 0 ? "余招可再追附近一敌" : "余招可再攻原目标")
+            : rank == 1 && id % 3 == 0 && actualSlot != ActionSlot.Ultimate
+                ? (actualSlot == ActionSlot.Light ? "命中后补击前方一敌" : "出招时补击前方一敌")
+                : "本招的余击更强";
+        return name + $"\n{RewardAction(actualSlot)}：{upgrade}";
+    }
+
+    private static string RewardAction(ActionSlot slot) => slot switch
+    {
+        ActionSlot.Light => "普攻 J", ActionSlot.Heavy => "重击 K", ActionSlot.Dash => "闪避 空格",
+        ActionSlot.Flying => "飞剑 E", _ => "绝技 Q"
+    };
+
     private void RefreshGrowthPanel(CombatSimulation sim)
     {
         bool starter = sim.NeedsStarter;
@@ -81,7 +133,7 @@ public partial class InkHud
             _growthButtons[i].Disabled = !starter && id < 0;
             _growthButtons[i].Text = starter
                 ? SwordManual.SchoolName((SwordSchool)i) + "\n" + SwordManual.EffectHint(ActionSlot.Light, (SwordSchool)i)
-                : id >= 0 ? $"{i + 1}  {DraftSeat(i)}\n" + CombatSimulation.GrowthLabel(id) : "暂无合格奖励";
+                : id >= 0 ? $"{i + 1}  {DraftSeat(i)}\n" + GrowthChoiceLabel(sim.World.Manual, id) : "暂无合格奖励";
             _banish[i].Disabled = starter || id < 0 || !sim.CanBanishGrowth(id);
         }
     }
