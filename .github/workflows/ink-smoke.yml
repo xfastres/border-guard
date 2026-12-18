@@ -3,10 +3,18 @@ on:
   push:
     branches: [rebuild/ink-prototype]
     paths: ['lingguan-ink/**', '.github/workflows/ink-smoke.yml']
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: smoke keeps the fast regression; balance runs the long batch
+        type: choice
+        options: [smoke, balance]
+        default: smoke
 permissions:
   contents: read
 jobs:
   smoke:
+    if: github.event_name == 'push' || inputs.suite == 'smoke'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -33,7 +41,7 @@ jobs:
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
           grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
       - name: Capture three hands-free encounters at fixed 60 Hz
-        if: contains(github.event.head_commit.message, '[ink-preview]')
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
         working-directory: lingguan-ink
         run: |
           set -euo pipefail
@@ -47,10 +55,45 @@ jobs:
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Three-Arts.mp4"
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/movie.log"; then exit 1; fi
       - name: Save preview with this run
-        if: contains(github.event.head_commit.message, '[ink-preview]')
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Lingguan-Ink-Three-Arts
           path: ${{ runner.temp }}/Lingguan-Ink-Three-Arts.mp4
           if-no-files-found: error
           retention-days: 7
+  balance:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'balance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Build and run the fixed-seed balance batch
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ink-editor"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          timeout 1800 "$exe" --headless --path . --quit-after 30 -- --ink-balance
+          test -s ../ink-out/balance.csv
+          test -s ../ink-out/balance-summary.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ink-balance
+          path: |
+            ink-out/balance.csv
+            ink-out/balance-summary.txt
+          if-no-files-found: error
+          retention-days: 14

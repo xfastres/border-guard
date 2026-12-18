@@ -32,6 +32,8 @@ public partial class InkGame : Node2D
     private bool _prevB;
     private bool _prevF2;
     private int _previewFrame = -1;
+    private int _renderBench = -1;
+    private readonly float[] _renderMs = new float[240];
     public override void _Ready()
     {
         _camera = GetNode<Camera2D>("WorldCamera");
@@ -51,18 +53,37 @@ public partial class InkGame : Node2D
         BindSession(_run);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-preview") >= 0)
             _previewFrame = 0;
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-smoke") >= 0)
+        var userArgs = OS.GetCmdlineUserArgs();
+        if (System.Array.IndexOf(userArgs, "--ink-benchmark") >= 0)
+            RunBatch(() => InkBench.Benchmark());
+        if (System.Array.IndexOf(userArgs, "--ink-balance") >= 0)
+            RunBatch(() => InkBench.Balance());
+        if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
+            RunBatch(InkSmoke.Run);
+        if (System.Array.IndexOf(userArgs, "--ink-render") >= 0)
         {
-            try
-            {
-                InkSmoke.Run();
-                GetTree().Quit();
-            }
-            catch (System.Exception error)
-            {
-                GD.PushError(error.ToString());
-                GetTree().Quit(1);
-            }
+            _lab.Reset();
+            _lab.Invincible = true;
+            _lab.Assist = true;
+            _lab.ApplyPreset(4);
+            _lab.PracticePack(200, 20261217);
+            _lab.World.ManualOpen = false;
+            BindSession(_lab);
+            _renderBench = 0;
+        }
+    }
+
+    private void RunBatch(System.Action run)
+    {
+        try
+        {
+            run();
+            GetTree().Quit();
+        }
+        catch (System.Exception error)
+        {
+            GD.PushError(error.ToString());
+            GetTree().Quit(1);
         }
     }
 
@@ -223,5 +244,18 @@ public partial class InkGame : Node2D
         _forms.QueueRedraw();
         _danger.QueueRedraw();
         _hud.Refresh();
+        if (_renderBench >= 0)
+        {
+            if (_renderBench < _renderMs.Length) _renderMs[_renderBench] = (float)delta * 1000f;
+            _renderBench++;
+            if (_renderBench == _renderMs.Length)
+            {
+                var samples = (float[])_renderMs.Clone();
+                System.Array.Sort(samples);
+                int n = samples.Length;
+                GD.Print($"INK RENDER enemies=200 frames={n} p50={samples[n / 2]:F2} p95={samples[(int)(n * 0.95)]:F2} p99={samples[(int)(n * 0.99)]:F2} max={samples[n - 1]:F2}");
+                GetTree().Quit();
+            }
+        }
     }
 }

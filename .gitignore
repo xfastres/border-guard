@@ -31,3 +31,6 @@ tests/artifacts/
 .agents/
 .playwright-mcp/
 .workbuddy/
+
+# 水墨原型批量模拟与性能测量输出，不进入源码目录
+/ink-out/

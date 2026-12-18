@@ -247,6 +247,36 @@ public sealed partial class CombatSimulation
         World.ManualOpen = true;
     }
 
+    // Lab-only layouts. Enemy stats stay on CreateEnemy; this only places them.
+    public void SpawnLab(int kind, int count, int seed)
+    {
+        if (!Lab) return;
+        PracticePack(0, seed);
+        World.ManualOpen = false;
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * 2.399963f;
+            float radius = kind switch
+            {
+                0 => 150f + (i % 5) * 18f,
+                1 => 520f + (i % 12) * 70f,
+                _ => 260f + (i % 8) * 34f
+            };
+            EnemyKind enemyKind = kind switch
+            {
+                2 => EnemyKind.Brute,
+                3 => (EnemyKind)(i % 3),
+                _ => i % 8 == 0 ? EnemyKind.Brute : EnemyKind.Wisp
+            };
+            World.Enemies.Add(CreateEnemy(enemyKind, Vector2.FromAngle(angle) * radius));
+        }
+        if (kind == 5) SummonBossNow();
+        Reinforcements = kind == 4;
+        Meter.Spawned = World.Enemies.Count;
+        Meter.Peak = Meter.Alive = World.Enemies.Count;
+        Meter.PackSize = kind == 4 || kind == 5 ? 0 : World.Enemies.Count;
+    }
+
     private EnemyState? FindTarget(float reach, bool closest = false)
     {
         var h = World.Hero;
