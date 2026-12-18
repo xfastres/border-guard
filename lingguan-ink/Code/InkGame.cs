@@ -454,8 +454,8 @@ public partial class InkGame : Node2D
                     _lab.World.ManualOpen = false;
                     BindSession(_lab);
                 }
-                Vector2 move = phase < 55 ? Vector2.Right : phase < 110 ? Vector2.Left : Vector2.Up;
-                frame = new InputFrame { Move = move, AimDir = move,
+                Vector2 previewMove = phase < 55 ? Vector2.Right : phase < 110 ? Vector2.Left : Vector2.Up;
+                frame = new InputFrame { Move = previewMove, AimDir = previewMove,
                     LightPressed = phase == 55, HeavyPressed = phase == 90, DashPressed = phase == 120 };
                 if (phase == 239 && slice < 3)
                     GD.Print($"PREVIEW {slice}: casts={Sim.Meter.Casts[5 + slice]} damage={Sim.Meter.Damage[5 + slice]} kills={Sim.World.KillCount}");
