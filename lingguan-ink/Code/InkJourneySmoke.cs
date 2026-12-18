@@ -111,8 +111,37 @@ public static class InkJourneySmoke
         var forced=Start(41);j=forced.Journey!;
         for(int i=0;i<InkJourney.FinaleTicks;i++)j.AdvanceClock();
         Wait(forced,1);Check(!j.WasEarly && j.BossBegun && forced.World.KillCount==0 && forced.IsJourneyBossArrival,"forced stage");
-        Wait(forced,122);Check(forced.World.ActiveBoss!=null,"forced boss missing");
-        var count=forced.Meter.Spawned;Wait(forced,10);Check(forced.Meter.Spawned==count,"duplicate final boss");
+        // The clock jump deliberately leaves real opening enemies. A paid kill
+        // near the hero may earn a draft that legitimately pauses the warning.
+        int warningAt=j.Ticks, bornAt=-1, drafts=0;
+        void AdvanceForced(int liveTicks)
+        {
+            int target=j.Ticks+liveTicks;
+            for(int attempt=0;attempt<liveTicks+16 && j.Ticks<target;attempt++)
+            {
+                Check(!forced.World.GameOver && !forced.World.Victory,"forced fixture settled before its gate");
+                if(forced.World.ManualOpen)
+                {
+                    int before=j.Ticks;
+                    float progress=forced.ArrivalProgress;
+                    var body=forced.World.ActiveBoss;
+                    Wait(forced,3);
+                    Check(j.Ticks==before && forced.ArrivalProgress==progress && forced.World.ActiveBoss==body,
+                        "earned draft advanced the forced warning");
+                    Check(forced.GrowthPending>0 && forced.GrowthOffer!=null && forced.SkipGrowth(),"forced fixture has no legal draft");
+                    drafts++;
+                    if(forced.GrowthPending==0) forced.World.ManualOpen=false; // ordinary book close after resolving the offer
+                    continue;
+                }
+                Wait(forced,1);
+                if(forced.World.ActiveBoss!=null && bornAt<0) bornAt=j.Ticks-warningAt;
+            }
+            Check(j.Ticks==target,"forced fixture did not advance bounded live ticks");
+        }
+        AdvanceForced(122);
+        Check(forced.World.ActiveBoss!=null && bornAt==120 && !forced.HasJourneyArrival,"forced boss missing or warning changed");
+        var count=forced.Meter.Spawned;AdvanceForced(10);Check(forced.Meter.Spawned==count,"duplicate final boss");
+        GD.Print($"INK FORCED BOSS PASS warning={bornAt} checked=122 repeat=10 earnedPauses={drafts}");
         var ledger=Start(82);ledger.Invincible=true;
         for(int i=0;i<16*60;i++) { if(ledger.World.ManualOpen) { while(ledger.GrowthPending>0)ledger.SkipGrowth(); ledger.World.ManualOpen=false; } ledger.Step(1f/60f,default); }  foreach(var window in ledger.JourneyWindows) Check(window.OtherRemoved==0,"unexplained enemy loss");
         Check(ledger.JourneyWindows.Count>=1,"window not observed");

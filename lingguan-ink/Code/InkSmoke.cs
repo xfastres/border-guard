@@ -61,6 +61,10 @@ internal static class InkSmoke
 
     public static void Run()
     {
+        foreach (SwordSchool school in Enum.GetValues<SwordSchool>())
+            CheckOpeningFlying(20261217, school, learned: true);
+        CheckOpeningFlying(20261217, SwordSchool.Thunder, learned: false);
+        CheckOpeningFlying(97, SwordSchool.Thunder, learned: false);
         InkDraftChecks.Run();
         InkGrowthChecks.Run();
         InkCardChecks.Run();
@@ -162,6 +166,72 @@ internal static class InkSmoke
         InkAudit.RunClock();
         InkAudit.RunHorde();
         GD.Print("INK SMOKE PASS");
+    }
+
+    // Normal growth world and starter, not F4 practice or fixture enemies. Put the
+    // already-learned starter in E to exercise its existing fan in the same encounter.
+    private static void CheckOpeningFlying(int seed, SwordSchool school, bool learned)
+    {
+        var sim = new CombatSimulation { VisibleHalf = new Vector2(800f, 450f) };
+        sim.BeginGrowthRun(seed);
+        Check(sim.ChooseGrowthStarter(school), "flying opening starter");
+        var w = sim.World;
+        var h = w.Hero;
+        Check(w.Enemies.Count == 14 && w.Enemies.All(x => x.Kind == EnemyKind.Wisp), "flying opening roster");
+        if (learned)
+        {
+            w.ManualOpen = true;
+            Check(sim.MoveInkCard(InkCards.Starter(school), ActionSlot.Flying), "flying learned card");
+            w.ManualOpen = false;
+            sim.AutoSlash = sim.Assist = false; // isolate the learned E and its own chain/lotus
+        }
+        Check(w.Manual.CardsActive && w.Manual.EquippedCards(ActionSlot.Flying).Count == (learned ? 1 : 0), "flying opening slot");
+
+        const int E = (int)HitSource.Flying, J = (int)HitSource.Light;
+        var original = w.Enemies.Select(x => x.Id).ToHashSet();
+        var paidIds = new System.Collections.Generic.HashSet<int>();
+        int peak = 0, firstJ = 0, enemiesBeforeJ = 0;
+        float cd = 0f;
+        for (int frame = 1; frame <= (learned ? 180 : 120); ++frame)
+        {
+            while (sim.GrowthPending > 0) Check(sim.SkipGrowth(), "flying audit draft");
+            EnemyState? target = null;
+            float nearest = float.MaxValue;
+            int alive = 0;
+            foreach (var foe in w.Enemies)
+            {
+                if (foe.Dead) continue;
+                if (original.Contains(foe.Id)) alive++;
+                Vector2 offset = (foe.Pos - w.CameraPos).Abs();
+                if (offset.X > 800f || offset.Y > 450f) continue;
+                float d = h.Pos.DistanceSquaredTo(foe.Pos);
+                if (d < nearest) { nearest = d; target = foe; }
+            }
+            Vector2 aim = target == null ? h.AimDir : h.Pos.DirectionTo(target.Pos);
+            Vector2 move = nearest > 132f * 132f ? aim : nearest < 78f * 78f
+                ? (-aim + aim.Orthogonal() * .7f).Normalized() : aim.Orthogonal();
+            sim.Step(1.0 / 60.0, new InputFrame { AimDir = aim, Move = move,
+                LightHeld = !learned && nearest < 172f * 172f, FlyingPressed = learned && frame == 1 });
+            if (frame == 1) cd = h.FlyingCooldown;
+            foreach (var n in w.DamageNumbers)
+                if (n.Source == HitSource.Flying) paidIds.Add(n.EnemyId); // emitted after HP is actually deducted
+            peak = Math.Max(peak, w.FlyingSwords.Count);
+            if (firstJ == 0 && sim.Meter.Damage[J] > 0f) { firstJ = frame; enemiesBeforeJ = alive; }
+            w.AudioEvents.Clear();
+        }
+        var m = sim.Meter;
+        float chain = m.Damage[(int)HitSource.Chain], lotus = m.Damage[(int)HitSource.Lotus];
+        GD.Print(FormattableString.Invariant($"INK FLYING OPEN seed={seed} learned={learned} school={school} blades={peak} contacts={paidIds.Count} e={m.Damage[E]:F3} chain={chain:F3} lotus={lotus:F3} cast={m.Casts[E]} finished={m.Finished[E]} tail={w.FlyingSwords.Count} miss={m.Misses[E]} auto={m.Automatic[E]} cd={cd:F3} j={firstJ}/{enemiesBeforeJ} rng={w.Rng.Next()}"));
+        Check(m.Casts[E] == 1 && m.Misses[E] == 0 && Math.Abs(cd - 2.9f) < .001f && m.Damage[E] > 0f,
+            "flying opening must cast and pay once at the existing readiness/cooldown");
+        if (learned)
+            Check(m.Automatic[E] == 0 && peak == (school == SwordSchool.ReturnEdge ? 8 : 5) && paidIds.Count > 2 &&
+                (school != SwordSchool.Thunder || chain > 0f) && (school != SwordSchool.Lantern || lotus > 0f),
+                "learned E lost its original fan / school propagation");
+        else
+            Check(m.Automatic[E] == 1 && peak == 1 && paidIds.Count is >= 1 and <= 2 &&
+                firstJ > 0 && enemiesBeforeJ >= 10 && !w.GameOver,
+                $"bare E must leave a live opening for J: seed={seed} blades={peak} direct={paidIds.Count} j={firstJ}/{enemiesBeforeJ}");
     }
 
     private static bool HasEnemy(CombatSimulation sim, int id)

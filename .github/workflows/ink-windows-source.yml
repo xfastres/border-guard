@@ -1,0 +1,112 @@
+name: Ink prototype · Windows source smoke
+on:
+  push:
+    branches: [feat/ink-gameplay-growth]
+permissions:
+  contents: read
+jobs:
+  source-smoke:
+    if: >-
+      github.event_name == 'push' &&
+      contains(github.event.head_commit.message, '[ink-win-source]') &&
+      !contains(github.event.head_commit.message, '[ink-win-smoke]') &&
+      !contains(github.event.head_commit.message, '[ink-play]')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Compile exact C# source and run the main scene and movement checks; no export
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:RUNNER_TEMP ('ink source ' + [guid]::NewGuid().ToString('N'))
+          $project = Join-Path $scratch 'project'
+          $editor = Join-Path $scratch 'editor'
+          New-Item -ItemType Directory -Path $project,$editor -Force | Out-Null
+          $upstream = Join-Path $scratch 'Godot_v4.7.2-stable_mono_win64.zip'
+          $pin = 'a2a48473a7414c5f19fab690518caebb738c09ef9601f6bd2388676a7f53b3c0'
+          curl.exe --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o $upstream 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_win64.zip'
+          if ($LASTEXITCODE -ne 0) { throw "official editor download exit $LASTEXITCODE" }
+          if ((Get-FileHash -LiteralPath $upstream -Algorithm SHA256).Hash.ToLowerInvariant() -cne $pin) { throw 'official editor hash mismatch' }
+          tar.exe -xf $upstream -C $editor
+          if ($LASTEXITCODE -ne 0) { throw "official editor extraction exit $LASTEXITCODE" }
+          $mono = Join-Path $editor 'Godot_v4.7.2-stable_mono_win64'
+          $godot = Join-Path $mono 'Godot_v4.7.2-stable_mono_win64_console.exe'
+          $feed = Join-Path $mono 'GodotSharp\Tools\nupkgs'
+          if (!(Test-Path -LiteralPath $godot -PathType Leaf) -or !(Test-Path -LiteralPath $feed -PathType Container)) {
+            throw 'verified editor is missing console executable or bundled NuGet feed'
+          }
+
+          $env:DOTNET_ROOT = 'C:\Program Files\dotnet'
+          $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT
+          $dotnet = Join-Path $env:DOTNET_ROOT 'dotnet.exe'
+          if (!(Test-Path -LiteralPath $dotnet -PathType Leaf)) { throw 'standard Windows runner lacks x64 dotnet' }
+          $sdks = & $dotnet --list-sdks | Out-String
+          if ($LASTEXITCODE -ne 0 -or $sdks -notmatch '(?m)^8\.0\.428\s') { throw "missing preinstalled audited SDK 8.0.428: $sdks" }
+          $env:DOTNET_CLI_HOME = Join-Path $scratch 'dotnet-home'
+          $env:NUGET_PACKAGES = Join-Path $scratch 'nuget'
+          $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+          $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = '1'
+
+          $actual = git -C $env:GITHUB_WORKSPACE rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:GITHUB_SHA) { throw 'checkout does not match GITHUB_SHA' }
+          $src = Join-Path $env:GITHUB_WORKSPACE 'lingguan-ink'
+          foreach ($name in 'Code','Main.tscn','LingguanInk.csproj','LingguanInk.sln','project.godot') {
+            Copy-Item -LiteralPath (Join-Path $src $name) -Destination $project -Recurse
+          }
+          Set-Content -LiteralPath (Join-Path $scratch 'global.json') -Encoding utf8NoBOM -Value '{"sdk":{"version":"8.0.428","rollForward":"disable"}}'
+          $config = Join-Path $scratch 'NuGet.Config'
+          $quotedFeed = [Security.SecurityElement]::Escape($feed)
+          Set-Content -LiteralPath $config -Encoding utf8NoBOM -Value ('<configuration><packageSources><clear/><add key="godot" value="' + $quotedFeed + '" /></packageSources></configuration>')
+
+          Push-Location -LiteralPath $project
+          try {
+            $sdk = & $dotnet --version
+            if ($LASTEXITCODE -ne 0 -or $sdk -cne '8.0.428') { throw "wrong SDK resolved: $sdk" }
+            & $dotnet restore LingguanInk.csproj --configfile $config -p:NuGetAudit=false
+            if ($LASTEXITCODE -ne 0) { throw "local-feed restore exit $LASTEXITCODE" }
+            & $dotnet build LingguanInk.csproj --no-restore -p:NuGetAudit=false
+            if ($LASTEXITCODE -ne 0) { throw "source build exit $LASTEXITCODE" }
+          } finally { Pop-Location }
+
+          function Invoke-SourceCheck([string]$Label, [string[]]$Options, [string[]]$Expected) {
+            $profile = Join-Path $scratch $Label
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $log = Join-Path $profile 'godot.log'
+            $start = [Diagnostics.ProcessStartInfo]::new()
+            $start.FileName = $godot
+            $start.WorkingDirectory = $project
+            $start.UseShellExecute = $false
+            foreach ($key in 'APPDATA','LOCALAPPDATA','TEMP','TMP') { $start.Environment[$key] = $profile }
+            foreach ($token in @('--headless','--path',$project,'--log-file',$log) + $Options) { $start.ArgumentList.Add($token) }
+            $proc = [Diagnostics.Process]::Start($start)
+            try {
+              if (!$proc.WaitForExit(90000)) {
+                $proc.Kill($true)
+                [void]$proc.WaitForExit(5000)
+                throw "${Label}: engine timeout"
+              }
+              if ($proc.ExitCode -ne 0) { throw "${Label}: exit 0x$($proc.ExitCode.ToString('X8'))" }
+              $lines = [IO.File]::ReadAllText($log)
+              if ($lines -cnotmatch '(?m)^Godot Engine v4\.7\.2\.stable\.mono\.official\.ed1daf0bf\b') { throw "${Label}: missing/mismatched engine" }
+              if ($lines -match '(?m)^\s*(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception|CrashHandlerException:)') { throw "${Label}: runtime errors" }
+              foreach ($marker in $Expected) {
+                if ($lines -cnotmatch ('(?m)^' + [regex]::Escape($marker) + '(?=\s|$)')) { throw "${Label}: missing $marker" }
+                Write-Host "  $marker"
+              }
+            } catch {
+              if (Test-Path -LiteralPath $log -PathType Leaf) { Get-Content -LiteralPath $log -Tail 25 | Write-Host }
+              throw
+            } finally { $proc.Dispose() }
+            Write-Host "WINDOWS SOURCE PASS ${Label} sha=$env:GITHUB_SHA sdk=8.0.428"
+          }
+
+          Invoke-SourceCheck 'import' @('--import') @()
+          Invoke-SourceCheck 'normal boot' @('--verbose','--quit-after','45') @(
+            '.NET: GodotPlugins initialized', "Completed load for: 'res://Main.tscn'")
+          Invoke-SourceCheck 'input smoke' @('--quit-after','90','--','--ink-smoke') @(
+            'INK BOOK KEYS PASS','INK REWARD ACTION PASS','INK Q DASH PASS','INPUT AUDIT cases=220 lost=0 repeated=0',
+            'CLOCK MOVE 60fps','CLOCK AUDIT','HORDE zigzag','INK SMOKE PASS')

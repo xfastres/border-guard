@@ -962,7 +962,9 @@ public sealed partial class CombatSimulation
         bool hasLantern = World.Manual.Has(ActionSlot.Flying, SwordSchool.Lantern);
 
         h.FlyingCooldown = h.FlyingMaxCooldown * h.CooldownMult;
-        int count = hasReturn ? 8 : 5;
+        // An empty E slot is a directional opener. A real socketed card keeps its original fan.
+        bool bare = World.Manual.CardsActive && World.Manual.EquippedCards(ActionSlot.Flying).Count == 0;
+        int count = bare ? 1 : hasReturn ? 8 : 5;
         OnInkCast(ActionSlot.Flying, h.AimDir, automatic);
 
         World.EmitAudio("flying");
@@ -985,13 +987,14 @@ public sealed partial class CombatSimulation
             var sw = new FlyingSwordState
             {
                 Volley = volley,
+                AimLocked = bare,
                 Pos = h.Pos + dir * 32f,
                 Vel = dir * 840f,
                 Angle = dir.Angle(),
                 Age = 0f,
                 Duration = 1.2f,
                 Damage = (hasReturn ? 28f : 36f) * h.DamageMult,
-                PiercesLeft = hasReturn ? 4 : 3,
+                PiercesLeft = bare ? BareFlightPaidBudget : hasReturn ? 4 : 3,
                 School = primary,
                 HasThunder = hasThunder,
                 HasLantern = hasLantern,
@@ -1663,6 +1666,11 @@ public sealed partial class CombatSimulation
         for (int i = World.FlyingSwords.Count - 1; i >= 0; i--)
         {
             var sw = World.FlyingSwords[i];
+            if (sw.AimLocked)
+            {
+                if (StepBareFlight(sw, dt)) World.FlyingSwords.RemoveAt(i);
+                continue;
+            }
             sw.Age += dt;
 
             EnemyState? target = null;

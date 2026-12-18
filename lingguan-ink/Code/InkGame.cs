@@ -99,7 +99,7 @@ public partial class InkGame : Node2D
         if (System.Array.IndexOf(userArgs, "--ink-balance") >= 0)
             RunBatch(() => InkBench.Balance());
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
-            RunBatch(() => { InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkUltimateDashChecks.Run(this); InkSmoke.Run(); });
+            RunBatch(() => { InkRmbAimChecks.Run(this); InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkUltimateDashChecks.Run(this); InkSmoke.Run(); });
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
             RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
         if (System.Array.IndexOf(userArgs, "--ink-feel") >= 0)
@@ -198,7 +198,7 @@ public partial class InkGame : Node2D
             if (mouse.ButtonIndex == MouseButton.Left)
                 Sim.CaptureEdge(new InputFrame { LightPressed = true, Move = move, AimDir = aim });
             else if (mouse.ButtonIndex == MouseButton.Right)
-                Sim.CaptureEdge(new InputFrame { HeavyPressed = true, Move = move, AimDir = aim });
+                Sim.CaptureEdge(new InputFrame { HeavyPressed = true, Move = move, AimDir = ReadAim(move, keyAim: false) });
         }
     }
 
@@ -458,13 +458,19 @@ public partial class InkGame : Node2D
 
         Vector2 aimDir = ReadAim(move, jDown || kDown);
         bool suppressEdges = restarted || Sim.World.ManualOpen || Sim.World.GameOver || Sim.World.Victory;
+        bool heavyKeyEdge = !suppressEdges && kDown && !_prevK;
+        bool heavyMouseEdge = !suppressEdges && rightMouse && !_prevRightMouse;
+        // Polling fallback must latch just RMB's pointer aim, not the J/K movement aim in the frame.
+        // The real event latch, if already present, still wins. Poll-only ties keep keyboard K.
+        if (heavyMouseEdge && !heavyKeyEdge && _feel < 0 && _previewFrame < 0 && _growthPreview < 0)
+            Sim.CaptureEdge(new InputFrame { HeavyPressed = true, Move = move, AimDir = ReadAim(move, keyAim: false) });
         var frame = new InputFrame
         {
             Move = move,
             AimDir = aimDir,
             LightHeld = !suppressEdges && (leftMouse || jDown),
             LightPressed = !suppressEdges && ((leftMouse && !_prevLeftMouse) || (jDown && !_prevJ)),
-            HeavyPressed = !suppressEdges && ((rightMouse && !_prevRightMouse) || (kDown && !_prevK)),
+            HeavyPressed = heavyKeyEdge,
             DashPressed = !suppressEdges && spaceDown && !_prevSpace,
             FlyingPressed = !suppressEdges && eDown && !_prevE,
             UltPressed = !suppressEdges && qDown && !_prevQ

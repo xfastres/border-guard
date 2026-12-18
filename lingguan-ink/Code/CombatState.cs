@@ -394,6 +394,7 @@ public sealed class WaveProjectile
 public sealed class FlyingSwordState
 {
     internal Volley Volley = null!;
+    internal bool AimLocked;
     public Vector2 Pos;
     public Vector2 Vel;
     public float Angle;
