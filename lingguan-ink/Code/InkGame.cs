@@ -372,6 +372,8 @@ public partial class InkGame : Node2D
 
         bool rDown = Input.IsKeyPressed(Key.R);
         bool restarted = rDown && !_prevR;
+        if (restarted && Sim.GrowthActive && _journal != null)
+            restarted = _journal.CanStartNextRun(Input.IsKeyPressed(Key.Shift));
         if (restarted)
         {
             if (Sim.GrowthActive) BeginJournalRun();

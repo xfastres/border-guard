@@ -105,6 +105,12 @@ internal sealed class InkRunJournal
         return write;
     }
 
+    internal bool CanStartNextRun(bool discardPending)
+    {
+        if (discardPending || LastCommit?.State is not InkMetaWriteState.Unavailable) return true;
+        return RetryCommit()?.State is not InkMetaWriteState.Unavailable;
+    }
+
     private static InkRunBuildEvidence CapturePrototypeBuild(CombatSimulation game)
     {
         var equipped = new List<InkRunCard>();

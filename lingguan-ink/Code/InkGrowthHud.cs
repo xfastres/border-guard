@@ -33,6 +33,7 @@ public partial class InkHud
             });
             pick.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             pick.CustomMinimumSize = new Vector2(0, 130);
+            pick.AddThemeFontSizeOverride("font_size", 18);
             pick.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _growthButtons[i] = pick;
             _banish[i] = Tool(_growthBanishRow, $"排除第 {i + 1} 项", () =>
@@ -52,12 +53,17 @@ public partial class InkHud
         Tool(_growthActions, "放弃，换 1 灵砂", () => { _sim?.SkipGrowth(); Refresh(); });
     }
 
+    private static string DraftSeat(int i) => i switch { 0 => "保底", 1 => "随机", _ => "惊喜位" };
+
     private void RefreshGrowthPanel(CombatSimulation sim)
     {
         bool starter = sim.NeedsStarter;
         var offer = sim.GrowthOffer;
         _growthPanel.Visible = starter || offer != null;
         _manualTools.Visible = !_growthPanel.Visible;
+        float halfHeight = starter ? 205 : offer != null ? 235 : 310;
+        _manualPanel.OffsetTop = -halfHeight;
+        _manualPanel.OffsetBottom = halfHeight;
         RefreshMetaStarter(sim);
         if (!_growthPanel.Visible) return;
         _manualTitle.Text = starter ? "选一式，再入妖潮" : $"境界突破 · 参悟剑诀  ×{sim.GrowthPending}";
@@ -74,7 +80,7 @@ public partial class InkHud
             _growthButtons[i].Disabled = !starter && id < 0;
             _growthButtons[i].Text = starter
                 ? SwordManual.SchoolName((SwordSchool)i) + "\n" + SwordManual.EffectHint(ActionSlot.Light, (SwordSchool)i)
-                : id >= 0 ? $"{i + 1}. " + CombatSimulation.GrowthLabel(id) : "暂无合格奖励";
+                : id >= 0 ? $"{i + 1}  {DraftSeat(i)}\n" + CombatSimulation.GrowthLabel(id) : "暂无合格奖励";
             _banish[i].Disabled = starter || id < 0 || !sim.CanBanishGrowth(id);
         }
     }

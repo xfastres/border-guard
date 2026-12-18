@@ -14,6 +14,7 @@ public partial class InkGame
         int seed = GrowthRunSeed();
         _run.BeginGrowthRun(seed);
         _run.ApplyInkMetaUnlocks(_journal?.Profile);
+        _run.ApplyInkMetaRewardAccess(_journal?.Profile);
         _journal?.Begin(_run, seed);
     }
 
@@ -85,7 +86,9 @@ public partial class InkHud
             InkRunJournal.SlotLabel(group.Key) + "：" + string.Join("、", group.Select(x => $"{JournalCardName(x.Id)}{x.Rank}重"))));
         string save = state is InkMetaWriteState.Saved or InkMetaWriteState.Duplicate
             ? $"已记录 · 历史 {_journal!.Profile.Runs} 局／胜 {_journal.Profile.Wins} 局"
-            : "本局存档未写入（现有存档保持不动）";
+            : state == InkMetaWriteState.Unavailable
+                ? "暂不能保存。R 重试；Shift+R 放弃本局记录并重开。"
+                : "本局存档未写入（现有存档保持不动）";
         _journalDetail.Text = string.Join("\n", new[]
         {
             $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  最高累计联动：{best}",

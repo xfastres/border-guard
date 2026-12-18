@@ -77,6 +77,18 @@ internal static class InkJournalChecks
             game.World.GameOver = true;
             Need(journal.Observe(game) == null && store.Load().Profile.Runs == 1,
                 "diagnostics or resets wrote another run");
+            game.Reset();
+            journal.Begin(game, 42002, SwordSchool.Lantern);
+            game.World.Victory = true;
+            using (File.Open(store.SavePath + ".lock", FileMode.Open, System.IO.FileAccess.ReadWrite, FileShare.None))
+            {
+                var pending = journal.Observe(game);
+                Need(journal.LastCommit?.State == InkMetaWriteState.Unavailable && !journal.CanStartNextRun(false),
+                    "locked save did not keep pending result");
+                Need(ReferenceEquals(pending, journal.Result) && journal.CanStartNextRun(true),
+                    "pending result or explicit override incorrect");
+            }
+            Need(journal.CanStartNextRun(false) && store.Load().Profile.Runs == 2, "restart retry lost result");
             GD.Print("INK JOURNAL PASS");
         }
         finally

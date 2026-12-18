@@ -100,6 +100,19 @@ public static class InkJourneySmoke
         Wait(ward,danger.Impact-ward.Journey.Ticks-1);
         float untouched=ward.World.Hero.Hp;Check(untouched==ward.World.Hero.MaxHp,"premature ambient hurt");
         ward.World.LowVfx=true;Wait(ward,1);Check(ward.World.Hero.Hp<untouched && ward.JourneyLaneHits==1,"ambient damage ignored at impact");
+        Check(danger.ImpactVisible && danger.WarningProgress(ward.Journey.Ticks)==1f,"damage occurred without visual impact");
+        var frozen=Start(53);frozen.AutoSlash=frozen.Assist=false;frozen.World.Enemies.Clear();
+        for(int i=0;i<20*60;i++)frozen.Journey!.AdvanceClock();
+        Wait(frozen,1);var frozenLane=frozen.JourneyDanger[0];
+        Wait(frozen,frozenLane.Impact-frozen.Journey!.Ticks-1);
+        frozen.World.HitstopTimer=.075f;
+        Wait(frozen,3);
+        Check(frozen.Journey!.Ticks>=frozenLane.Impact && !frozenLane.ImpactVisible
+            && frozenLane.WarningProgress(frozen.Journey!.Ticks)<1f && frozen.World.Hero.Hp==frozen.World.Hero.MaxHp,
+            "warning completed before hitstop resolved its live damage");
+        Wait(frozen,5);
+        Check(frozenLane.ImpactVisible && frozen.World.Hero.Hp<frozen.World.Hero.MaxHp,
+            "stalled strike failed to show and land after hitstop");
         var avoid=Start(53);avoid.AutoSlash=avoid.Assist=false;avoid.World.Enemies.Clear();
         for(int i=0;i<20*60;i++)avoid.Journey!.AdvanceClock();
         Wait(avoid,1);var lane=avoid.JourneyDanger[0];

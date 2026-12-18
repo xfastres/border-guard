@@ -22,16 +22,17 @@ public partial class InkDangerLayer
         }
         foreach(var m in sim.JourneyDanger)
         {
-            float t=Math.Clamp((j.Ticks-m.Start)/(float)(m.Impact-m.Start),0,1);
+            float t=m.WarningProgress(j.Ticks);
+            bool impact=m.ImpactVisible;
             Color edge=m.Ward?new Color(.98f,.43f,.46f):new Color(.91f,.54f,.31f);
-            float alpha=t>=1?.48f:.12f+.09f*t;
+            float alpha=impact?.48f:.12f+.09f*t;
             if(m.Shape==JourneyStrikeShape.Lane)
             {
                 var d=m.Axis*m.Length; var w=m.Axis.Orthogonal()*m.Width;
                 var a=m.Center-d-w;var b0=m.Center-d+w;var c=m.Center+d+w;var e=m.Center+d-w;
                 DrawColoredPolygon(new[]{a,b0,c,e},new Color(edge,alpha));
                 DrawPolyline(new[]{a,b0,c,e,a},new Color(edge,.87f),2.4f,true);
-                DrawLine(m.Center-d,m.Center-d+d*(2*t),new Color(edge,t>=1?1:.65f),t>=1?5f:2.5f,true);
+                DrawLine(m.Center-d,m.Center-d+d*(2*t),new Color(edge,impact?1:.65f),impact?5f:2.5f,true);
                 DrawCircle(m.Center-d,4f,new Color(edge,.95f));
             }
             else

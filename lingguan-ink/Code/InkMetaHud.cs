@@ -82,6 +82,8 @@ public partial class InkHud
             ? $"已解锁 · {InkMetaContent.VoltName}（下次开局可选）"
             : $"待解锁 · {InkMetaContent.VoltName}\n{InkMetaContent.UnlockHint}");
         text.AppendLine();
+        text.AppendLine(InkMetaRewardPool.VigilArchiveLabel(profile));
+        text.AppendLine();
         text.AppendLine(profile.CardsSeen.Count == 0
             ? "剑诀图鉴 · 暂无已习得剑诀" : "剑诀图鉴 · " + string.Join("、", profile.CardsSeen.Select(JournalCardName)));
         text.AppendLine(profile.CombinationsSeen.Count == 0 ? "联动图鉴 · 暂无命中记录"

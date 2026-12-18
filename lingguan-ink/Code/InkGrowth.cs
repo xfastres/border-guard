@@ -86,6 +86,7 @@ public sealed partial class CombatSimulation
         if (_growthRanks[2] < 3) yield return new(Recovery, World.Hero.Hp * 2f < World.Hero.MaxHp ? 4 : 0);
         if (_growthRanks[3] == 0) yield return new(Quickened, 0, true);
         if (_growthRanks[4] == 0 && World.Hero.RangeMult < 1.6f) yield return new(Cleave, 0, true);
+        if (CanOfferMetaVigil) yield return new(InkMetaRewardPool.VigilReward, 0, true);
         // Only backfill gaps; finite cards and ordinary perks always get drawn first.
         yield return new(ShardCache, 0, Reserve: true);
         yield return new(FieldTonic, 0, Reserve: true);
@@ -94,6 +95,7 @@ public sealed partial class CombatSimulation
 
     internal static string GrowthLabel(int id)
     {
+        if (id == InkMetaRewardPool.VigilReward) return InkMetaRewardPool.VigilLabel;
         if (id == ShardCache) return "拾砂：取得 3 灵砂";
         if (id == FieldTonic) return "回春：恢复 30 气血，另得 2 灵砂";
         if (id == SwordIntent) return "蓄意：恢复 45 剑意，另得 2 灵砂";
@@ -110,6 +112,12 @@ public sealed partial class CombatSimulation
     internal bool AcceptGrowth(int id)
     {
         if (GrowthOffer?.Rows.Contains(id) != true || !GrowthCatalog().Any(x => x.Id == id)) return false;
+        if (id == InkMetaRewardPool.VigilReward)
+        {
+            if (!ClaimMetaVigil()) return false;
+            ResolveGrowth();
+            return true;
+        }
         var h = World.Hero;
         if (id >= ShardCache)
         {

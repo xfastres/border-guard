@@ -12,6 +12,9 @@ public sealed class JourneyStrike
     public float Length, Width, Damage;
     public int Start, Impact, ActiveThrough;
     public bool Spent, Ward;
+    internal bool ImpactVisible => ActiveThrough > 0;
+    internal float WarningProgress(int clock) => ImpactVisible ? 1f :
+        Math.Clamp((clock - Start) / (float)Math.Max(1, Impact - Start), 0f, .985f);
     public bool Contains(Vector2 p)
     {
         var v=p-Center;
