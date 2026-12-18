@@ -108,6 +108,85 @@ internal static class InkSmoke
         }
         Check(regular.Meter.Total == reduced.Meter.Total && regular.World.KillCount == reduced.World.KillCount,
             "low VFX changed combat");
+        VerifyTrials();
+        CompareBuilds();
         GD.Print("INK SMOKE PASS");
+    }
+
+    private static void VerifyTrials()
+    {
+        var lab = new CombatSimulation(true) { Assist = false, AutoSlash = false };
+        lab.Reset();
+        lab.PracticePack(0);
+        var w = lab.World;
+        w.ManualOpen = false;
+        w.HitstopTimer = .05f;
+        lab.Step(Dt, new InputFrame { DashPressed = true, Move = Vector2.Left });
+        Check(w.ElapsedTime == 0 && lab.Meter.Casts[2] == 0, "hitstop advanced");
+        Simulate(lab, 8);
+        Check(lab.Meter.Casts[2] == 1 && w.Hero.DashDir.X < 0, "lost dash or direction");
+        Simulate(lab, 70);
+        Check(lab.Meter.Casts[2] == 1, "dash repeated");
+        w.HitstopTimer = .05f;
+        lab.Step(Dt, new InputFrame { HeavyPressed = true, FlyingPressed = true });
+        Simulate(lab, 90);
+        foreach (int i in new[] { 1, 3 })
+            Check(lab.Meter.Finished[i] == 1 && lab.Meter.Misses[i] == 1 &&
+                  lab.Meter.Automatic[i] == 0, "manual volley accounting");
+        lab.PracticePack(50);
+        w.ManualOpen = false;
+        lab.Step(Dt, new InputFrame { FlyingPressed = true });
+        Check(w.FlyingSwords.Count > 0, "test needs a projectile");
+        lab.ApplyPreset(6);
+        Check(!w.ManualOpen && !lab.Reinforcements && w.Enemies.Count == 50 &&
+              w.FlyingSwords.Count == 0 && w.ElapsedTime == 0 && lab.Meter.Casts[3] == 0 &&
+              lab.Next == Technique.Fault, "preset leaked state");
+        w.ManualOpen = true;
+        lab.Select(ActionSlot.Light, SwordSchool.Lantern);
+        Check(w.ManualOpen && w.Manual.Has(ActionSlot.Light, SwordSchool.Lantern) &&
+              w.Enemies.Count == 50, "lab edit lost pack or selection");
+        var other = new CombatSimulation(true) { AutoSlash = false, Assist = false };
+        other.Reset();
+        other.PracticePack(50);
+        other.World.ManualOpen = w.ManualOpen = false;
+        w.ShakeTrauma = 1;
+        Simulate(lab, 5);
+        Simulate(other, 5);
+        Check(w.Rng.Next() == other.World.Rng.Next(), "shake used gameplay random");
+    }
+
+    private static void CompareBuilds()
+    {
+        // Same 100 enemies and seed. No movement, upgrades, dash or ultimate.
+        for (int preset = 1; preset <= 6; preset++)
+        {
+            for (int mode = 0; mode < 3; mode++)
+            {
+                var sim = new CombatSimulation(true) { Assist = mode == 1, Invincible = true };
+                sim.Reset();
+                sim.ApplyPreset(preset);
+                sim.PracticePack(100);
+                var w = sim.World;
+                w.ManualOpen = false;
+                for (int frame = 0; frame < 1200 && sim.Meter.ClearTime == 0; frame++)
+                {
+                    bool manual = mode == 2 && w.HitstopTimer <= 0 && w.Enemies.Count > 0;
+                    sim.Step(Dt, new InputFrame {
+                        AimDir = w.Hero.AimDir,
+                        HeavyPressed = manual && w.Hero.HeavyCooldown <= 0,
+                        FlyingPressed = manual && w.Hero.FlyingCooldown <= 0
+                    });
+                    w.AudioEvents.Clear();
+                }
+                var m = sim.Meter;
+                Check(m.Spawned == 100 && m.Total > 0 && m.Alive + w.KillCount == 100,
+                    $"trial accounting {preset}/{mode}");
+                if (mode == 0) Check(m.Casts[1] + m.Casts[3] == 0, "assists leaked");
+                if (mode == 1) Check(m.Automatic[1] + m.Automatic[3] > 0, "assist inactive");
+                if (mode == 2) Check(m.Casts[1] > 0 && m.Casts[3] > 0 &&
+                    m.Automatic[1] + m.Automatic[3] == 0, "scripted input mislabeled");
+                GD.Print($"INK TRIAL preset={preset} mode={mode} kills={w.KillCount} seconds={w.ElapsedTime:F2} clear={m.ClearTime:F2} damage={m.Total:F0} light={m.Damage[0]:F0} heavy={m.Casts[1]} flying={m.Casts[3]}");
+            }
+        }
     }
 }

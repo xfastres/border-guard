@@ -58,12 +58,77 @@ public sealed class Formation
 }
 
 public enum HitSource { Light, Heavy, Step, Flying, Ult, Net, Garden, Fault, Chain }
+// A double crescent or an eight-sword fan counts as one completed cast.
+internal sealed class Volley
+{
+    private int _remaining;
+    private bool _hit;
+    public Volley(int count) => _remaining = count;
+    public void Finish(bool hit, BattleMeter meter, HitSource source)
+    {
+        _hit |= hit;
+        if (--_remaining != 0) return;
+        meter.Finished[(int)source]++;
+        if (!_hit) meter.Misses[(int)source]++;
+    }
+}
+
 public sealed class BattleMeter
 {
     public readonly int[] Casts = new int[9], Kills = new int[9];
     public readonly float[] Damage = new float[9];
     public float Taken, Total;
     public int Spawned;
+    public readonly int[] Automatic = new int[9], Finished = new int[9], Misses = new int[9];
+    public int LightMisses, Peak, Alive;
+    public float HeavyReady, FlyingReady, LastFormation = -1, Interval, ClearTime;
+    public readonly int[] History = new int[16];
+    public int Samples;
+    public int PackSize;
+    private readonly float[] _frames = new float[240], _sorted = new float[240];
+    private int _frameIndex, _frameCount;
+    public void RecordFrame(float ms)
+    {
+        _frames[_frameIndex] = ms;
+        _frameIndex = (_frameIndex + 1) % _frames.Length;
+        _frameCount = Math.Min(_frameCount + 1, _frames.Length);
+    }
+
+    public string FrameStats()
+    {
+        if (_frameCount < 100) return $"帧间隔采样 {_frameCount}/100";
+        Array.Copy(_frames, _sorted, _frameCount);
+        Array.Sort(_sorted, 0, _frameCount);
+        return $"P95 {_sorted[(_frameCount * 95 - 1) / 100]:F1}   P99 {_sorted[(_frameCount * 99 - 1) / 100]:F1} ms";
+    }
+
+    public string Trend()
+    {
+        const string levels = "▁▂▃▄▅▆▇█";
+        var line = new System.Text.StringBuilder();
+        for (int i = Math.Max(0, Samples - History.Length); i < Samples; ++i)
+            line.Append(levels[History[i % History.Length] * 7 / Math.Max(1, Peak)]);
+        return line.ToString();
+    }
+
+    public void Cast(HitSource source, bool automatic)
+    {
+        Casts[(int)source]++;
+        if (automatic) Automatic[(int)source]++;
+    }
+
+    public void Sample(CombatWorld world)
+    {
+        Alive = 0;
+        foreach (var enemy in world.Enemies)
+            if (!enemy.Dead) Alive++;
+        Peak = Math.Max(Peak, Alive);
+        if (world.ElapsedTime >= Samples)
+            History[Samples++ % History.Length] = Alive;
+        if (PackSize > 0 && ClearTime == 0 && world.KillCount == PackSize && Alive == 0)
+            ClearTime = world.ElapsedTime;
+    }
+
     public void Hit(HitSource source, float hp, float damage)
     {
         float effective = Math.Clamp(damage, 0f, Math.Max(0f, hp));
@@ -82,6 +147,16 @@ public sealed partial class CombatSimulation
     private readonly bool[,] _learned = new bool[4, 3];
     public int Insight { get; private set; }
     private int _cycle;
+    private int? _pack;
+    private void RestartTrial()
+    {
+        bool open = World.ManualOpen;
+        bool waves = Reinforcements;
+        PracticePack(_pack ?? -1);
+        Reinforcements = waves;
+        if (waves) Meter.PackSize = 0;
+        World.ManualOpen = open;
+    }
     private float _cooldown, _reserveTime;
     private Random _fx = new(71);
     public Technique? Next => Formation.Resolve(World.Manual, _cycle);
@@ -90,6 +165,7 @@ public sealed partial class CombatSimulation
 
     private void ResetPractice()
     {
+        _pack = null;
         _fx = new Random(71);
         World.Rng = new Random(20261217);
         World.NextEnemyId = 1;
@@ -117,7 +193,9 @@ public sealed partial class CombatSimulation
             Insight--;
             _learned[(int)slot, (int)school] = true;
         }
+        int before = World.Manual.GetAll(slot).Count;
         World.Manual.ToggleSchool(slot, school);
+        if (Lab && World.Manual.GetAll(slot).Count != before) RestartTrial();
         World.EmitAudio("chime");
     }
 
@@ -149,6 +227,9 @@ public sealed partial class CombatSimulation
             World.Manual.SetSingle((ActionSlot)i, slots[i][0]);
             for (int j = 1; j < slots[i].Length; j++) World.Manual.AddSchool((ActionSlot)i, slots[i][j]);
         }
+        if (count < 0) return; // Reuse the standard starting ring for a live trial.
+        _pack = count;
+        Meter.PackSize = count;
         Reinforcements = false;
         World.Enemies.Clear();
         Meter.Spawned = 0;
@@ -158,7 +239,7 @@ public sealed partial class CombatSimulation
             var pos = Vector2.FromAngle(angle) * (300f + (i % 8) * 42f);
             World.Enemies.Add(CreateEnemy(i % 10 == 0 ? EnemyKind.Brute : EnemyKind.Wisp, pos));
         }
-        Meter.Spawned = count;
+        Meter.Peak = Meter.Alive = Meter.Spawned = count;
         World.ManualOpen = true;
     }
 
@@ -189,7 +270,9 @@ public sealed partial class CombatSimulation
             if (dir == Vector2.Zero) dir = h.AimDir;
             var center = kind == Technique.Fault ? h.Pos + dir * (180f * h.RangeMult) : target.Pos;
             World.Form = new Formation(kind, h.Pos, center, dir, h);
-            Meter.Casts[(int)HitSource.Net + (int)kind]++;
+            Meter.Cast((HitSource)((int)HitSource.Net + (int)kind), true);
+            if (Meter.LastFormation >= 0) Meter.Interval = World.ElapsedTime - Meter.LastFormation;
+            Meter.LastFormation = World.ElapsedTime;
             _cooldown = 3.6f;
             _reserveTime = 0;
             World.EmitAudio("array");

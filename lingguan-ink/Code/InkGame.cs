@@ -208,6 +208,8 @@ public partial class InkGame : Node2D
             frame = new InputFrame { AimDir = Vector2.Right };
             _previewFrame++;
         }
+        if (_hud.ShowMeter && !Sim.World.ManualOpen && !Sim.World.GameOver && !Sim.World.Victory)
+            Sim.Meter.RecordFrame((float)delta * 1000);
         Sim.Step(dt, frame);
 
         while (Sim.World.AudioEvents.Count > 0)

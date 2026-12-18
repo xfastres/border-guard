@@ -18,6 +18,7 @@ public readonly struct InputFrame
 
 public sealed partial class CombatSimulation
 {
+    private Vector2 _dashMove;
     public bool AutoSlash = true;
     public CombatWorld World { get; } = new();
 
@@ -49,6 +50,9 @@ public sealed partial class CombatSimulation
         _delayedActions.Clear();
 
         var h = World.Hero;
+        _dashMove = Vector2.Zero;
+        h.LastSwingSign = 1;
+        h.WalkPhase = h.BreathPhase = h.UltSpawnAccum = 0f;
         h.Pos = Vector2.Zero;
         h.Vel = Vector2.Zero;
         h.AimDir = Vector2.Right;
@@ -125,8 +129,7 @@ public sealed partial class CombatSimulation
             m.SetSingle(ActionSlot.Dash, second);
             m.AddSchool(ActionSlot.Flying, second);
         }
-        _reserveTime = _cooldown = 0;
-        World.Form = null;
+        RestartTrial();
         World.EmitAudio("chime");
     }
 
@@ -150,6 +153,18 @@ public sealed partial class CombatSimulation
             return;
         }
 
+        // Input buffers
+        if (input.LightPressed) World.LightBufferTimer = 0.16f;
+        if (input.HeavyPressed) World.HeavyBufferTimer = 0.18f;
+        if (input.DashPressed)
+        {
+            World.DashBufferTimer = 0.18f;
+            _dashMove = input.Move;
+            if (World.HitstopTimer > 0 && _dashMove.LengthSquared() <= .01f) _dashMove = input.AimDir;
+        }
+        if (input.FlyingPressed) World.FlyingBufferTimer = 0.18f;
+        if (input.UltPressed) World.UltBufferTimer = 0.20f;
+
         if (World.HitstopTimer > 0f)
         {
             World.HitstopTimer = Mathf.Max(0f, World.HitstopTimer - rawDt);
@@ -158,13 +173,6 @@ public sealed partial class CombatSimulation
         }
 
         World.ElapsedTime += dt;
-
-        // Input buffers
-        if (input.LightPressed) World.LightBufferTimer = 0.16f;
-        if (input.HeavyPressed) World.HeavyBufferTimer = 0.18f;
-        if (input.DashPressed) World.DashBufferTimer = 0.18f;
-        if (input.FlyingPressed) World.FlyingBufferTimer = 0.18f;
-        if (input.UltPressed) World.UltBufferTimer = 0.20f;
 
         World.LightBufferTimer = Mathf.Max(0f, World.LightBufferTimer - dt);
         World.HeavyBufferTimer = Mathf.Max(0f, World.HeavyBufferTimer - dt);
@@ -192,6 +200,8 @@ public sealed partial class CombatSimulation
         UpdateShadowEchoes(dt);
         UpdateXpOrbs(dt);
         UpdateVfxOnly(dt);
+        if (Lab && Reinforcements) Meter.PackSize = 0;
+        Meter.Sample(World);
         UpdateCamera(rawDt);
     }
 
@@ -201,7 +211,7 @@ public sealed partial class CombatSimulation
         {
             World.ShakeTrauma = Mathf.Max(0f, World.ShakeTrauma - dt * 3.1f);
             float mag = World.ShakeTrauma * World.ShakeTrauma * 24f;
-            float angle = (float)(World.Rng.NextDouble() * Math.PI * 2.0);
+            float angle = (float)(_fx.NextDouble() * Math.PI * 2.0);
             Vector2 jitter = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (mag * 0.45f);
             // Warm-Snow-inspired directional camera punch + subtle perpendicular snap
             Vector2 punch = World.ShakeDirBias * (mag * 0.85f * Mathf.Sin(World.ShakeTrauma * 22f));
@@ -294,7 +304,7 @@ public sealed partial class CombatSimulation
             if (World.DashBufferTimer > 0f && h.DashCooldown <= 0f && h.DashTimer <= 0f)
             {
                 World.DashBufferTimer = 0f;
-                ExecuteDash(input.Move);
+                ExecuteDash(_dashMove);
             }
             // Let the player see the formation before passive projectiles consume the entire pack.
             // Manual E always takes priority. The hold expires even if melee is out of reach.
@@ -304,8 +314,9 @@ public sealed partial class CombatSimulation
                 (Assist && !forming && World.Form == null &&
                  (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
             {
+                bool automatic = World.FlyingBufferTimer <= 0f;
                 World.FlyingBufferTimer = 0f;
-                ExecuteFlyingSwords();
+                ExecuteFlyingSwords(automatic);
             }
             if (World.HeavyBufferTimer > 0f && h.HeavyCooldown <= 0f && h.DashTimer <= 0f)
             {
@@ -319,6 +330,8 @@ public sealed partial class CombatSimulation
             }
         }
 
+        if (h.HeavyCooldown <= 0f) Meter.HeavyReady += dt;
+        if (h.FlyingCooldown <= 0f) Meter.FlyingReady += dt;
         // Movement + running crouch & rhythmic footsteps (Warm Snow 0.267s step cadence!)
         if (h.DashTimer > 0f)
         {
@@ -327,7 +340,7 @@ public sealed partial class CombatSimulation
             h.Pos += h.Vel * dt;
             h.CrouchOffset = Mathf.Lerp(h.CrouchOffset, 7.5f, 1f - Mathf.Exp(-22f * dt));
 
-            if (World.Rng.NextDouble() < dt * 36f)
+            if (_fx.NextDouble() < dt * 36f)
             {
                 var snap = new Vector2[h.RibbonA.Points.Length];
                 Array.Copy(h.RibbonA.Points, snap, snap.Length);
@@ -396,7 +409,7 @@ public sealed partial class CombatSimulation
 
     private void ExecuteLightSlash(bool automatic)
     {
-        Meter.Casts[(int)HitSource.Light]++;
+        Meter.Cast(HitSource.Light, automatic);
         var h = World.Hero;
         var schools = World.Manual.GetAll(ActionSlot.Light);
         var primary = World.Manual.Primary(ActionSlot.Light);
@@ -476,6 +489,7 @@ public sealed partial class CombatSimulation
             schools,
             out int kills);
 
+        if (hits == 0) Meter.LightMisses++;
         if (hits > 0)
         {
             AddDirectionalShake(swingDir, isFinisher ? 0.34f : 0.14f);
@@ -526,7 +540,7 @@ public sealed partial class CombatSimulation
 
     private void ExecuteHeavySlash(bool followThrough = false)
     {
-        Meter.Casts[(int)HitSource.Heavy]++;
+        Meter.Cast(HitSource.Heavy, followThrough);
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Heavy);
         bool hasReturn = World.Manual.Has(ActionSlot.Heavy, SwordSchool.ReturnEdge);
@@ -574,24 +588,26 @@ public sealed partial class CombatSimulation
         float dmg = 72f * h.DamageMult;
         float rad = (hasLantern ? 142f : 128f) * h.RangeMult;
 
+        var volley = new Volley(hasReturn ? 2 : 1);
         if (hasReturn)
         {
-            SpawnCrescentWave(h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f);
-            SpawnCrescentWave(h.Pos + h.AimDir * 28f, h.AimDir.Rotated(0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f);
+            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f);
+            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f);
         }
         else
         {
-            SpawnCrescentWave(h.Pos + h.AimDir * 28f, h.AimDir, primary, hasThunder, hasLantern, dmg, rad);
+            SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir, primary, hasThunder, hasLantern, dmg, rad);
         }
 
         AddDirectionalShake(h.AimDir, 0.36f);
         World.EmitAudio("heavy");
     }
 
-    private void SpawnCrescentWave(Vector2 pos, Vector2 dir, SwordSchool school, bool hasThunder, bool hasLantern, float damage, float radius)
+    private void SpawnCrescentWave(Volley volley, Vector2 pos, Vector2 dir, SwordSchool school, bool hasThunder, bool hasLantern, float damage, float radius)
     {
         World.Waves.Add(new WaveProjectile
         {
+            Volley = volley,
             Pos = pos,
             Dir = dir.Normalized(),
             Speed = 880f,
@@ -686,9 +702,9 @@ public sealed partial class CombatSimulation
         }
     }
 
-    private void ExecuteFlyingSwords()
+    private void ExecuteFlyingSwords(bool automatic)
     {
-        Meter.Casts[(int)HitSource.Flying]++;
+        Meter.Cast(HitSource.Flying, automatic);
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Flying);
         bool hasReturn = World.Manual.Has(ActionSlot.Flying, SwordSchool.ReturnEdge);
@@ -710,12 +726,14 @@ public sealed partial class CombatSimulation
             Width = 3.5f
         });
 
+        var volley = new Volley(count);
         for (int i = 0; i < count; i++)
         {
             float spread = (i - (count - 1) * 0.5f) * 0.34f;
             Vector2 dir = h.AimDir.Rotated(spread);
             var sw = new FlyingSwordState
             {
+                Volley = volley,
                 Pos = h.Pos + dir * 32f,
                 Vel = dir * 840f,
                 Angle = dir.Angle(),
@@ -789,7 +807,7 @@ public sealed partial class CombatSimulation
                     Age = 0f,
                     FallTime = 0.16f,
                     LingerTime = 0.42f,
-                    Tilt = (float)(World.Rng.NextDouble() * 0.24 - 0.12),
+                    Tilt = (float)(_fx.NextDouble() * 0.24 - 0.12),
                     School = school
                 });
             }
@@ -906,7 +924,7 @@ public sealed partial class CombatSimulation
             World.HitFlashes.Add(new HitFlashVfx
             {
                 Pos = e.Pos + new Vector2(0, -10f),
-                Angle = impactAngle + (float)(World.Rng.NextDouble() * 0.5 - 0.25),
+                Angle = impactAngle + (float)(_fx.NextDouble() * 0.5 - 0.25),
                 Size = isCrit ? 48f : 34f,
                 Age = 0f,
                 Duration = isCrit ? 0.14f : 0.10f,
@@ -916,7 +934,7 @@ public sealed partial class CombatSimulation
         }
 
         // Bouncing damage number!
-        SpawnDamageNumber(e.Pos + new Vector2((float)(World.Rng.NextDouble() * 24 - 12), -24f), Mathf.RoundToInt(finalDmg), primary, isCrit);
+        SpawnDamageNumber(e.Pos + new Vector2((float)(_fx.NextDouble() * 24 - 12), -24f), Mathf.RoundToInt(finalDmg), primary, isCrit);
 
         SpawnBurstParticles(e.Pos, new Color(0.08f, 0.07f, 0.12f, 0.9f), 4, 210f, additive: false);
         SpawnBurstParticles(e.Pos, SwordManual.SchoolPrimary(primary), isCrit ? 6 : 3, 260f, additive: true);
@@ -959,7 +977,7 @@ public sealed partial class CombatSimulation
         World.DamageNumbers.Add(new DamageNumber
         {
             Pos = pos,
-            Vel = new Vector2((float)(World.Rng.NextDouble() * 68 - 34), isCrit ? -135f : -98f),
+            Vel = new Vector2((float)(_fx.NextDouble() * 68 - 34), isCrit ? -135f : -98f),
             Text = isCrit ? $"{dmg}!" : dmg.ToString(),
             Color = col,
             Age = 0f,
@@ -1014,11 +1032,11 @@ public sealed partial class CombatSimulation
         {
             Pos = e.Pos,
             Radius = e.Radius * (e.Kind == EnemyKind.Brute || e.Kind == EnemyKind.Boss ? 2.2f : 1.65f),
-            Angle = (float)(World.Rng.NextDouble() * Math.PI * 2.0),
+            Angle = (float)(_fx.NextDouble() * Math.PI * 2.0),
             Age = 0f,
             MaxAge = 16f,
             Color = new Color(0.04f, 0.03f, 0.06f, 0.72f),
-            Seed = World.Rng.Next(1, 9999)
+            Seed = _fx.Next(1, 9999)
         });
 
         SpawnBurstParticles(e.Pos, new Color(0.06f, 0.05f, 0.09f, 0.95f), e.Kind == EnemyKind.Brute ? 16 : 9, 280f, additive: false);
@@ -1164,7 +1182,7 @@ public sealed partial class CombatSimulation
         World.EmitAudio("thunder");
         AddDirectionalShake(Vector2.Down, 0.24f);
 
-        SpawnLightningBolt(mine.Pos + new Vector2((float)(World.Rng.NextDouble() * 40 - 20), -260f), mine.Pos, 6.0f, SwordManual.SchoolCore(SwordSchool.Thunder));
+        SpawnLightningBolt(mine.Pos + new Vector2((float)(_fx.NextDouble() * 40 - 20), -260f), mine.Pos, 6.0f, SwordManual.SchoolCore(SwordSchool.Thunder));
         World.ShockRings.Add(new ShockRingVfx
         {
             Pos = mine.Pos,
@@ -1214,7 +1232,7 @@ public sealed partial class CombatSimulation
         for (int i = 1; i < segs; i++)
         {
             float t = (float)i / segs;
-            float offset = (float)(World.Rng.NextDouble() * 2.0 - 1.0) * jag;
+            float offset = (float)(_fx.NextDouble() * 2.0 - 1.0) * jag;
             pts[i] = a.Lerp(b, t) + perp * offset;
         }
 
@@ -1282,7 +1300,11 @@ public sealed partial class CombatSimulation
                 }
             }
 
-            if (w.Age >= w.Duration) World.Waves.RemoveAt(i);
+            if (w.Age >= w.Duration)
+            {
+                w.Volley.Finish(w.HitIds.Count > 0, Meter, HitSource.Heavy);
+                World.Waves.RemoveAt(i);
+            }
         }
     }
 
@@ -1341,7 +1363,10 @@ public sealed partial class CombatSimulation
             }
 
             if (sw.Age >= sw.Duration || sw.PiercesLeft <= 0)
+            {
+                sw.Volley.Finish(sw.HitIds.Count > 0, Meter, HitSource.Flying);
                 World.FlyingSwords.RemoveAt(i);
+            }
         }
     }
 
@@ -1526,7 +1551,7 @@ public sealed partial class CombatSimulation
                 Radius = 21f,
                 Speed = 195f,
                 AttackCooldown = 1.4f,
-                WalkPhase = (float)(World.Rng.NextDouble() * 6.28)
+                WalkPhase = (float)(_fx.NextDouble() * 6.28)
             },
             EnemyKind.Brute => new EnemyState
             {
@@ -1538,7 +1563,7 @@ public sealed partial class CombatSimulation
                 Radius = 35f,
                 Speed = 112f,
                 AttackCooldown = 1.8f,
-                WalkPhase = (float)(World.Rng.NextDouble() * 6.28)
+                WalkPhase = (float)(_fx.NextDouble() * 6.28)
             },
             _ => new EnemyState
             {
@@ -1550,7 +1575,7 @@ public sealed partial class CombatSimulation
                 Radius = 17f,
                 Speed = 152f + (float)(World.Rng.NextDouble() * 34.0),
                 AttackCooldown = 0.8f,
-                WalkPhase = (float)(World.Rng.NextDouble() * 6.28)
+                WalkPhase = (float)(_fx.NextDouble() * 6.28)
             }
         };
     }

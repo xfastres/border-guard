@@ -40,6 +40,7 @@ public partial class InkHud : CanvasLayer
     private Label _hint = null!, _mode = null!;
     private readonly Button[] _perks = new Button[3];
     private Button _assist = null!, _slow = null!, _immune = null!, _waves = null!;
+    private BattleMeter? _displayed;
     private ulong _lastSample;
 
     private PanelContainer _endBanner = null!;
@@ -364,7 +365,7 @@ public partial class InkHud : CanvasLayer
 
     private void BuildMeter()
     {
-        _meterPanel = new PanelContainer { AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -342,
+        _meterPanel = new PanelContainer { AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -374,
             OffsetRight = -20, OffsetTop = 122, Visible = false };
         _meterPanel.AddThemeStyleboxOverride("panel", MakeInkPanelStyle(new Color(.36f,.68f,.72f,.65f)));
         _meterText = MakeLabel("", 14, new Color(.82f,.94f,.96f));
@@ -377,22 +378,30 @@ public partial class InkHud : CanvasLayer
         _meterPanel.Visible = ShowMeter && !sim.World.ManualOpen;
         if (!_meterPanel.Visible) return;
         ulong now = Time.GetTicksMsec();
-        if (now - _lastSample < 180) return;
+        if (now - _lastSample < 180 && _displayed == sim.Meter) return;
+        _displayed = sim.Meter;
         _lastSample = now;
         var m = sim.Meter;
         float sec = Mathf.Max(.01f, sim.World.ElapsedTime);
         var fps = Engine.GetFramesPerSecond();
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"战斗记录    {fps:0} FPS    {1000.0 / Math.Max(1.0, fps):F1} ms / 帧");
-        sb.AppendLine($"{sec:F1} 秒    入场 {m.Spawned}    承伤 {m.Taken:F0}");
-        sb.AppendLine($"均伤 {m.Total/sec:F0} / 秒    斩妖 {sim.World.KillCount/sec:F1} / 秒");
-        sb.AppendLine("剑式            次数     有效伤害      击杀");
-        string[] sources = { "普攻剑影", "重击剑气", "闪避雷印", "飞剑直击", "万剑归宗", "九霄雷剑", "焚天剑阵", "天雷地火", "持续连锁" };
+        sb.AppendLine($"{fps:0} FPS    {m.FrameStats()}");
+        sb.AppendLine($"{sim.World.ElapsedTime:F1} 秒    入场 {m.Spawned}    承伤 {m.Taken:F0}");
+        sb.AppendLine($"存活 {m.Alive}    峰值 {m.Peak}    {m.Trend()}");
+        sb.AppendLine($"有效伤害 {m.Total/sec:F0}/秒    斩妖 {sim.World.KillCount/sec:F1}/秒");
+        sb.AppendLine("来源           手动/自动     伤害     击杀");
+        string[] sources = { "普攻剑影", "重击剑气", "闪避触发", "飞剑直击", "万剑归宗", "九霄雷剑", "焚天剑阵", "天雷地火", "持续连锁" };
         for (int i = 0; i < sources.Length; ++i)
         {
-            string casts = i == 8 ? "—" : m.Casts[i].ToString();
-            sb.AppendLine($"{sources[i]}    {casts,5}    {m.Damage[i],8:F0}    {m.Kills[i],5}");
+            string casts = i == 8 ? "—" : $"{m.Casts[i] - m.Automatic[i]}/{m.Automatic[i]}";
+            sb.AppendLine($"{sources[i]}    {casts,8}    {m.Damage[i],7:F0}    {m.Kills[i],4}");
         }
+        string Miss(int missed, int total) => total == 0 ? "—" : $"{100f * missed / total:F0}%";
+        sb.AppendLine($"普攻直伤占比 {100f*m.Damage[0]/Math.Max(1f,m.Total):F0}%");
+        sb.AppendLine($"空放   普 {Miss(m.LightMisses,m.Casts[0])}   重 {Miss(m.Misses[1],m.Finished[1])}   飞 {Miss(m.Misses[3],m.Finished[3])}");
+        sb.AppendLine($"就绪未用   重击 {m.HeavyReady:F1}s   飞剑 {m.FlyingReady:F1}s");
+        if (m.Interval > 0) sb.AppendLine($"最近两次起阵间隔 {m.Interval:F1}s");
+        if (m.PackSize > 0) sb.AppendLine(m.ClearTime > 0 ? $"清场 {m.ClearTime:F2}s" : $"固定敌群 {m.PackSize} 只");
         sb.Append("持续连锁含灼烧、火圈、火莲和传导");
         _meterText.Text = sb.ToString();
     }
@@ -499,7 +508,7 @@ public partial class InkHud : CanvasLayer
             _labTools.Visible = _sim.Lab;
             _training.Visible = !_sim.Lab;
             _manualTitle.Text = _sim.Lab ? "演武场    /    六套剑谱自由试招" : $"剑谱    /    悟道  {_sim.Insight}";
-            _manualHint.Text = _sim.Lab ? "重置敌群会保留剑谱、清零战斗记录并停刷。F4 返回原对局。"
+            _manualHint.Text = _sim.Lab ? "换诀或切预设将重开本轮并清零统计。F4 返回原对局。"
                 : "一点悟道习得一诀，已学免费装卸。每槽保留一诀。下方修炼也消耗一点悟道。";
             _manualTitle.Text += _sim.AutoSlash ? "     T  自动连斩已开" : "     T  自动连斩已关";
             _formula.Text = "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发"

@@ -340,6 +340,7 @@ public sealed class SlashArcVfx
 
 public sealed class WaveProjectile
 {
+    internal Volley Volley = null!;
     public Vector2 Pos;
     public Vector2 Dir;
     public float Speed;
@@ -356,6 +357,7 @@ public sealed class WaveProjectile
 
 public sealed class FlyingSwordState
 {
+    internal Volley Volley = null!;
     public Vector2 Pos;
     public Vector2 Vel;
     public float Angle;
