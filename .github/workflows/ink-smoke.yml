@@ -121,10 +121,15 @@ jobs:
             if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/ward-540.log"; then tail -50 "$RUNNER_TEMP/ward-540.log"; exit 1; fi
             grep -E 'WARD MOVIE frame=899 win=True' "$RUNNER_TEMP/ward-540.log"
             ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/ward-540.avi" -vf "select='eq(n,849)'" -frames:v 1 "$RUNNER_TEMP/recap-540.png"
-            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$RUNNER_TEMP/recap-540.png")" = "960,540"
+            observed=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$RUNNER_TEMP/recap-540.png")
+            printf 'Recap sample dimensions: %s; required 960,540\n' "$observed"
+            if [[ "$observed" != "960,540" ]]; then
+              tail -25 "$RUNNER_TEMP/ward-540.log"
+              exit 3
+            fi
           fi
-      - name: Save verified encounter recording and controller log
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-movie]')
+      - name: Save encounter recording and actual dimensions even when review fails
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-movie]')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Lingguan-Ink-Ward-Fixed-Step
@@ -134,7 +139,7 @@ jobs:
             ${{ runner.temp }}/recap-720.png
             ${{ runner.temp }}/recap-540.png
             ${{ runner.temp }}/ward-540.log
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
       - name: Film a Spirit Sand trade using earned in-run resources
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-memory-movie]')
