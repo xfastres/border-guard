@@ -61,7 +61,7 @@ public partial class InkGame : Node2D
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
             RunBatch(InkSmoke.Run);
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
-            RunBatch(InkAudit.RunInput);
+            RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
         if (System.Array.IndexOf(userArgs, "--ink-render") >= 0)
         {
             _lab.Reset();

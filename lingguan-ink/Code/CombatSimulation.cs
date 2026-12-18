@@ -32,8 +32,18 @@ public sealed partial class CombatSimulation
     private static readonly string[] PlainDamage = new string[480];
     private static readonly string[] CritDamage = new string[480];
     private double _simBacklog;
-    private const float FixedDt = 1f / 60f;
-    private const int MaxStepsPerFrame = 3;
+    private const double FixedStep = 1.0 / 60.0;
+    public const int MaxCatchUpSteps = 8;
+    public double PresentedTime { get; private set; }
+    public double ScaledTime { get; private set; }
+    public double DiscardedTime { get; private set; }
+    public double HitstopTime { get; private set; }
+    public double PausedTime { get; private set; }
+    public double SettledTime { get; private set; }
+    public int LogicTicks { get; private set; }
+    public int CatchUpDrops { get; private set; }
+    public int Rejoins { get; private set; }
+    public double Backlog => _simBacklog;
     private bool _edgeLight, _edgeHeavy, _edgeDash, _edgeFlying, _edgeUlt;
     private bool _aimLocked, _dashLocked;
     private Vector2 _levelMove, _levelAim, _lockedAim, _lockedDash;
@@ -130,6 +140,8 @@ public sealed partial class CombatSimulation
         _simBacklog = 0;
         ClearCombatInput(false);
         SampledEdges = ConsumedEdges = LostEdges = 0;
+        PresentedTime = ScaledTime = DiscardedTime = HitstopTime = PausedTime = SettledTime = 0;
+        LogicTicks = CatchUpDrops = Rejoins = 0;
 
         ResetPractice();
         SpawnRingPack(14, 340f, 520f, includeCharger: false, includeBrute: false);
@@ -179,7 +191,12 @@ public sealed partial class CombatSimulation
     {
         if (World.ManualOpen)
         {
-            _simBacklog = 0;
+            if (rawDt > 0) PausedTime += rawDt;
+            if (_simBacklog > 0)
+            {
+                DiscardedTime += _simBacklog;
+                _simBacklog = 0;
+            }
             ClearCombatInput(true);
             return;
         }
@@ -193,21 +210,33 @@ public sealed partial class CombatSimulation
         RunSteps(rawDt, true);
     }
 
-    private void RunSteps(double rawDt, bool useLatchedEdges)
+    private void RunSteps(double wallDt, bool useLatchedEdges)
     {
-        if (rawDt <= 0) return;
-        if (Lab && Slow) rawDt *= .25;
-        _simBacklog += rawDt;
+        if (wallDt <= 0) return;
+        PresentedTime += wallDt;
+        double scaled = Lab && Slow ? wallDt * 0.25 : wallDt;
+        ScaledTime += scaled;
+        _simBacklog += scaled;
         int steps = 0;
-        while (_simBacklog >= FixedDt && steps < MaxStepsPerFrame)
+        while (_simBacklog >= FixedStep && steps < MaxCatchUpSteps)
         {
-            _simBacklog -= FixedDt;
+            _simBacklog -= FixedStep;
             var tick = useLatchedEdges && steps == 0 ? Consume() : Held();
             steps++;
-            StepFixed(FixedDt, tick);
+            LogicTicks++;
+            StepFixed((float)FixedStep, tick);
         }
-        // Preserved until the catch-up change: hitting the cap still drops the remainder.
-        if (steps == MaxStepsPerFrame) _simBacklog = 0;
+        if (_simBacklog >= FixedStep)
+        {
+            double extra = Math.Floor(_simBacklog / FixedStep + 1e-9);
+            if (extra >= 1)
+            {
+                DiscardedTime += extra * FixedStep;
+                CatchUpDrops++;
+                _simBacklog -= extra * FixedStep;
+            }
+        }
+        if (Math.Abs(_simBacklog) < 1e-9) _simBacklog = 0;
     }
 
     private void Merge(InputFrame input)
@@ -270,6 +299,7 @@ public sealed partial class CombatSimulation
 
         if (World.GameOver || World.Victory)
         {
+            SettledTime += rawDt;
             UpdateVfxOnly(dt * 0.65f);
             UpdateCamera(rawDt);
             return;
@@ -290,6 +320,7 @@ public sealed partial class CombatSimulation
         if (World.HitstopTimer > 0f)
         {
             World.HitstopTimer = Mathf.Max(0f, World.HitstopTimer - rawDt);
+            HitstopTime += rawDt;
             UpdateCamera(rawDt);
             return;
         }
@@ -1587,6 +1618,7 @@ public sealed partial class CombatSimulation
 
     private void UpdateHordeDirector(float dt)
     {
+        RejoinAbandoned();
         // Trigger Boss at KillsToBoss!
         if (!Lab && !World.BossSpawned && World.KillCount >= World.KillsToBoss)
             SpawnBoss();
@@ -1607,6 +1639,30 @@ public sealed partial class CombatSimulation
             bool allowBrute = World.ElapsedTime > 16f && World.ActiveBoss == null && CountBrutes() < 2;
             SpawnRingPack(packSize, 620f, 820f, allowCharger, allowBrute);
             World.SpawnTimer = World.ActiveBoss != null ? 3.2f : (surge ? 1.55f : 2.35f);
+        }
+    }
+
+    // Abandoned enemies keep their id, health and status effects, and walk back in from outside the view.
+    private void RejoinAbandoned()
+    {
+        var hero = World.Hero;
+        Vector2 forward = hero.Vel.LengthSquared() > 1600f ? hero.Vel.Normalized()
+            : (hero.AimDir.LengthSquared() > 0.01f ? hero.AimDir : Vector2.Right);
+        for (int i = 0; i < World.Enemies.Count; i++)
+        {
+            var enemy = World.Enemies[i];
+            if (enemy.Dead || enemy.Kind == EnemyKind.Boss || ReferenceEquals(enemy, World.ActiveBoss)) continue;
+            if (enemy.TelegraphTimer > 0f || enemy.ChargeTimer > 0f) continue;
+            float leash = enemy.Kind == EnemyKind.Brute ? 2200f : 1500f;
+            if (enemy.Pos.DistanceSquaredTo(hero.Pos) <= leash * leash) continue;
+            float spread = (float)(World.Rng.NextDouble() * 1.4 - 0.7);
+            float radius = 960f + (float)World.Rng.NextDouble() * 120f;
+            Vector2 pos = hero.Pos + forward.Rotated(spread) * radius;
+            if (pos.DistanceSquaredTo(hero.Pos) < 900f * 900f) pos = hero.Pos + forward * 960f;
+            enemy.Pos = pos;
+            enemy.Vel = Vector2.Zero;
+            enemy.KnockbackVel = Vector2.Zero;
+            Rejoins++;
         }
     }
 

@@ -112,6 +112,8 @@ internal static class InkSmoke
         VerifyTrials();
         CompareBuilds();
         InkAudit.RunInput();
+        InkAudit.RunClock();
+        InkAudit.RunHorde();
         GD.Print("INK SMOKE PASS");
     }
 
