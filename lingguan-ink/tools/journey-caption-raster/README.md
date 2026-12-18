@@ -18,3 +18,15 @@ Headless deterministic/identity preflight using the permitted local projection:
       --ref ffa83b32e324796cfd00a9486a82249d49acbea7 --trace-only
 
 Headless manifests explicitly record raster not-run; no dummy images are saved. Graphical receipts contain no AVI or runtime/export data: only fifteen PNGs, logs, exact state equality records and manifest. In the optional separate workflow, explicitly include [ink-caption-raster] in the push's head message. Its second checkout is the full pinned canonical commit, not a moving branch. Its result never overrides an unrelated F2/smoke job.
+
+## Opaque fringe calibration (opt-in and still exact)
+
+The default remains the original strict transparency-alpha comparison. The original captured proof, artifact 17221593626, failed that comparison at f42, x=728/y=286 (one channel, one 8-bit value). A sub-u8 glyph fringe is a hypothesis, not part of the allowance.
+
+To measure it on the same pinned R6 projection and original 1280×720 geometry, add:
+
+    xvfb-run -a -s '-screen 0 1280x720x24' python3 lingguan-ink/tools/journey-caption-raster/run.py /path/to/pinned-checkout /tmp/r6-caption-opaque --measure-opaque
+
+This adds four auxiliary mask-only draws (black-on/off and white-on/off) using the **same DLL**, original text, shadow, placement, camera, input and timings. In “off” arms the title is still in world state for matching the projection; only the dedicated mask draw is suppressed. Both blank calibration PNGs must be uniform and opaque, genuinely different in all channels; no assumption is made about their encoded RGB values. Their two painted counterparts must exhibit real lossless differences within the original projected title bounds. No bounds-only allowance, adjacent-pixel dilation, or RGB tolerance exists. The allowed support is precisely nonzero alpha in the transparent arm plus the **actually differing pixels** in either opaque painted/blank pair. All original trajectory, danger, HUD, and game-cue gates still apply. The verifier still rejects an unrelated pixel **within** the bounds and immediately next to measured glyph ink.
+
+The receipt gives original alpha-exterior counts separately and all measured calibration bounds/areas. The target is an exact zero exterior outside the measured support; if (728,286) is not measured and still differs, the proof stays red. A failed pipeline does not promote the visual candidate. With both optional flags (`--measure-opaque --trace-only`) the runner exercises arm setup and the deterministic controls without producing any physical imagery. Neither mode measures native real-time FPS.

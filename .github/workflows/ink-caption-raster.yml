@@ -6,9 +6,15 @@ permissions:
   contents: read
 jobs:
   journey-caption-raster:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-caption-raster]')
+    if: >-
+      github.event_name == 'push' &&
+      (contains(github.event.head_commit.message, '[ink-caption-raster]') ||
+      contains(github.event.head_commit.message, '[ink-caption-opaque]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    env:
+      INK_CAPTION_ALPHA: ${{ contains(github.event.head_commit.message, '[ink-caption-raster]') && 'true' || 'false' }}
+      INK_CAPTION_OPAQUE: ${{ contains(github.event.head_commit.message, '[ink-caption-opaque]') && 'true' || 'false' }}
     steps:
       - name: Checkout the diagnostic tools from the requested workflow revision
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -40,17 +46,48 @@ jobs:
           chmod +x "$exe"
           printf 'GODOT_MONO=%s\nGODOT_FEED=%s\n' "$exe" "$(dirname "$exe")/GodotSharp/Tools/nupkgs" >> "$GITHUB_ENV"
       - name: Compare exactly five physical frames and the natural HUD witness
+        id: compare
         run: |
           set -euo pipefail
+          caption_flags=()
+          case "$INK_CAPTION_ALPHA:$INK_CAPTION_OPAQUE" in
+            true:false) ;;
+            false:true) caption_flags+=(--measure-opaque) ;;
+            *) echo "::error::Use exactly one caption proof tag."; exit 2 ;;
+          esac
           tools="$GITHUB_WORKSPACE/.ink-caption-tools/lingguan-ink/tools/journey-caption-raster"
           /usr/bin/python3 "$tools/verify.py" --self-test
           timeout 540 xvfb-run -a -s '-screen 0 1280x720x24' \
-            /usr/bin/python3 "$tools/run.py" "$GITHUB_WORKSPACE/.ink-caption-r6" "$RUNNER_TEMP/ink-caption-raster"
+            /usr/bin/python3 "$tools/run.py" "$GITHUB_WORKSPACE/.ink-caption-r6" "$RUNNER_TEMP/ink-caption-raster" "${caption_flags[@]}"
+      - name: Limit opaque evidence to 35 PNGs and 16 MiB before uploading
+        id: opaque_size
+        if: always() && env.INK_CAPTION_OPAQUE == 'true'
+        env:
+          CAPTION_COMPARE_OUTCOME: ${{ steps.compare.outcome }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/ink-caption-raster"
+          if [[ ! -d "$proof" ]]; then
+            echo "::error::Opaque evidence directory is missing."
+            exit 1
+          fi
+          pngs=$(find "$proof" -type f -name '*.png' -printf . | wc -c)
+          bytes=$(find "$proof" -type f -printf '%s\n' | awk '{total+=$1} END{printf "%.0f\n",total}')
+          echo "Opaque evidence: $pngs PNGs, $bytes bytes before ZIP."
+          if (( pngs > 35 || bytes > 16 * 1024 * 1024 )); then
+            echo "::error::Opaque evidence exceeds its bounded upload size."
+            exit 1
+          fi
+          if [[ "$CAPTION_COMPARE_OUTCOME" == success ]] && (( pngs != 35 )); then
+            echo "::error::Successful opaque proof requires 35 real PNGs."
+            exit 1
+          fi
+          echo "safe=true" >> "$GITHUB_OUTPUT"
       - name: Save the bounded PNGs and proof logs even if the raster gate failed
-        if: always()
+        if: always() && (env.INK_CAPTION_OPAQUE != 'true' || steps.opaque_size.outputs.safe == 'true')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: Lingguan-Ink-R6-Journey-Caption-Raster
+          name: ${{ env.INK_CAPTION_OPAQUE == 'true' && 'Lingguan-Ink-R6-Journey-Caption-Opaque' || 'Lingguan-Ink-R6-Journey-Caption-Raster' }}
           path: ${{ runner.temp }}/ink-caption-raster/
           if-no-files-found: warn
           retention-days: 7

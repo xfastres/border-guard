@@ -13,7 +13,7 @@ import tempfile
 # A normal invocation must not leave import bytecode in the toolkit checkout.
 sys.dont_write_bytecode = True
 from prepare import LOCK_PATH, REMOTE, prepare, validate_source
-from verify import inspect
+from verify import inspect, OPAQUE_ARMS
 import json
 
 p=argparse.ArgumentParser(description=__doc__)
@@ -21,6 +21,7 @@ p.add_argument("source_repo",type=Path,help="Git checkout containing the pinned 
 p.add_argument("out",type=Path,help="fresh output directory for individual PNGs/logs, not exports")
 p.add_argument("--ref",default=REMOTE,help="exact R6 sha or its verified local mirror")
 p.add_argument("--trace-only",action="store_true",help="no image read or save, explicit pixel-not-run manifest")
+p.add_argument("--measure-opaque",action="store_true",help="require two actual opaque painted/blank pairs, keeping the exact exterior comparison")
 a=p.parse_args()
 src,out=a.source_repo.resolve(strict=True),a.out.resolve()
 if out.exists() or out==src or src in out.parents:
@@ -68,7 +69,8 @@ with tempfile.TemporaryDirectory(prefix="r6-caption-scratch-",dir=out.parent) as
     dll=prj/".godot"/"mono"/"temp"/"bin"/"Debug"/"LingguanInk.dll"
     expected=hashlib.sha256(dll.read_bytes()).hexdigest()
     (out/"assembly.sha256").write_text(expected+"\n",encoding="utf-8")
-    for job in ("old","new","mask","natural-old","natural-new"):
+    arms=("old","new","mask")+(OPAQUE_ARMS if a.measure_opaque else ())+("natural-old","natural-new")
+    for job in arms:
         arm=job.removeprefix("natural-")
         natural=job.startswith("natural-")
         io=out/job
@@ -89,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix="r6-caption-scratch-",dir=out.parent) as
         if any(s.startswith(("ERROR:","FATAL:","SCRIPT ERROR:")) for s in log.splitlines()):
             raise SystemExit("failed actual Godot run: "+job)
     try:
-        result=inspect(out,a.trace_only)
+        result=inspect(out,a.trace_only,a.measure_opaque)
     except SystemExit as why:
         (out/"gate-failure.txt").write_text(str(why)+"\n",encoding="utf-8")
         raise

@@ -11,7 +11,7 @@ public sealed partial class CombatSimulation { internal bool R6RestoreWorldIntro
 public partial class InkGame
 {
     internal const string R6IntroLine = "关底首领 · 墨渊镇关将 现身！";
-    internal static bool R6CaptionMaskOnly;
+    internal static bool R6CaptionMaskOnly, R6CaptionMaskDraw;
     private static readonly int[] R6Frames = {0,15,23,31,42};
     private string? _r6Arm, _r6Out;
     private bool _r6TraceOnly, _r6Natural;
@@ -26,18 +26,22 @@ public partial class InkGame
         _r6TraceOnly=args.Contains("--ink-r6-caption-trace");
         _r6Natural=args.Contains("--ink-r6-caption-natural");
         _r6Out=System.Environment.GetEnvironmentVariable("INK_R6_CAPTION_OUT");
-        R6Need(_r6Arm is "old" or "new" or "mask" && !string.IsNullOrEmpty(_r6Out) &&
+        bool opaque=_r6Arm is "black-on" or "black-off" or "white-on" or "white-off";
+        R6Need((_r6Arm is "old" or "new" or "mask" || opaque) && !string.IsNullOrEmpty(_r6Out) &&
             Path.IsPathFullyQualified(_r6Out) && Directory.Exists(_r6Out) &&
             !Directory.EnumerateFileSystemEntries(_r6Out).Any(),"bad arm or non-empty output");
-        R6Need(_r6Natural ? _r6Arm!="mask" && !args.Any(x=>x.StartsWith("--ink-ward-contact-clip=",StringComparison.Ordinal))
+        R6Need(_r6Natural ? (_r6Arm is "old" or "new") && !args.Any(x=>x.StartsWith("--ink-ward-contact-clip=",StringComparison.Ordinal))
             : args.Contains("--ink-ward-contact-clip=off"),"use the identical R5 OFF drill or real normal replay");
         _run.R6RestoreWorldIntro=_r6Arm!="new";
-        R6CaptionMaskOnly=_r6Arm=="mask";
+        R6CaptionMaskOnly=_r6Arm=="mask" || opaque;
+        R6CaptionMaskDraw=_r6Arm is not ("black-off" or "white-off");
+        bool light=_r6Arm.StartsWith("white-",StringComparison.Ordinal);
+        if(opaque)GD.Print($"R6 OPAQUE {_r6Arm} clear={(light?"white":"black")} paint={(R6CaptionMaskDraw?"on":"off")}");
         if(R6CaptionMaskOnly && !_r6TraceOnly)
         {
-            GetViewport().TransparentBg=true;
-            RenderingServer.SetDefaultClearColor(Colors.Transparent);
-            // The third arm is an annotation mask ONLY. Old/new retain every other layer.
+            GetViewport().TransparentBg=!opaque;
+            RenderingServer.SetDefaultClearColor(opaque ? (light ? Colors.White : Colors.Black) : Colors.Transparent);
+            // Only annotation arms isolate a background or skip the glyph; the old/new scene is unchanged.
             foreach(var child in GetChildren())
             {
                 if(child is CanvasItem item&&child!=_camera&&child!=_actors)item.Hide();

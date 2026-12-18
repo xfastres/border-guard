@@ -83,8 +83,9 @@ def prepare(repo,stage,ref):
     s=s.replace(early,early+"""
         if(InkGame.R6CaptionMaskOnly)
         {
-            foreach(var c in _world.Callouts)
-                if(c.Text==InkGame.R6IntroLine)DrawR6OriginalCallout(c);
+            if(InkGame.R6CaptionMaskDraw)
+                foreach(var c in _world.Callouts)
+                    if(c.Text==InkGame.R6IntroLine)DrawR6OriginalCallout(c);
             return;
         }
 """)
