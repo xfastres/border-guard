@@ -48,13 +48,13 @@ function emptyTimeline(): WaveTimeline {
 
 type DragMode = 'move' | 'start' | 'end';
 
-export function WavesModule() {
+export function WavesModule({ focusId }: { focusId?: string } = {}) {
   const config = useLab((s) => s.config);
   const upsertTimeline = useLab((s) => s.upsertTimeline);
   const deleteTimeline = useLab((s) => s.deleteTimeline);
   const duplicateTimeline = useLab((s) => s.duplicateTimeline);
 
-  const [selectedId, setSelectedId] = useState<string | null>(config.timelines[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? config.timelines[0]?.id ?? null);
   const [selectedSegId, setSelectedSegId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);

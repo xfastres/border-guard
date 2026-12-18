@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLab } from './store/useLab';
 import { validateConfig } from './lib/validation';
-import { OverviewModule } from './modules/Overview';
+import { NAV, navOf, navOfPage, pageDef, type NavKey, type PageKey } from './lib/nav';
+import { HomePage } from './modules/Home';
 import { TechniquesModule } from './modules/Techniques';
 import { BuildLabModule } from './modules/BuildLab';
 import { EnemiesModule } from './modules/Enemies';
@@ -12,41 +13,20 @@ import { ConfigModule } from './modules/Config';
 import { BaselineModule } from './modules/Baseline';
 import { seedConfig } from './data/seed';
 import { BASELINE_COMMIT } from './data/gameBaseline';
-import { ValidationPanel } from './components/ValidationPanel';
 import { Modal, CodeBlock } from './components/ui';
 
-export type ModuleKey =
-  | 'overview'
-  | 'techniques'
-  | 'builds'
-  | 'enemies'
-  | 'waves'
-  | 'analytics'
-  | 'models'
-  | 'config'
-  | 'baseline';
-
-const NAV: { key: ModuleKey; label: string; group: string }[] = [
-  { key: 'overview', label: '项目总览', group: '总览' },
-  { key: 'baseline', label: '已实现基线', group: '总览' },
-  { key: 'techniques', label: '剑谱与技能', group: '设计' },
-  { key: 'builds', label: '构筑实验室', group: '设计' },
-  { key: 'enemies', label: '敌人设计', group: '设计' },
-  { key: 'waves', label: '怪潮时间轴', group: '设计' },
-  { key: 'analytics', label: '战斗数据分析', group: '数据' },
-  { key: 'models', label: '数值模型', group: '数据' },
-  { key: 'config', label: '配置管理', group: '系统' },
-];
+/** 首次使用引导的完成状态。 */
+const ONBOARDING_KEY = 'lingguan-lab-onboarding-done';
 
 export function App() {
-  const [module, setModule] = useState<ModuleKey>('overview');
-  const [bottomOpen, setBottomOpen] = useState(true);
+  const [page, setPage] = useState<PageKey>('home');
+  const [focusId, setFocusId] = useState<string | undefined>(undefined);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   const hydrated = useLab((s) => s.hydrated);
   const config = useLab((s) => s.config);
-  const trials = useLab((s) => s.trials);
   const dirty = useLab((s) => s.dirty);
   const savedAt = useLab((s) => s.savedAt);
   const hydrate = useLab((s) => s.hydrate);
@@ -56,7 +36,6 @@ export function App() {
   const canUndo = useLab((s) => s.undoStack.length > 0);
   const canRedo = useLab((s) => s.redoStack.length > 0);
   const replaceConfig = useLab((s) => s.replaceConfig);
-  const editLog = useLab((s) => s.editLog);
 
   useEffect(() => {
     hydrate().catch((e) => setBootError(String(e)));
@@ -73,6 +52,16 @@ export function App() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  // 首次使用引导：只在从未完成过时展示，可以跳过。
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (!localStorage.getItem(ONBOARDING_KEY)) setShowOnboarding(true);
+    } catch {
+      // localStorage 不可用时不弹引导
+    }
   }, [hydrated]);
 
   // 未保存提示
@@ -112,35 +101,22 @@ export function App() {
   }, [undo, redo, save]);
 
   const validation = useMemo(() => validateConfig(config), [config]);
+  const currentNav = navOf(navOfPage(page));
+  const currentPageDef = pageDef(page);
 
-  const counts: Record<ModuleKey, number | undefined> = {
-    overview: undefined,
-    baseline: undefined,
-    techniques: config.techniques.length,
-    builds: config.builds.length,
-    enemies: config.enemies.length,
-    waves: config.timelines.length,
-    analytics: trials.length,
-    models: undefined,
-    config: undefined,
+  const go = (next: PageKey, id?: string) => {
+    setPage(next);
+    setFocusId(id);
   };
 
-  const issueCountFor = (key: ModuleKey): 'err' | 'warn' | null => {
-    const scopeMap: Partial<Record<ModuleKey, (typeof validation.byScope)[keyof typeof validation.byScope]>> = {
-      techniques: validation.byScope.technique,
-      builds: validation.byScope.build,
-      enemies: validation.byScope.enemy,
-      waves: validation.byScope.wave,
-      config: validation.byScope.config,
-    };
-    const list = scopeMap[key];
-    if (!list || list.length === 0) return null;
-    if (list.some((i) => i.severity === 'error')) return 'err';
-    if (list.some((i) => i.severity === 'warning')) return 'warn';
-    return null;
+  const dismissOnboarding = () => {
+    setShowOnboarding(false);
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1');
+    } catch {
+      // 忽略
+    }
   };
-
-  const groups = Array.from(new Set(NAV.map((n) => n.group)));
 
   if (!hydrated) {
     return (
@@ -165,19 +141,44 @@ export function App() {
     );
   }
 
-  const noSide = module === 'overview' || module === 'analytics' || module === 'models' || module === 'config' || module === 'baseline';
+  const navIssueCount = (key: NavKey): number => {
+    if (key === 'techniques') {
+      return validation.byScope.technique.filter((i) => i.severity === 'error').length;
+    }
+    if (key === 'enemies') {
+      return (
+        validation.byScope.enemy.filter((i) => i.severity === 'error').length +
+        validation.byScope.wave.filter((i) => i.severity === 'error').length
+      );
+    }
+    if (key === 'more') return validation.byScope.config.filter((i) => i.severity === 'error').length;
+    return 0;
+  };
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="topbar-title">
-          <span>失落灵关</span>
-          <span className="sub">游戏设计工作台</span>
-        </div>
+        <button className="brand" onClick={() => go('home')} title="回到首页">
+          <span className="brand-name">失落灵关</span>
+          <span className="brand-sub">设计工作台</span>
+        </button>
 
-        <span className="tag cand" title={`当前游戏基线提交 ${BASELINE_COMMIT}`}>
-          基线 {BASELINE_COMMIT}
-        </span>
+        <nav className="primary-nav">
+          {NAV.map((n) => {
+            const errCount = navIssueCount(n.key);
+            return (
+              <button
+                key={n.key}
+                className={`primary-nav-item${currentNav.key === n.key ? ' active' : ''}`}
+                onClick={() => go(n.defaultPage)}
+                title={n.tagline}
+              >
+                {n.label}
+                {errCount > 0 && <span className="nav-dot" title={`${errCount} 个错误`} />}
+              </button>
+            );
+          })}
+        </nav>
 
         <span className="topbar-spacer" />
 
@@ -188,7 +189,11 @@ export function App() {
           <button onClick={redo} disabled={!canRedo} title="重做 (Ctrl+Shift+Z)">
             重做
           </button>
-          <button className={dirty ? 'primary' : ''} onClick={() => save().catch(() => undefined)} title="保存到本地 (Ctrl+S)">
+          <button
+            className={dirty ? 'primary' : ''}
+            onClick={() => save().catch(() => undefined)}
+            title="保存到本地 (Ctrl+S)"
+          >
             {dirty ? '保存 *' : '已保存'}
           </button>
           <button className="ghost" onClick={() => setShowShortcuts(true)} title="快捷键 (?)">
@@ -196,92 +201,103 @@ export function App() {
           </button>
         </div>
 
-        <span className="muted nowrap" style={{ fontSize: 11 }}>
+        <span className="muted nowrap save-status">
           {savedAt ? `上次保存 ${new Date(savedAt).toLocaleTimeString('zh-CN')}` : '尚未保存'}
-          {editLog.length > 0 && ` · ${editLog.length} 条编辑记录`}
         </span>
       </header>
 
       <div className="app-body">
-        <nav className="nav">
-          {groups.map((g) => (
-            <React.Fragment key={g}>
-              <div className="nav-section">{g}</div>
-              {NAV.filter((n) => n.group === g).map((n) => {
-                const dot = issueCountFor(n.key);
-                return (
-                  <button
-                    key={n.key}
-                    className={`nav-item${module === n.key ? ' active' : ''}`}
-                    onClick={() => setModule(n.key)}
-                  >
-                    <span>{n.label}</span>
-                    {dot ? (
-                      <span className={`dot ${dot}`} title={dot === 'err' ? '存在错误' : '存在警告'} />
-                    ) : counts[n.key] !== undefined ? (
-                      <span className="badge">{counts[n.key]}</span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </React.Fragment>
-          ))}
-          <div style={{ flex: 1 }} />
-          <div className="nav-section">状态</div>
-          <div style={{ padding: '4px 9px', fontSize: 11, color: 'var(--text-3)' }}>
-            <div>错误 {validation.errorCount}</div>
-            <div>警告 {validation.warningCount}</div>
-            <div>提示 {validation.infoCount}</div>
-          </div>
-        </nav>
-
-        <div className="workspace">
-          <div className={`workspace-main${noSide ? ' no-side' : ''}`}>
-            <div className="center">
-              {module === 'overview' && <OverviewModule onNavigate={setModule} />}
-              {module === 'baseline' && <BaselineModule />}
-              {module === 'techniques' && <TechniquesModule />}
-              {module === 'builds' && <BuildLabModule />}
-              {module === 'enemies' && <EnemiesModule />}
-              {module === 'waves' && <WavesModule />}
-              {module === 'analytics' && <AnalyticsModule />}
-              {module === 'models' && <ModelsModule />}
-              {module === 'config' && <ConfigModule />}
+        <main className="workspace-main no-side">
+          {/* 二级标签页：只有多于一个标签页的入口才显示 */}
+          {currentNav.pages.length > 1 && (
+            <div className="subnav">
+              {currentNav.pages.map((p) => (
+                <button
+                  key={p.key}
+                  className={`subnav-item${page === p.key ? ' active' : ''}`}
+                  onClick={() => go(p.key)}
+                  title={p.hint}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <span className="subnav-hint">{currentPageDef.hint}</span>
             </div>
-          </div>
+          )}
 
-          <div className={`bottom${bottomOpen ? '' : ' collapsed'}`}>
-            <div className="bottom-head">
-              <button className="ghost small" onClick={() => setBottomOpen((v) => !v)}>
-                {bottomOpen ? '▾' : '▸'} 校验结果
-              </button>
-              <span className="tag err">错误 {validation.errorCount}</span>
-              <span className="tag warn">警告 {validation.warningCount}</span>
-              <span className="tag info">提示 {validation.infoCount}</span>
-              <span className="grow" />
-              <span className="dim">配置版本 v{config.configVersion}</span>
-            </div>
-            {bottomOpen && (
-              <div className="bottom-body">
-                <ValidationPanel result={validation} onNavigate={setModule} />
-              </div>
-            )}
+          <div className="center">
+            {page === 'home' && <HomePage onGo={go} />}
+            {page === 'tech-list' && <TechniquesModule initialTab="list" focusId={focusId} />}
+            {page === 'tech-builds' && <BuildLabModule focusId={focusId} />}
+            {page === 'tech-combos' && <TechniquesModule initialTab="combos" focusId={focusId} />}
+            {page === 'tech-evolution' && <TechniquesModule initialTab="linkage" focusId={focusId} />}
+            {page === 'enemy-list' && <EnemiesModule filterTier="non-boss" focusId={focusId} />}
+            {page === 'enemy-boss' && <EnemiesModule filterTier="boss" focusId={focusId} />}
+            {page === 'wave-editor' && <WavesModule focusId={focusId} />}
+            {page === 'ana-conclusions' && <AnalyticsModule initialTab="conclusions" />}
+            {page === 'ana-import' && <AnalyticsModule initialTab="import" />}
+            {page === 'ana-compare' && <AnalyticsModule initialTab="compare" />}
+            {page === 'ana-anomalies' && <AnalyticsModule initialTab="anomalies" />}
+            {page === 'ana-detail' && <AnalyticsModule initialTab="detail" />}
+            {page === 'more-models' && <ModelsModule />}
+            {page === 'more-baseline' && <BaselineModule />}
+            {page === 'more-config' && <ConfigModule initialTab="validation" />}
+            {page === 'more-backup' && <ConfigModule initialTab="backup" />}
+            {page === 'more-settings' && <ConfigModule initialTab="settings" />}
           </div>
-        </div>
+        </main>
       </div>
 
+      {showOnboarding && (
+        <Modal title="欢迎使用设计工作台" onClose={dismissOnboarding}>
+          <p style={{ marginTop: 0 }}>
+            这个工具帮你设计游戏内容、看懂测试结果。不需要先读说明书，按下面三步走一遍就会了。
+          </p>
+          <ol className="onboarding-steps">
+            <li>
+              <strong>设计一张剑诀</strong>
+              <div className="muted">选择门派 → 选择机制 → 修改参数 → 观察预览 → 保存</div>
+            </li>
+            <li>
+              <strong>搭配一套剑谱</strong>
+              <div className="muted">装配剑诀 → 激活组合 → 观察构筑变化 → 保存构筑</div>
+            </li>
+            <li>
+              <strong>分析一次战斗结果</strong>
+              <div className="muted">导入数据 → 查看结论 → 比较构筑 → 查看依据</div>
+            </li>
+          </ol>
+          <p className="muted">
+            每一步在页面上都有对应的按钮，随时可以跳过。随时可以在「更多工具 → 设置」里重新打开这份引导。
+          </p>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+            <button onClick={dismissOnboarding}>先看看</button>
+            <button
+              className="primary"
+              onClick={() => {
+                dismissOnboarding();
+                go('tech-list');
+              }}
+            >
+              从设计剑诀开始
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {showShortcuts && (
-        <Modal title="快捷键与说明" onClose={() => setShowShortcuts(false)}>
+        <Modal title="快捷键" onClose={() => setShowShortcuts(false)}>
           <CodeBlock
             text={`Ctrl + Z          撤销
 Ctrl + Shift + Z    重做
 Ctrl + Y            重做
 Ctrl + S            保存到本地
-?                  打开 / 关闭本窗口
-
-所有数据保存在浏览器本地（IndexedDB），不上传任何服务器。
-「保存」只在本地生效，不会写入游戏工程。`}
+?                  打开 / 关闭本窗口`}
           />
+          <p className="muted" style={{ marginTop: 10 }}>
+            所有数据保存在浏览器本地（IndexedDB），不上传任何服务器。「保存」只在本地生效，不会写入游戏工程。
+            基线提交：{BASELINE_COMMIT}。
+          </p>
         </Modal>
       )}
     </div>

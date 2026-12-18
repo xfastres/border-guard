@@ -24,7 +24,12 @@ import {
   downloadText,
 } from '../components/ui';
 
-export function ConfigModule() {
+export function ConfigModule({
+  initialTab = 'validation',
+}: {
+  /** 打开哪个分区：校验结果 / 备份恢复 / 设置。 */
+  initialTab?: 'validation' | 'backup' | 'settings';
+} = {}) {
   const config = useLab((s) => s.config);
   const trials = useLab((s) => s.trials);
   const batches = useLab((s) => s.batches);
@@ -37,6 +42,8 @@ export function ConfigModule() {
   const removeRestorePoint = useLab((s) => s.removeRestorePoint);
   const snapshot = useLab((s) => s.snapshot);
   const save = useLab((s) => s.save);
+
+  const [activeTab, setActiveTab] = useState<'validation' | 'backup' | 'settings'>(initialTab);
 
   const [compareSnapshot, setCompareSnapshot] = useState<LabConfig | null>(null);
   const [compareLabel, setCompareLabel] = useState('');
@@ -134,41 +141,97 @@ export function ConfigModule() {
     <div>
       <div className="page-head">
         <div>
-          <h1>配置管理</h1>
+          <h1>
+            {activeTab === 'validation'
+              ? '原始配置与校验'
+              : activeTab === 'backup'
+                ? '备份与恢复'
+                : '设置'}
+          </h1>
           <p className="desc">
-            配置版本、引用完整性验证、导入导出、差异比较、备份恢复和合法性检查。
-            <strong>未经授权不会写入游戏工程。</strong>本轮不创建虚假的接入完成状态。
+            {activeTab === 'validation'
+              ? '完整的配置校验结果、内容成熟度与导出。'
+              : activeTab === 'backup'
+                ? '导出备份、恢复工作台、管理可恢复快照。'
+                : '新手引导、术语表与快捷键。'}
           </p>
-        </div>
-        <div className="actions">
-          <button className="primary" onClick={handleExport}>
-            导出配置 JSON
-          </button>
-          <button onClick={handleExportFull}>导出完整备份（含数据）</button>
-          <button onClick={() => setShowJson((v) => !v)}>{showJson ? '隐藏 JSON' : '查看 JSON'}</button>
-          <button className="danger" onClick={() => setConfirmRestore(true)}>
-            恢复默认
-          </button>
         </div>
       </div>
 
-      <Callout kind="warn">
-        <strong>本工作台不会写入游戏工程。</strong>
-        导出的 JSON 是标准格式，供未来独立任务接入 Godot。
-        当前游戏的接入尚未完成，<strong>不要把候选设计当作已接入内容</strong>。
-      </Callout>
+      {activeTab === 'settings' && (
+        <>
+          <Panel title="新手引导">
+            <div className="muted" style={{ marginBottom: 8 }}>
+              首次使用时会自动展示一份三步引导。看完之后可以在这里重新打开。
+            </div>
+            <button
+              onClick={() => {
+                try {
+                  localStorage.removeItem('lingguan-lab-onboarding-done');
+                } catch {
+                  // 忽略
+                }
+                window.dispatchEvent(new CustomEvent('lingguan-lab:show-onboarding'));
+              }}
+            >
+              重新打开新手引导
+            </button>
+          </Panel>
 
-      <StatRow>
-        <Stat label="配置版本" value={`v${config.configVersion}`} note={config.updatedAt ? new Date(config.updatedAt).toLocaleString('zh-CN') : '—'} />
-        <Stat label="数据结构版本" value={SCHEMA_VERSION} />
-        <Stat label="剑诀" value={config.techniques.length} />
-        <Stat label="组合技" value={config.combos.length} />
-        <Stat label="构筑" value={config.builds.length} />
-        <Stat label="敌人" value={config.enemies.length} />
-        <Stat label="怪潮" value={config.timelines.length} />
-        <Stat label="校验" value={validation.errorCount + validation.warningCount} note={`错误 ${validation.errorCount} · 警告 ${validation.warningCount}`} />
-      </StatRow>
+          <Panel title="快捷键">
+            <CodeBlock
+              text={`Ctrl + Z          撤销
+Ctrl + Shift + Z    重做
+Ctrl + Y            重做
+Ctrl + S            保存到本地
+?                  打开快捷键窗口`}
+            />
+          </Panel>
 
+          <Panel title="数据存储">
+            <p className="muted" style={{ marginTop: 0 }}>
+              所有数据保存在浏览器本地（IndexedDB），不上传任何服务器，不调用任何外部接口。
+              「保存」只在本地生效，<strong>不会写入游戏工程</strong>。
+            </p>
+            <div className="row wrap">
+              <button onClick={() => save().catch(() => undefined)}>立即保存到本地</button>
+            </div>
+          </Panel>
+        </>
+      )}
+
+      {activeTab !== 'settings' && (
+        <>
+          <Callout kind="warn">
+            <strong>本工作台不会写入游戏工程。</strong>
+            导出的 JSON 是标准格式，供未来独立任务接入 Godot。
+            当前游戏的接入尚未完成，<strong>不要把候选设计当作已接入内容</strong>。
+          </Callout>
+        </>
+      )}
+
+      {activeTab === 'validation' && (
+        <>
+          <StatRow>
+            <Stat label="配置版本" value={`v${config.configVersion}`} note={config.updatedAt ? new Date(config.updatedAt).toLocaleString('zh-CN') : '—'} />
+            <Stat label="数据结构版本" value={SCHEMA_VERSION} />
+            <Stat label="剑诀" value={config.techniques.length} />
+            <Stat label="组合技" value={config.combos.length} />
+            <Stat label="构筑" value={config.builds.length} />
+            <Stat label="敌人" value={config.enemies.length} />
+            <Stat label="怪潮" value={config.timelines.length} />
+            <Stat label="校验" value={validation.errorCount + validation.warningCount} note={`错误 ${validation.errorCount} · 警告 ${validation.warningCount}`} />
+          </StatRow>
+
+          <div className="row wrap" style={{ marginBottom: 12 }}>
+            <button onClick={handleExport}>导出设计配置</button>
+            <button onClick={() => setShowJson((v) => !v)}>{showJson ? '隐藏 JSON' : '查看配置 JSON'}</button>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'validation' && (
+        <>
       <Panel title="内容成熟度区分">
         <div className="row wrap" style={{ gap: 16 }}>
           <div>
@@ -353,7 +416,11 @@ export function ConfigModule() {
           <Empty>选择一个比较基准后显示差异。</Empty>
         )}
       </Panel>
+        </>
+      )}
 
+      {activeTab === 'backup' && (
+        <>
       <Panel title="备份与恢复">
         <div className="muted" style={{ marginBottom: 10 }}>
           工作台内容自动保存在浏览器本地（IndexedDB）。备份文件包含全部剑诀、组合技、敌人、构筑、怪潮，
@@ -453,7 +520,11 @@ export function ConfigModule() {
           </table>
         )}
       </Panel>
+        </>
+      )}
 
+      {activeTab === 'validation' && (
+        <>
       <Panel title="与 Godot 对接的最小接口说明">
         <div className="muted" style={{ marginBottom: 8 }}>
           以下是<strong>未来独立任务</strong>接入时需要的最小信息。本轮不实现接入，也不创建虚假的完成状态。
@@ -518,6 +589,8 @@ export function ConfigModule() {
         <Panel title="当前配置 JSON">
           <CodeBlock text={JSON.stringify(snapshot(), null, 2)} maxHeight={420} />
         </Panel>
+      )}
+        </>
       )}
 
       {pendingRestore && pendingRestore.check.ok && (

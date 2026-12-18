@@ -34,13 +34,13 @@ function emptyBuild(): Build {
   };
 }
 
-export function BuildLabModule() {
+export function BuildLabModule({ focusId }: { focusId?: string } = {}) {
   const config = useLab((s) => s.config);
   const upsertBuild = useLab((s) => s.upsertBuild);
   const deleteBuild = useLab((s) => s.deleteBuild);
   const duplicateBuild = useLab((s) => s.duplicateBuild);
 
-  const [selectedId, setSelectedId] = useState<string | null>(config.builds[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? config.builds[0]?.id ?? null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [tagFilter, setTagFilter] = useState('');
   const [query, setQuery] = useState('');

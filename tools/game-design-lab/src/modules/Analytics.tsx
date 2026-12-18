@@ -1,25 +1,35 @@
+/**
+ * 战斗数据分析。
+ *
+ * 设计原则（来自 Owner 的反馈「不能要求用户先理解一堆统计图表」）：
+ *   - 没有数据时：只展示一句引导和一个导入按钮，不展示空图表。
+ *   - 有数据时：第一层只回答五个问题，条件不充分就明说。
+ *   - 详细统计（分位数、置信区间、原始数据）收进「详细数据」标签页。
+ *   - 每张图表都有中文标题、单位、样本量、适用条件和简明解读。
+ */
+
 import React, { useMemo, useState } from 'react';
-import type { ImportBatch, School, TrialRecord } from '../types/domain';
-import { SCHOOL_NAME } from '../types/domain';
-import { MODE_BASELINE, PRESET_BASELINE, INK_TRIAL_FIELDS } from '../data/gameBaseline';
+import type { ImportBatch, TrialRecord } from '../types/domain';
 import { useLab } from '../store/useLab';
 import { parseAny, toCsv, type FieldMapping } from '../lib/parsers';
 import { detectAnomalies, ANOMALY_NAME } from '../lib/anomaly';
+import { deriveConclusions, presetStats, strategyStats, type Conclusion } from '../lib/conclusions';
 import {
-  bootstrapCI,
-  groupRecords,
-  histogram,
-  mean,
-  pairedCompare,
-  quantile,
-  stdDev,
-  summarize,
-} from '../lib/stats';
+  goalSummary,
+  isComparableForTimeRanking,
+  metricDef,
+  METRICS,
+  validValues,
+  validityBreakdown,
+  describeValidity,
+  type MetricKey,
+} from '../lib/metrics';
+import { buildPairs, DIMENSION_LABEL, type CompareDimension } from '../lib/pairing';
+import { bootstrapCI, histogram, pairedCompare, summarize } from '../lib/stats';
 import {
   Callout,
   ConfirmDialog,
   Empty,
-  Field,
   Modal,
   Panel,
   Stat,
@@ -29,45 +39,12 @@ import {
 } from '../components/ui';
 import { AXIS_LABEL, AXIS_LINE, CHART_BASE, EChart, SERIES_COLORS, SPLIT_LINE } from '../components/EChart';
 
-type MetricKey = 'clear' | 'seconds' | 'damage' | 'dps' | 'lightShare' | 'heavyCasts' | 'flyingCasts';
+type Tab = 'conclusions' | 'import' | 'compare' | 'anomalies' | 'detail';
 
-const METRICS: {
-  key: MetricKey;
-  label: string;
-  unit: string;
-  note: string;
-  /** 数值更小是否算更好（清场时间越短越好；伤害越高越好）。 */
-  lowerIsBetter: boolean;
-}[] = [
-  { key: 'clear', label: '清场时间', unit: '秒', note: '仅统计已清场（clear > 0）的记录。', lowerIsBetter: true },
-  { key: 'seconds', label: '战斗秒数', unit: '秒', note: '含命中停顿。', lowerIsBetter: true },
-  { key: 'damage', label: '总有效伤害', unit: '', note: '溢出不计。', lowerIsBetter: false },
-  { key: 'dps', label: '平均 DPS', unit: '', note: '伤害 / 战斗秒数，逐条计算后取平均。', lowerIsBetter: false },
-  { key: 'lightShare', label: '普攻伤害占比', unit: '', note: '普攻伤害 / 总伤害。', lowerIsBetter: false },
-  { key: 'heavyCasts', label: '重击施放次数', unit: '次', note: '日志里是次数，不是伤害。', lowerIsBetter: false },
-  { key: 'flyingCasts', label: '飞剑施放次数', unit: '次', note: '日志里是次数，不是伤害。', lowerIsBetter: false },
-];
+const fmt = (v: number, digits = 2): string => (Number.isFinite(v) ? v.toFixed(digits) : '—');
+const pct = (v: number): string => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '—');
 
-function metricValue(r: TrialRecord, key: MetricKey): number {
-  switch (key) {
-    case 'clear':
-      return r.clear;
-    case 'seconds':
-      return r.seconds;
-    case 'damage':
-      return r.damage;
-    case 'dps':
-      return r.seconds > 0 ? r.damage / r.seconds : NaN;
-    case 'lightShare':
-      return r.damage > 0 ? r.lightDamage / r.damage : NaN;
-    case 'heavyCasts':
-      return r.heavyCasts;
-    case 'flyingCasts':
-      return r.flyingCasts;
-  }
-}
-
-export function AnalyticsModule() {
+export function AnalyticsModule({ initialTab = 'conclusions' }: { initialTab?: Tab } = {}) {
   const trials = useLab((s) => s.trials);
   const batches = useLab((s) => s.batches);
   const addImport = useLab((s) => s.addImport);
@@ -75,203 +52,73 @@ export function AnalyticsModule() {
   const clearAllTrials = useLab((s) => s.clearAllTrials);
   const markFixture = useLab((s) => s.markFixture);
 
-  const [metric, setMetric] = useState<MetricKey>('clear');
-  const [versionFilter, setVersionFilter] = useState('all');
-  const [presetFilter, setPresetFilter] = useState<string>('all');
-  const [schoolFilter, setSchoolFilter] = useState<'all' | School>('all');
-  const [modeFilter, setModeFilter] = useState<string>('all');
-  const [seedFilter, setSeedFilter] = useState<string>('all');
-  const [packFilter, setPackFilter] = useState('all');
-  const [minEnemies, setMinEnemies] = useState(0);
-  const [maxEnemies, setMaxEnemies] = useState(0);
-  const [groupBy, setGroupBy] = useState<'preset' | 'mode' | 'seed' | 'version'>('preset');
-  const [compareGroups, setCompareGroups] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [showImport, setShowImport] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [lastFailures, setLastFailures] = useState<{ line: number; text: string; reason: string }[]>([]);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
-  const versions = useMemo(() => Array.from(new Set(trials.map((t) => t.dataVersion))).sort(), [trials]);
-  const seeds = useMemo(() => Array.from(new Set(trials.map((t) => t.seed))).sort((a, b) => a - b), [trials]);
-  const packs = useMemo(() => Array.from(new Set(trials.map((t) => t.packLabel))).sort(), [trials]);
-
-  const filtered = useMemo(() => {
-    return trials.filter((r) => {
-      if (versionFilter !== 'all' && r.dataVersion !== versionFilter) return false;
-      if (presetFilter !== 'all' && String(r.preset) !== presetFilter) return false;
-      if (schoolFilter !== 'all' && !r.schools.includes(schoolFilter)) return false;
-      if (modeFilter !== 'all' && String(r.mode) !== modeFilter) return false;
-      if (seedFilter !== 'all' && String(r.seed) !== seedFilter) return false;
-      if (packFilter !== 'all' && r.packLabel !== packFilter) return false;
-      if (minEnemies > 0 && r.packSize < minEnemies) return false;
-      if (maxEnemies > 0 && r.packSize > maxEnemies) return false;
-      return true;
-    });
-  }, [trials, versionFilter, presetFilter, schoolFilter, modeFilter, seedFilter, packFilter, minEnemies, maxEnemies]);
-
-  const metricDef = METRICS.find((m) => m.key === metric)!;
-  const metricValues = useMemo(
-    () => filtered.map((r) => metricValue(r, metric)).filter((v) => Number.isFinite(v)),
-    [filtered, metric],
-  );
-  const summary = useMemo(() => summarize(metricValues), [metricValues]);
-
-  const groups = useMemo(() => {
-    const keyFn = (r: TrialRecord) => {
-      switch (groupBy) {
-        case 'preset':
-          return `${r.preset} ${r.presetName}`;
-        case 'mode':
-          return `${r.mode} ${r.modeName}`;
-        case 'seed':
-          return String(r.seed);
-        case 'version':
-          return r.dataVersion;
-      }
-    };
-    return groupRecords(filtered, keyFn);
-  }, [filtered, groupBy]);
-
-  const groupStats = useMemo(() => {
-    return Array.from(groups.entries())
-      .map(([name, list]) => {
-        const vals = list.map((r) => metricValue(r, metric)).filter((v) => Number.isFinite(v));
-        const cleared = list.filter((r) => r.clear > 0);
-        return {
-          name,
-          /** 该分组的记录总数（含指标缺失的记录）。 */
-          totalN: list.length,
-          clearedN: cleared.length,
-          successRate: list.length > 0 ? cleared.length / list.length : NaN,
-          // summarize 的 n 是「指标为有限值的有效样本数」，与 totalN 可能不同，不要覆盖。
-          ...summarize(vals),
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-  }, [groups, metric]);
-
-  const anomalies = useMemo(() => detectAnomalies(filtered), [filtered]);
-
-  const histogramChart = useMemo(() => {
-    const bins = histogram(metricValues, 14);
-    if (bins.length === 0) return null;
-    return {
-      ...CHART_BASE,
-      grid: { left: 52, right: 18, top: 26, bottom: 44 },
-      tooltip: { ...CHART_BASE.tooltip, trigger: 'axis' as const },
-      xAxis: {
-        type: 'category' as const,
-        data: bins.map((b) => b.label),
-        axisLine: AXIS_LINE,
-        axisLabel: { ...AXIS_LABEL, rotate: 30, fontSize: 10 },
-      },
-      yAxis: { type: 'value' as const, name: '记录数', axisLine: AXIS_LINE, axisLabel: AXIS_LABEL, splitLine: SPLIT_LINE },
-      series: [
-        {
-          type: 'bar' as const,
-          barWidth: '82%',
-          data: bins.map((b) => b.count),
-          itemStyle: { color: '#7fb4d9', borderRadius: [3, 3, 0, 0] },
-        },
-      ],
-    };
-  }, [metricValues]);
-
-  const groupChart = useMemo(() => {
-    if (groupStats.length === 0) return null;
-    return {
-      ...CHART_BASE,
-      grid: { left: 56, right: 18, top: 34, bottom: 56 },
-      tooltip: { ...CHART_BASE.tooltip, trigger: 'axis' as const },
-      legend: { ...CHART_BASE.legend, data: ['均值', '中位数', 'P95'] },
-      xAxis: {
-        type: 'category' as const,
-        data: groupStats.map((g) => g.name),
-        axisLine: AXIS_LINE,
-        axisLabel: { ...AXIS_LABEL, rotate: 20, fontSize: 10 },
-      },
-      yAxis: { type: 'value' as const, name: metricDef.unit, axisLine: AXIS_LINE, axisLabel: AXIS_LABEL, splitLine: SPLIT_LINE },
-      series: [
-        { name: '均值', type: 'bar' as const, barWidth: 12, data: groupStats.map((g) => round(g.mean)), itemStyle: { color: SERIES_COLORS[0] } },
-        { name: '中位数', type: 'bar' as const, barWidth: 12, data: groupStats.map((g) => round(g.p50)), itemStyle: { color: SERIES_COLORS[1] } },
-        { name: 'P95', type: 'bar' as const, barWidth: 12, data: groupStats.map((g) => round(g.p95)), itemStyle: { color: SERIES_COLORS[3] } },
-      ],
-    };
-  }, [groupStats, metricDef.unit]);
-
-  const compareResult = useMemo(() => {
-    if (compareGroups.length < 2) return null;
-    const selected = groupStats.filter((g) => compareGroups.includes(g.name));
-    if (selected.length < 2) return null;
-    const a = selected[0];
-    const b = selected[1];
-    // 配对：按（种子, 预设）对齐
-    const listA = groups.get(a.name) ?? [];
-    const listB = groups.get(b.name) ?? [];
-    const key = (r: TrialRecord) => `${r.seed}|${r.preset}`;
-    const mapB = new Map(listB.map((r) => [key(r), r]));
-    const va: number[] = [];
-    const vb: number[] = [];
-    for (const r of listA) {
-      const other = mapB.get(key(r));
-      if (!other) continue;
-      const x = metricValue(r, metric);
-      const y = metricValue(other, metric);
-      if (Number.isFinite(x) && Number.isFinite(y)) {
-        va.push(x);
-        vb.push(y);
-      }
-    }
-    if (va.length < 2) return { a, b, paired: null };
-    return {
-      a,
-      b,
-      paired: pairedCompare(va, vb, { seed: 20261218, lowerIsBetter: metricDef.lowerIsBetter }),
-    };
-  }, [compareGroups, groupStats, groups, metric, metricDef.lowerIsBetter]);
+  const fixtureCount = trials.filter((t) => t.isFixture).length;
 
   const handleFiles = async (files: FileList | null, isFixture: boolean) => {
     if (!files) return;
+    let imported = 0;
+    let failed = 0;
+    const notices: string[] = [];
     for (const file of Array.from(files)) {
       try {
         const text = await file.text();
         const result = parseAny(text, file.name, { isFixture });
+        if (result.records.length === 0) {
+          failed++;
+          const reason = result.batch.warnings[0] ?? '没有找到可导入的战斗记录';
+          notices.push(`${file.name}：${reason}`);
+          continue;
+        }
         addImport(result.batch, result.records);
+        imported += result.records.length;
         setLastFailures(result.failures);
+        if (result.batch.warnings.length > 0) {
+          notices.push(`${file.name}：${result.batch.warnings.slice(0, 2).join('；')}`);
+        }
       } catch (e) {
-        alert(`导入 ${file.name} 失败：${(e as Error).message}`);
+        failed++;
+        notices.push(`${file.name}：读取失败（${(e as Error).message}）`);
       }
     }
+    setImportNotice(
+      [
+        imported > 0 ? `成功导入 ${imported} 条记录。` : '',
+        failed > 0 ? `${failed} 个文件没有导入。` : '',
+        ...notices,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+    if (imported > 0) setActiveTab('conclusions');
   };
 
-  const realCount = trials.filter((t) => !t.isFixture).length;
-  const fixtureCount = trials.filter((t) => t.isFixture).length;
+  /* ───── 没有数据时的引导 ───── */
+  if (trials.length === 0) {
+    return (
+      <div className="analytics-empty">
+        <h1>战斗分析</h1>
+        <p className="lead">导入一次战斗测试结果，看看不同流派的表现。</p>
+        <button className="primary large" onClick={() => setShowImport(true)}>
+          导入测试结果
+        </button>
+        <p className="muted" style={{ marginTop: 16 }}>
+          支持的文件：批量平衡输出（balance.csv）、INK TRIAL 日志（.log）、CSV、JSON。
+          文件来自游戏的自动化测试，在 GitHub Actions 的构建产物里可以下载。
+        </p>
+        {importNotice && <Callout kind="warn">{importNotice}</Callout>}
+        {showImport && <ImportDialog onClose={() => setShowImport(false)} onFiles={handleFiles} />}
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <h1>战斗数据分析中心</h1>
-          <p className="desc">
-            导入并分析批量战斗模拟数据。支持 INK TRIAL 日志、批量平衡输出（balance.csv）、CSV、JSON、JSONL。
-            未知字段原样保留，缺失字段明确提示，单行错误不会导致整个导入失败。
-          </p>
-        </div>
-        <div className="actions">
-          <button className="primary" onClick={() => setShowImport(true)}>
-            导入数据
-          </button>
-          <button disabled={trials.length === 0} onClick={() => downloadText('trials.csv', toCsv(trials), 'text/csv;charset=utf-8')}>
-            导出 CSV
-          </button>
-          <button disabled={trials.length === 0} onClick={() => downloadText('trials.json', JSON.stringify(trials, null, 2))}>
-            导出 JSON
-          </button>
-          <button className="danger" disabled={trials.length === 0} onClick={() => setConfirmClear(true)}>
-            清空数据
-          </button>
-        </div>
-      </div>
-
       {fixtureCount > 0 && (
         <Callout kind="warn">
           <strong>当前包含 {fixtureCount} 条测试夹具数据。</strong>
@@ -282,371 +129,24 @@ export function AnalyticsModule() {
         </Callout>
       )}
 
-      {trials.length === 0 ? (
-        <>
-          <Empty>还没有导入任何数据。</Empty>
-          <Panel title="INK TRIAL 日志格式">
-            <div className="muted" style={{ marginBottom: 8 }}>
-              当前游戏的自动测试会输出如下格式的行（来源：InkSmoke.cs:245）：
-            </div>
-            <pre className="mono" style={{ background: 'var(--bg-0)', padding: 8, borderRadius: 4, fontSize: 11, color: 'var(--text-2)', overflow: 'auto' }}>
-              {`INK TRIAL seed=20261217 ticks=312 preset=1 mode=0 kills=100 seconds=4.63 clear=4.63 damage=5820 light=5820 heavy=0 flying=0`}
-            </pre>
-            <table className="data" style={{ marginTop: 8 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: 110 }}>字段</th>
-                  <th>说明</th>
-                </tr>
-              </thead>
-              <tbody>
-                {INK_TRIAL_FIELDS.map((f) => (
-                  <tr key={f.key}>
-                    <td className="mono">{f.key}</td>
-                    <td>{f.note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <Callout kind="warn">
-              <strong>注意：</strong>
-              <span className="mono">heavy</span> 和 <span className="mono">flying</span> 是<strong>施放次数</strong>，不是伤害。
-              只有 <span className="mono">light</span> 是伤害值。因此「各技能伤害占比」只能算到普攻这一项。
-            </Callout>
-          </Panel>
-        </>
-      ) : (
-        <>
-          <Panel title="筛选">
-            <div className="form-grid">
-              <Field label="指标">
-                <select value={metric} onChange={(e) => setMetric(e.target.value as MetricKey)}>
-                  {METRICS.map((m) => (
-                    <option key={m.key} value={m.key}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="分组方式">
-                <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}>
-                  <option value="preset">按构筑（预设）</option>
-                  <option value="mode">按操作策略</option>
-                  <option value="seed">按随机种子</option>
-                  <option value="version">按数据版本</option>
-                </select>
-              </Field>
-              <Field label="数据版本">
-                <select value={versionFilter} onChange={(e) => setVersionFilter(e.target.value)}>
-                  <option value="all">全部（{versions.length}）</option>
-                  {versions.map((v) => (
-                    <option key={v} value={v}>{v}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="构筑（预设）">
-                <select value={presetFilter} onChange={(e) => setPresetFilter(e.target.value)}>
-                  <option value="all">全部</option>
-                  {PRESET_BASELINE.map((p) => (
-                    <option key={p.preset} value={String(p.preset)}>
-                      {p.preset} {p.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="门派">
-                <select value={schoolFilter} onChange={(e) => setSchoolFilter(e.target.value as typeof schoolFilter)}>
-                  <option value="all">全部</option>
-                  {Object.entries(SCHOOL_NAME).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="操作策略">
-                <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}>
-                  <option value="all">全部</option>
-                  {MODE_BASELINE.map((m) => (
-                    <option key={m.mode} value={String(m.mode)}>
-                      {m.mode} {m.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="随机种子">
-                <select value={seedFilter} onChange={(e) => setSeedFilter(e.target.value)}>
-                  <option value="all">全部（{seeds.length}）</option>
-                  {seeds.map((s) => (
-                    <option key={s} value={String(s)}>{s}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="敌群">
-                <select value={packFilter} onChange={(e) => setPackFilter(e.target.value)}>
-                  <option value="all">全部</option>
-                  {packs.map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="敌人数下限（0 = 不限）">
-                <input type="number" value={minEnemies} onChange={(e) => setMinEnemies(Number(e.target.value))} />
-              </Field>
-              <Field label="敌人数上限（0 = 不限）">
-                <input type="number" value={maxEnemies} onChange={(e) => setMaxEnemies(Number(e.target.value))} />
-              </Field>
-            </div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <span className="muted">
-                筛选后 <span className="num">{filtered.length}</span> / {trials.length} 条记录
-              </span>
-              <span className="grow" />
-              <button
-                className="small ghost"
-                onClick={() => {
-                  setVersionFilter('all');
-                  setPresetFilter('all');
-                  setSchoolFilter('all');
-                  setModeFilter('all');
-                  setSeedFilter('all');
-                  setPackFilter('all');
-                  setMinEnemies(0);
-                  setMaxEnemies(0);
-                }}
-              >
-                清除筛选
-              </button>
-            </div>
-          </Panel>
-
-          <StatRow>
-            <Stat label="记录数" value={filtered.length} note={`真实 ${realCount} · 夹具 ${fixtureCount}`} />
-            <Stat label={`${metricDef.label} 均值`} value={fmt(summary.mean)} note={metricDef.unit} />
-            <Stat label="中位数 P50" value={fmt(summary.p50)} />
-            <Stat label="P95" value={fmt(summary.p95)} />
-            <Stat label="P99" value={fmt(summary.p99)} />
-            <Stat label="标准差" value={fmt(summary.std)} />
-            <Stat
-              label="成功率"
-              value={filtered.length ? `${((filtered.filter((r) => r.clear > 0).length / filtered.length) * 100).toFixed(1)}%` : '—'}
-              note="clear > 0"
-            />
-            <Stat
-              label="平均有效伤害"
-              value={fmt(mean(filtered.map((r) => r.damage)))}
-            />
-          </StatRow>
-
-          <Callout kind="info">
-            <strong>统计说明。</strong>样本 {summary.n} 条。指标「{metricDef.label}」：{metricDef.note}
-            {anomalies.missingFields.length > 0 && ` 数据缺失：${anomalies.missingFields.join('、')}。`}
-            {' '}分位数使用线性插值（与 R type 7 一致）。
-          </Callout>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
-            {histogramChart && (
-              <Panel title={`${metricDef.label}分布`}>
-                <EChart option={histogramChart} height={240} />
-              </Panel>
-            )}
-            {groupChart && (
-              <Panel title={`按${groupBy === 'preset' ? '构筑' : groupBy === 'mode' ? '策略' : groupBy === 'seed' ? '种子' : '版本'}对照`}>
-                <EChart option={groupChart} height={240} />
-              </Panel>
-            )}
-          </div>
-
-          <Panel title="分组统计">
-            <div style={{ overflowX: 'auto' }}>
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th>分组</th>
-                    <th className="num">记录数</th>
-                    <th className="num">有效样本</th>
-                    <th className="num">已清场</th>
-                    <th className="num">成功率</th>
-                    <th className="num">均值</th>
-                    <th className="num">标准差</th>
-                    <th className="num">P50</th>
-                    <th className="num">P95</th>
-                    <th className="num">P99</th>
-                    <th className="num">最小</th>
-                    <th className="num">最大</th>
-                    <th style={{ width: 70 }}>对照</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {groupStats.map((g) => (
-                    <tr key={g.name}>
-                      <td>{g.name}</td>
-                      <td className="num">{g.totalN}</td>
-                      <td className="num">{g.n}</td>
-                      <td className="num">{g.clearedN}</td>
-                      <td className="num">{Number.isFinite(g.successRate) ? `${(g.successRate * 100).toFixed(0)}%` : '—'}</td>
-                      <td className="num">{fmt(g.mean)}</td>
-                      <td className="num">{fmt(g.std)}</td>
-                      <td className="num">{fmt(g.p50)}</td>
-                      <td className="num">{fmt(g.p95)}</td>
-                      <td className="num">{fmt(g.p99)}</td>
-                      <td className="num">{fmt(g.min)}</td>
-                      <td className="num">{fmt(g.max)}</td>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={compareGroups.includes(g.name)}
-                          onChange={(e) => {
-                            if (e.target.checked) setCompareGroups([...compareGroups, g.name]);
-                            else setCompareGroups(compareGroups.filter((x) => x !== g.name));
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="muted" style={{ marginTop: 6, fontSize: 11 }}>
-              勾选两行可进行配对比较。P95 / P99 在样本量小于 20 时不可靠，请结合样本数判断。
-            </div>
-          </Panel>
-
-          {compareResult && (
-            <Panel title={`并排对照：${compareResult.a.name} vs ${compareResult.b.name}`}>
-              {compareResult.paired ? (
-                <>
-                  <div className="stat-row">
-                    <Stat label="配对样本" value={compareResult.paired.n} note="按（种子, 预设）对齐" />
-                    <Stat label="平均差值" value={fmt(compareResult.paired.meanDiff)} note={`${compareResult.a.name} − ${compareResult.b.name}`} />
-                    <Stat label="差值标准差" value={fmt(compareResult.paired.stdDiff)} />
-                    <Stat
-                      label="95% 置信区间"
-                      value={`[${fmt(compareResult.paired.ci.lower)}, ${fmt(compareResult.paired.ci.upper)}]`}
-                      note="自助法百分位"
-                    />
-                    <Stat
-                      label={compareResult.paired.lowerIsBetter ? 'A 更快' : 'A 更高'}
-                      value={compareResult.paired.aBetter}
-                      note={`B ${compareResult.paired.lowerIsBetter ? '更快' : '更高'} ${compareResult.paired.bBetter} · 持平 ${compareResult.paired.ties}`}
-                    />
-                  </div>
-                  <Callout kind="info">
-                    <strong>统计方法：</strong>按（种子, 预设）配对后计算差值，置信区间使用非参数自助法
-                    （{compareResult.paired.ci.resamples} 次重采样，百分位法）。
-                    配对能减少种子间差异带来的噪声。
-                    <div style={{ marginTop: 4 }}>
-                      <strong>可能的偏差：</strong>
-                      {metricDef.key === 'clear' ? '未清场记录不参与配对，可能造成选择性偏差。' : ''}
-                      样本量小时置信区间会很宽。
-                    </div>
-                  </Callout>
-                </>
-              ) : (
-                <Empty>两组之间没有足够的可配对样本（按种子与预设对齐后不足 2 组）。</Empty>
-              )}
-            </Panel>
-          )}
-
-          <Panel title="不同随机种子的结果差异">
-            <SeedVariance records={filtered} />
-          </Panel>
-
-          <Panel title="组合技首次触发时间 / 承伤 / 积压">
-            <div className="muted">
-              {anomalies.missingFields.length === 0 ? (
-                '数据中包含这些字段。'
-              ) : (
-                <>
-                  当前数据<strong>缺少</strong>：{anomalies.missingFields.join('、')}。
-                  这些指标需要游戏侧扩展日志输出后才能分析。
-                  <div style={{ marginTop: 4 }}>
-                    现有 INK TRIAL 日志只导出：种子、帧数、预设、策略、击杀、战斗秒数、清场秒数、总伤害、普攻伤害、重击次数、飞剑次数。
-                  </div>
-                </>
-              )}
-            </div>
-          </Panel>
-
-          <Panel title={`异常检测（${anomalies.anomalies.length}）`}>
-            <div className="muted" style={{ marginBottom: 8 }}>{anomalies.dataNote}</div>
-            {anomalies.anomalies.length === 0 ? (
-              <Empty>当前筛选范围内没有检测到异常。</Empty>
-            ) : (
-              anomalies.anomalies.map((a) => (
-                <div key={a.id} className={`callout ${a.severity === 'high' ? 'err' : a.severity === 'medium' ? 'warn' : 'info'}`}>
-                  <div className="row wrap">
-                    <span className={`tag ${a.severity === 'high' ? 'err' : a.severity === 'medium' ? 'warn' : 'info'}`}>
-                      {a.severity === 'high' ? '高' : a.severity === 'medium' ? '中' : '低'}
-                    </span>
-                    <span className="tag">{ANOMALY_NAME[a.kind]}</span>
-                    <strong>{a.title}</strong>
-                  </div>
-                  <div style={{ marginTop: 4 }}>{a.detail}</div>
-                  <div className="dim" style={{ marginTop: 4 }}>
-                    <div>样本数量：{a.sampleSize}</div>
-                    <div>测试条件：{a.conditions}</div>
-                    <div>数据缺失：{a.missing}</div>
-                    <div>统计方法：{a.method}</div>
-                    <div>可能的偏差：{a.bias}</div>
-                    <div>复现条件：{a.reproduction}</div>
-                  </div>
-                </div>
-              ))
-            )}
-          </Panel>
-
-          <Panel title={`导入批次（${batches.length}）`} tight>
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>文件</th>
-                  <th style={{ width: 90 }}>格式</th>
-                  <th style={{ width: 120 }}>数据版本</th>
-                  <th className="num" style={{ width: 80 }}>记录</th>
-                  <th className="num" style={{ width: 80 }}>失败行</th>
-                  <th className="num" style={{ width: 80 }}>警告</th>
-                  <th style={{ width: 80 }}>类型</th>
-                  <th style={{ width: 150 }}>导入时间</th>
-                  <th style={{ width: 70 }}>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batches.map((b) => (
-                  <tr key={b.id}>
-                    <td className="ellipsis" style={{ maxWidth: 260 }} title={b.fileName}>{b.fileName}</td>
-                    <td>{b.format}</td>
-                    <td className="mono">{b.dataVersion}</td>
-                    <td className="num">{b.recordCount}</td>
-                    <td className="num">{b.errorLines}</td>
-                    <td className="num">{b.warnings.length}</td>
-                    <td>{b.isFixture ? <span className="tag warn">测试数据</span> : <span className="tag ok">真实</span>}</td>
-                    <td className="num">{new Date(b.importedAt).toLocaleString('zh-CN')}</td>
-                    <td>
-                      <button className="small ghost" onClick={() => removeBatch(b.id)}>移除</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Panel>
-
-          {lastFailures.length > 0 && (
-            <Panel title={`最近一次导入的失败行（${lastFailures.length}）`}>
-              <div className="muted" style={{ marginBottom: 6 }}>
-                这些行被跳过，其余数据正常导入。
-              </div>
-              {lastFailures.slice(0, 20).map((f, i) => (
-                <div className="issue" key={i}>
-                  <span className="tag err">行 {f.line}</span>
-                  <div>
-                    <div className="msg">{f.reason}</div>
-                    <div className="meta">{f.text}</div>
-                  </div>
-                </div>
-              ))}
-            </Panel>
-          )}
-        </>
+      {importNotice && (
+        <Callout kind={importNotice.includes('没有导入') ? 'warn' : 'ok'}>{importNotice}</Callout>
       )}
+
+      {activeTab === 'conclusions' && <ConclusionsTab records={trials} onGo={setActiveTab} />}
+      {activeTab === 'import' && (
+        <ImportTab
+          batches={batches}
+          trials={trials}
+          onImport={() => setShowImport(true)}
+          onRemove={removeBatch}
+          onClear={() => setConfirmClear(true)}
+          lastFailures={lastFailures}
+        />
+      )}
+      {activeTab === 'compare' && <CompareTab records={trials} />}
+      {activeTab === 'anomalies' && <AnomaliesTab records={trials} />}
+      {activeTab === 'detail' && <DetailTab records={trials} />}
 
       {showImport && <ImportDialog onClose={() => setShowImport(false)} onFiles={handleFiles} />}
 
@@ -666,73 +166,693 @@ export function AnalyticsModule() {
   );
 }
 
-function round(v: number): number {
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-}
+/* ───────────────────────── 结论（默认页） ───────────────────────── */
 
-function fmt(v: number): string {
-  if (!Number.isFinite(v)) return '—';
-  return Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(2);
-}
+function ConclusionsTab({ records, onGo }: { records: TrialRecord[]; onGo: (t: Tab) => void }) {
+  const conclusions = useMemo(() => deriveConclusions(records), [records]);
+  const goals = useMemo(() => goalSummary(records), [records]);
+  const presets = useMemo(() => presetStats(records), [records]);
+  const strategies = useMemo(() => strategyStats(records), [records]);
 
-/* ───── 种子差异 ───── */
-function SeedVariance({ records }: { records: TrialRecord[] }) {
-  const bySeed = useMemo(() => {
-    const cleared = records.filter((r) => r.clear > 0);
-    const map = new Map<number, number[]>();
-    for (const r of cleared) {
-      const list = map.get(r.seed);
-      if (list) list.push(r.clear);
-      else map.set(r.seed, [r.clear]);
-    }
-    return Array.from(map.entries())
-      .map(([seed, vals]) => ({ seed, n: vals.length, mean: mean(vals), median: quantile(vals, 0.5), std: stdDev(vals) }))
-      .sort((a, b) => a.seed - b.seed);
-  }, [records]);
-
-  const chart = useMemo(() => {
-    if (bySeed.length === 0) return null;
+  const presetChart = useMemo(() => {
+    const rows = presets.filter((p) => p.successN > 0);
+    if (rows.length < 2) return null;
     return {
       ...CHART_BASE,
-      grid: { left: 56, right: 18, top: 30, bottom: 44 },
+      grid: { left: 56, right: 18, top: 34, bottom: 48 },
       tooltip: { ...CHART_BASE.tooltip, trigger: 'axis' as const },
-      legend: { ...CHART_BASE.legend, data: ['均值', '中位数'] },
       xAxis: {
         type: 'category' as const,
-        data: bySeed.map((s) => String(s.seed)),
+        data: rows.map((r) => r.name),
         axisLine: AXIS_LINE,
-        axisLabel: { ...AXIS_LABEL, rotate: 20, fontSize: 10 },
+        axisLabel: { ...AXIS_LABEL, fontSize: 11 },
       },
-      yAxis: { type: 'value' as const, name: '清场秒数', axisLine: AXIS_LINE, axisLabel: AXIS_LABEL, splitLine: SPLIT_LINE },
+      yAxis: {
+        type: 'value' as const,
+        name: '秒（越低越好）',
+        axisLine: AXIS_LINE,
+        axisLabel: AXIS_LABEL,
+        splitLine: SPLIT_LINE,
+      },
       series: [
-        { name: '均值', type: 'bar' as const, barWidth: 14, data: bySeed.map((s) => round(s.mean)), itemStyle: { color: SERIES_COLORS[0] } },
-        { name: '中位数', type: 'bar' as const, barWidth: 14, data: bySeed.map((s) => round(s.median)), itemStyle: { color: SERIES_COLORS[1] } },
+        {
+          name: '平均清场时间',
+          type: 'bar' as const,
+          barWidth: 28,
+          data: rows.map((r) => Number(r.meanTime.toFixed(2))),
+          itemStyle: { color: SERIES_COLORS[0], borderRadius: [3, 3, 0, 0] },
+        },
       ],
     };
-  }, [bySeed]);
+  }, [presets]);
 
-  if (bySeed.length === 0) return <Empty>没有已清场的记录。</Empty>;
-
-  const allVals = records.filter((r) => r.clear > 0).map((r) => r.clear);
-  const ci = bootstrapCI(allVals, { resamples: 2000, seed: 20261218 });
+  const strategyChart = useMemo(() => {
+    const rows = strategies.filter((s) => s.n > 0);
+    if (rows.length < 2) return null;
+    return {
+      ...CHART_BASE,
+      grid: { left: 56, right: 18, top: 34, bottom: 48 },
+      tooltip: { ...CHART_BASE.tooltip, trigger: 'axis' as const },
+      xAxis: {
+        type: 'category' as const,
+        data: rows.map((r) => r.name),
+        axisLine: AXIS_LINE,
+        axisLabel: { ...AXIS_LABEL, fontSize: 11, rotate: rows.length > 5 ? 20 : 0 },
+      },
+      yAxis: {
+        type: 'value' as const,
+        name: '成功率（越高越好）',
+        axisLine: AXIS_LINE,
+        axisLabel: {
+          ...AXIS_LABEL,
+          formatter: (v: number) => `${Math.round(v * 100)}%`,
+        },
+        splitLine: SPLIT_LINE,
+      },
+      series: [
+        {
+          name: '清场成功率',
+          type: 'bar' as const,
+          barWidth: 28,
+          data: rows.map((r) => Number(r.successRate.toFixed(4))),
+          itemStyle: { color: SERIES_COLORS[4], borderRadius: [3, 3, 0, 0] },
+        },
+      ],
+    };
+  }, [strategies]);
 
   return (
     <div>
-      {chart && <EChart option={chart} height={230} />}
-      <div className="stat-row" style={{ marginTop: 8 }}>
-        <Stat label="种子数" value={bySeed.length} />
-        <Stat label="已清场样本" value={allVals.length} />
-        <Stat label="95% 置信区间" value={`[${fmt(ci.lower)}, ${fmt(ci.upper)}]`} note={`自助法 ${ci.resamples} 次`} />
+      <div className="page-head">
+        <div>
+          <h1>分析结论</h1>
+          <p className="desc">先看结论。每条结论下面都有依据、样本量和适用条件。</p>
+        </div>
       </div>
-      <div className="muted" style={{ marginTop: 8, fontSize: 11 }}>
-        置信区间使用非参数自助法（百分位法），因为清场时间分布通常偏态，正态假设不可靠。
-        随机数种子固定为 20261218，结果可复现。
+
+      <StatRow>
+        <Stat label="总对局数" value={records.length} />
+        <Stat
+          label="清场成功率"
+          value={pct(goals.clear.successRate)}
+          note={`${goals.clear.successN} / ${goals.clear.n} 局`}
+        />
+        <Stat
+          label="首领击杀率"
+          value={goals.boss.n > 0 ? pct(goals.boss.successRate) : '无样本'}
+          note={goals.boss.n > 0 ? `${goals.boss.successN} / ${goals.boss.n} 局` : '缺少首领场景'}
+        />
+        <Stat
+          label="生存成功率"
+          value={goals.survive.n > 0 ? pct(goals.survive.successRate) : '无样本'}
+          note={goals.survive.n > 0 ? `${goals.survive.successN} / ${goals.survive.n} 局` : '缺少生存场景'}
+        />
+        <Stat label="阵亡率" value={pct(goals.deathRate)} />
+        <Stat label="超时率" value={pct(goals.timeoutRate)} />
+      </StatRow>
+
+      <div className="conclusion-list">
+        {conclusions.map((c) => (
+          <ConclusionCard key={c.id} c={c} onGo={onGo} />
+        ))}
+      </div>
+
+      <div className="chart-pair">
+        {presetChart && (
+          <Panel title="构筑表现对比">
+            <EChart option={presetChart} height={230} />
+            <p className="chart-note">
+              只统计清场成功的对局，共 {presets.reduce((s, p) => s + p.successN, 0)} 局。
+              失败的局不参与用时计算。柱子越矮说明清场越快。
+            </p>
+          </Panel>
+        )}
+        {strategyChart && (
+          <Panel title="操作策略对比">
+            <EChart option={strategyChart} height={230} />
+            <p className="chart-note">
+              共 {strategies.reduce((s, p) => s + p.n, 0)} 局。柱子越高说明成功率越高。
+            </p>
+          </Panel>
+        )}
       </div>
     </div>
   );
 }
 
-/* ───── 导入对话框 ───── */
+function ConclusionCard({ c, onGo }: { c: Conclusion; onGo: (t: Tab) => void }) {
+  const [showBasis, setShowBasis] = useState(false);
+  const kindLabel = c.kind === 'answer' ? '有结论' : c.kind === 'warning' ? '需注意' : '数据不足';
+  return (
+    <div className={`conclusion ${c.kind}`}>
+      <div className="conclusion-head">
+        <span className="conclusion-q">{c.question}</span>
+        <Tag kind={c.kind === 'answer' ? 'ok' : c.kind === 'warning' ? 'warn' : ''}>{kindLabel}</Tag>
+      </div>
+      <div className="conclusion-a">{c.answer}</div>
+      <div className="conclusion-meta">
+        样本 {c.sampleSize} 局 · {c.conditions}
+      </div>
+
+      {showBasis && (
+        <div className="conclusion-basis">
+          <div>{c.basis}</div>
+          {c.suggestions.length > 0 && (
+            <div style={{ marginTop: 6 }}>
+              <strong>建议进一步测试：</strong>
+              <ul>
+                {c.suggestions.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="conclusion-actions">
+        <button className="small ghost" onClick={() => setShowBasis((v) => !v)}>
+          {showBasis ? '收起依据' : '查看依据'}
+        </button>
+        {c.links.map((l) => (
+          <button key={l.target} className="small ghost" onClick={() => onGo(l.target)}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── 构筑对比 ───────────────────────── */
+
+function CompareTab({ records }: { records: TrialRecord[] }) {
+  const [dimension, setDimension] = useState<CompareDimension>('preset');
+  const [metric, setMetric] = useState<MetricKey>('clear');
+  const [groupA, setGroupA] = useState<string>('');
+  const [groupB, setGroupB] = useState<string>('');
+
+  const groups = useMemo(() => {
+    const map = new Map<string, TrialRecord[]>();
+    for (const r of records) {
+      let key: string;
+      switch (dimension) {
+        case 'preset':
+          key = String(r.preset);
+          break;
+        case 'strategy':
+          key = r.strategy ?? r.modeName;
+          break;
+        case 'version':
+          key = r.dataVersion;
+          break;
+        case 'scene':
+          key = r.scene ?? r.packLabel;
+          break;
+      }
+      const list = map.get(key);
+      if (list) list.push(r);
+      else map.set(key, [r]);
+    }
+    return map;
+  }, [records, dimension]);
+
+  const labelOf = (key: string): string => {
+    if (dimension === 'preset') {
+      const sample = groups.get(key)?.[0];
+      return sample ? `${key} ${sample.presetName}` : key;
+    }
+    return key;
+  };
+
+  const keys = Array.from(groups.keys()).sort();
+
+  const result = useMemo(() => {
+    if (!groupA || !groupB || groupA === groupB) return null;
+    const a = groups.get(groupA) ?? [];
+    const b = groups.get(groupB) ?? [];
+    return buildPairs(a, b, metric, dimension);
+  }, [groups, groupA, groupB, metric, dimension]);
+
+  const cmp = useMemo(() => {
+    if (!result || !result.usable) return null;
+    return pairedCompare(result.a, result.b, {
+      lowerIsBetter: metricDef(metric).lowerIsBetter,
+      seed: 20261218,
+    });
+  }, [result, metric]);
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>构筑对比</h1>
+          <p className="desc">
+            在相同实验条件下比较两组设计。只有随机种子、场景等条件都一致时，差异才可能来自设计本身。
+          </p>
+        </div>
+      </div>
+
+      <Panel title="比较设置">
+        <div className="form-grid">
+          <label className="field">
+            <span className="field-label">比较什么</span>
+            <select
+              value={dimension}
+              onChange={(e) => {
+                setDimension(e.target.value as CompareDimension);
+                setGroupA('');
+                setGroupB('');
+              }}
+            >
+              {(Object.keys(DIMENSION_LABEL) as CompareDimension[]).map((d) => (
+                <option key={d} value={d}>{DIMENSION_LABEL[d]}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">比较指标</span>
+            <select value={metric} onChange={(e) => setMetric(e.target.value as MetricKey)}>
+              {METRICS.map((m) => (
+                <option key={m.key} value={m.key}>{m.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">A 组</span>
+            <select value={groupA} onChange={(e) => setGroupA(e.target.value)}>
+              <option value="">请选择</option>
+              {keys.map((k) => (
+                <option key={k} value={k}>{labelOf(k)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">B 组</span>
+            <select value={groupB} onChange={(e) => setGroupB(e.target.value)}>
+              <option value="">请选择</option>
+              {keys.map((k) => (
+                <option key={k} value={k}>{labelOf(k)}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {result && (
+          <Callout kind="info">
+            <strong>当前比较条件：</strong>
+            {result.conditions.join('、')}，只让{DIMENSION_LABEL[dimension].replace('不同', '')}不同。
+            <div style={{ marginTop: 4 }}>{result.plan.rationale}</div>
+          </Callout>
+        )}
+      </Panel>
+
+      {!groupA || !groupB ? (
+        <Empty>选择 A 组和 B 组后显示比较结果。</Empty>
+      ) : groupA === groupB ? (
+        <Empty>A 组和 B 组不能相同。</Empty>
+      ) : !result ? null : (
+        <>
+          <StatRow>
+            <Stat label="A 组原始样本" value={result.rawA} />
+            <Stat label="B 组原始样本" value={result.rawB} />
+            <Stat label="有效配对" value={result.pairs} note="双方条件完全一致的样本对" />
+            <Stat label="A 组未配对" value={result.unpairedA} />
+            <Stat label="B 组未配对" value={result.unpairedB} />
+            <Stat label="重复样本排除" value={result.duplicateExcluded} />
+          </StatRow>
+
+          {result.exclusions.length > 0 && (
+            <Panel title="排除原因">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>原因</th>
+                    <th className="num">数量</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.exclusions.map((e, i) => (
+                    <tr key={i}>
+                      <td>{e.reason}</td>
+                      <td className="num">{e.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Panel>
+          )}
+
+          {(result.duplicatesA.length > 0 || result.duplicatesB.length > 0) && (
+            <Callout kind="warn">
+              <strong>发现重复样本。</strong>
+              同一实验条件运行了多次，无法确定该用哪一条，这些样本已全部排除。
+              {result.duplicatesA.length > 0 && <div>A 组：{result.duplicatesA.length} 组重复</div>}
+              {result.duplicatesB.length > 0 && <div>B 组：{result.duplicatesB.length} 组重复</div>}
+            </Callout>
+          )}
+
+          {result.selectionBias && (
+            <Callout kind="warn">
+              <strong>选择性偏差：</strong>
+              {result.selectionBias}
+            </Callout>
+          )}
+
+          {!result.usable ? (
+            <Callout kind="err">
+              <strong>无法进行比较。</strong>
+              {result.unusableReason}
+            </Callout>
+          ) : cmp ? (
+            <Panel title="配对比较结果">
+              <StatRow>
+                <Stat label="配对样本" value={cmp.n} />
+                <Stat
+                  label="平均差值"
+                  value={fmt(cmp.meanDiff)}
+                  note={`A − B（${metricDef(metric).unit}）`}
+                />
+                <Stat
+                  label="95% 置信区间"
+                  value={`[${fmt(cmp.ci.lower)}, ${fmt(cmp.ci.upper)}]`}
+                  note={cmp.ci.lower > 0 || cmp.ci.upper < 0 ? '不跨 0，差异可靠' : '跨过 0，差异可能只是波动'}
+                />
+                <Stat
+                  label={cmp.lowerIsBetter ? 'A 更快' : 'A 更高'}
+                  value={cmp.aBetter}
+                  note={`B ${cmp.lowerIsBetter ? '更快' : '更高'} ${cmp.bBetter} · 持平 ${cmp.ties}`}
+                />
+              </StatRow>
+              <p className="muted">
+                配对能消除种子之间的差异。置信区间用自助法（{cmp.ci.resamples} 次重采样）计算，
+                因为清场时间分布通常偏态，正态假设不可靠。区间跨过 0 说明差异可能只是随机波动。
+              </p>
+            </Panel>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── 异常样本 ───────────────────────── */
+
+function AnomaliesTab({ records }: { records: TrialRecord[] }) {
+  const report = useMemo(() => detectAnomalies(records), [records]);
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>异常样本</h1>
+          <p className="desc">自动检测到的可疑情况。每条都写明样本量、条件、方法和可能的偏差。</p>
+        </div>
+      </div>
+      <p className="muted">{report.dataNote}</p>
+      {report.anomalies.length === 0 ? (
+        <Empty>当前数据没有检测到异常。</Empty>
+      ) : (
+        report.anomalies.map((a) => (
+          <div
+            key={a.id}
+            className={`callout ${a.severity === 'high' ? 'err' : a.severity === 'medium' ? 'warn' : 'info'}`}
+          >
+            <div className="row wrap">
+              <span className={`tag ${a.severity === 'high' ? 'err' : a.severity === 'medium' ? 'warn' : 'info'}`}>
+                {a.severity === 'high' ? '高' : a.severity === 'medium' ? '中' : '低'}
+              </span>
+              <span className="tag">{ANOMALY_NAME[a.kind]}</span>
+              <strong>{a.title}</strong>
+            </div>
+            <div style={{ marginTop: 4 }}>{a.detail}</div>
+            <div className="dim" style={{ marginTop: 4, fontSize: 12 }}>
+              <div>样本数量：{a.sampleSize}</div>
+              <div>测试条件：{a.conditions}</div>
+              <div>统计方法：{a.method}</div>
+              <div>可能的偏差：{a.bias}</div>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── 详细数据（专家用） ───────────────────────── */
+
+function DetailTab({ records }: { records: TrialRecord[] }) {
+  const [metric, setMetric] = useState<MetricKey>('clear');
+  const [sceneFilter, setSceneFilter] = useState('all');
+  const [showRaw, setShowRaw] = useState(false);
+
+  const scenes = useMemo(() => Array.from(new Set(records.map((r) => r.scene ?? r.packLabel))).sort(), [records]);
+  const filtered = useMemo(
+    () => (sceneFilter === 'all' ? records : records.filter((r) => (r.scene ?? r.packLabel) === sceneFilter)),
+    [records, sceneFilter],
+  );
+
+  const def = metricDef(metric);
+  const values = useMemo(() => validValues(filtered, metric), [filtered, metric]);
+  const summary = useMemo(() => summarize(values), [values]);
+  const breakdown = useMemo(() => validityBreakdown(filtered, metric), [filtered, metric]);
+  const ci = useMemo(() => bootstrapCI(values, { resamples: 2000, seed: 20261218 }), [values]);
+
+  const histChart = useMemo(() => {
+    const bins = histogram(values, 14);
+    if (bins.length === 0) return null;
+    return {
+      ...CHART_BASE,
+      grid: { left: 52, right: 18, top: 26, bottom: 44 },
+      tooltip: { ...CHART_BASE.tooltip, trigger: 'axis' as const },
+      xAxis: {
+        type: 'category' as const,
+        data: bins.map((b) => b.label),
+        axisLine: AXIS_LINE,
+        axisLabel: { ...AXIS_LABEL, rotate: 30, fontSize: 10 },
+      },
+      yAxis: {
+        type: 'value' as const,
+        name: '对局数',
+        axisLine: AXIS_LINE,
+        axisLabel: AXIS_LABEL,
+        splitLine: SPLIT_LINE,
+      },
+      series: [
+        {
+          type: 'bar' as const,
+          barWidth: '82%',
+          data: bins.map((b) => b.count),
+          itemStyle: { color: '#7fb4d9', borderRadius: [3, 3, 0, 0] },
+        },
+      ],
+    };
+  }, [values]);
+
+  const comparable = isComparableForTimeRanking(filtered);
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>详细数据</h1>
+          <p className="desc">分位数、标准差、置信区间与原始记录。给需要核对数字的人看。</p>
+        </div>
+        <div className="actions">
+          <button onClick={() => downloadText('trials.csv', toCsv(records), 'text/csv;charset=utf-8')}>导出 CSV</button>
+          <button onClick={() => downloadText('trials.json', JSON.stringify(records, null, 2))}>导出 JSON</button>
+        </div>
+      </div>
+
+      <Panel title="筛选">
+        <div className="form-grid">
+          <label className="field">
+            <span className="field-label">指标</span>
+            <select value={metric} onChange={(e) => setMetric(e.target.value as MetricKey)}>
+              {METRICS.map((m) => (
+                <option key={m.key} value={m.key}>{m.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">场景</span>
+            <select value={sceneFilter} onChange={(e) => setSceneFilter(e.target.value)}>
+              <option value="all">全部（{scenes.length}）</option>
+              {scenes.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="muted" style={{ marginTop: 8 }}>{def.plain}</p>
+      </Panel>
+
+      {!comparable && metric === 'clear' && (
+        <Callout kind="warn">
+          <strong>当前筛选范围混合了不同类型的场景。</strong>
+          首领战的「击杀用时」和生存战的「存活时长」与清场时间不是一回事，
+          混在一起统计没有意义。请在上方按场景筛选。
+        </Callout>
+      )}
+
+      <Callout kind="info">{describeValidity(breakdown, metric)}</Callout>
+
+      <StatRow>
+        <Stat label="有效样本" value={summary.n} note={`共 ${filtered.length} 局`} />
+        <Stat label="均值" value={fmt(summary.mean)} note={def.unit} />
+        <Stat label="标准差" value={fmt(summary.std)} />
+        <Stat label="P50 中位数" value={fmt(summary.p50)} />
+        <Stat label="P95" value={fmt(summary.p95)} />
+        <Stat label="P99" value={fmt(summary.p99)} />
+        <Stat label="最小" value={fmt(summary.min)} />
+        <Stat label="最大" value={fmt(summary.max)} />
+        <Stat label="95% 置信区间" value={`[${fmt(ci.lower)}, ${fmt(ci.upper)}]`} note="自助法" />
+      </StatRow>
+
+      {summary.n < 20 && (
+        <Callout kind="warn">
+          有效样本只有 {summary.n} 个。P95 / P99 在样本量小于 20 时不可靠，请结合样本数判断。
+        </Callout>
+      )}
+
+      {histChart && (
+        <Panel title={`${def.label}分布`}>
+          <EChart option={histChart} height={240} />
+        </Panel>
+      )}
+
+      <Panel title="原始记录">
+        <button className="small" onClick={() => setShowRaw((v) => !v)}>
+          {showRaw ? '收起' : `展开前 ${Math.min(filtered.length, 200)} 条记录`}
+        </button>
+        {showRaw && (
+          <div style={{ overflowX: 'auto', marginTop: 8 }}>
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>种子</th>
+                  <th>构筑</th>
+                  <th>策略</th>
+                  <th>场景</th>
+                  <th>结局</th>
+                  <th className="num">战斗秒数</th>
+                  <th className="num">清场秒数</th>
+                  <th className="num">击杀</th>
+                  <th className="num">伤害</th>
+                  <th className="num">承伤</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.slice(0, 200).map((r, i) => (
+                  <tr key={i}>
+                    <td className="num">{r.seed}</td>
+                    <td>{r.presetName}</td>
+                    <td>{r.strategy ?? r.modeName}</td>
+                    <td>{r.scene ?? r.packLabel}</td>
+                    <td>{r.end ?? (r.clear > 0 ? 'clear' : '未知')}</td>
+                    <td className="num">{fmt(r.seconds)}</td>
+                    <td className="num">{r.clear > 0 ? fmt(r.clear) : '—'}</td>
+                    <td className="num">{r.kills}</td>
+                    <td className="num">{fmt(r.damage, 0)}</td>
+                    <td className="num">{typeof r.taken === 'number' ? fmt(r.taken, 0) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {filtered.length > 200 && (
+              <p className="dim">只显示前 200 条，共 {filtered.length} 条。导出 CSV 可查看全部。</p>
+            )}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/* ───────────────────────── 数据导入 ───────────────────────── */
+
+function ImportTab({
+  batches,
+  trials,
+  onImport,
+  onRemove,
+  onClear,
+  lastFailures,
+}: {
+  batches: ImportBatch[];
+  trials: TrialRecord[];
+  onImport: () => void;
+  onRemove: (id: string) => void;
+  onClear: () => void;
+  lastFailures: { line: number; text: string; reason: string }[];
+}) {
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>数据导入</h1>
+          <p className="desc">已导入 {trials.length} 条记录，来自 {batches.length} 个批次。</p>
+        </div>
+        <div className="actions">
+          <button className="primary" onClick={onImport}>导入测试结果</button>
+          <button className="danger" onClick={onClear}>清空全部数据</button>
+        </div>
+      </div>
+
+      <Panel title={`导入批次（${batches.length}）`} tight>
+        <table className="data">
+          <thead>
+            <tr>
+              <th>文件</th>
+              <th>格式</th>
+              <th>游戏提交</th>
+              <th>运行编号</th>
+              <th className="num">记录</th>
+              <th className="num">失败行</th>
+              <th>类型</th>
+              <th>导入时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {batches.map((b) => (
+              <tr key={b.id}>
+                <td className="ellipsis" style={{ maxWidth: 240 }} title={b.fileName}>{b.fileName}</td>
+                <td>{b.format}</td>
+                <td className="mono">{b.runIdentity?.gameCommit?.slice(0, 7) ?? '未知'}</td>
+                <td className="mono">{b.runIdentity?.actionsRunId ?? '—'}</td>
+                <td className="num">{b.recordCount}</td>
+                <td className="num">{b.errorLines}</td>
+                <td>{b.isFixture ? <span className="tag warn">测试数据</span> : <span className="tag ok">真实</span>}</td>
+                <td className="num">{new Date(b.importedAt).toLocaleString('zh-CN')}</td>
+                <td>
+                  <button className="small ghost" onClick={() => onRemove(b.id)}>移除</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Panel>
+
+      {lastFailures.length > 0 && (
+        <Panel title={`最近一次导入的失败行（${lastFailures.length}）`}>
+          <div className="muted" style={{ marginBottom: 6 }}>这些行被跳过，其余数据正常导入。</div>
+          {lastFailures.slice(0, 20).map((f, i) => (
+            <div className="issue" key={i}>
+              <span className="tag err">行 {f.line}</span>
+              <div>
+                <div className="msg">{f.reason}</div>
+                <div className="meta">{f.text}</div>
+              </div>
+            </div>
+          ))}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── 导入对话框 ───────────────────────── */
+
 function ImportDialog({
   onClose,
   onFiles,
@@ -741,43 +861,32 @@ function ImportDialog({
   onFiles: (files: FileList | null, isFixture: boolean) => void;
 }) {
   const [isFixture, setIsFixture] = useState(false);
-  const [mappingText, setMappingText] = useState('');
-  const [mappingError, setMappingError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   return (
-    <Modal
-      title="导入战斗数据"
-      onClose={onClose}
-      footer={<button onClick={onClose}>关闭</button>}
-    >
-      <Callout kind="info">
-        支持四种格式：<strong>INK TRIAL 日志</strong>（.log / .txt）、<strong>CSV</strong>、<strong>JSON</strong>、<strong>JSONL</strong>。
-        格式会根据文件名和内容自动识别。
-      </Callout>
+    <Modal title="导入战斗数据" onClose={onClose} footer={<button onClick={onClose}>关闭</button>}>
+      <p style={{ marginTop: 0 }}>
+        支持<strong>批量平衡输出</strong>（balance.csv）、<strong>INK TRIAL 日志</strong>（.log / .txt）、
+        <strong>CSV</strong>、<strong>JSON</strong>。格式会自动识别。
+      </p>
 
-      <Callout kind="ok">
-        <strong>批量平衡输出（balance schema 2）可以直接导入。</strong>
-        拖入 <span className="mono">balance.csv</span> 或 <span className="mono">balance-example.json</span> 即可，
-        承伤、空放率、冷却闲置、首次组合技时间等字段会被识别。
-        空单元格保持为「没有发生」，不会被填成 0；
-        <span className="mono">fixture</span> 列为 1 的行会自动标记为夹具数据。
-        汇总文件（balance-summary.json / anomalies.json / run-manifest.json）会被识别并拒绝。
-      </Callout>
-
-      <Field label="数据类型">
-        <label className="row" style={{ margin: 0 }}>
-          <input type="checkbox" checked={isFixture} onChange={(e) => setIsFixture(e.target.checked)} />
-          <span style={{ color: 'var(--text-1)' }}>这是测试夹具数据（不是真实游戏运行结果）</span>
-        </label>
-        <div className="hint">
-          勾选后，导入的数据会在所有页面明确标注为「测试数据」，并且不会被当作真实结果使用。
-        </div>
-      </Field>
-
-      <div className="section-title">选择文件</div>
-      <div className="row wrap">
+      <div
+        className={`dropzone${dragging ? ' active' : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          onFiles(e.dataTransfer.files, isFixture);
+          onClose();
+        }}
+      >
+        <p>把文件拖到这里</p>
         <label className="btn primary">
-          选择文件导入
+          或者选择文件
           <input
             type="file"
             multiple
@@ -792,29 +901,22 @@ function ImportDialog({
         </label>
       </div>
 
-      <div className="section-title">字段映射（可选）</div>
-      <Field
-        label="源字段名 → 标准字段名"
-        hint="每行一条，格式：源字段=标准字段。用于把自定义 CSV 表头映射到标准字段。"
-        error={mappingError ?? undefined}
-      >
-        <textarea
-          className="mono"
-          placeholder={'seed_value=seed\nbuild_id=preset\nstrategy=mode'}
-          value={mappingText}
-          onChange={(e) => {
-            setMappingText(e.target.value);
-            setMappingError(null);
-          }}
-        />
-      </Field>
-      <div className="muted" style={{ fontSize: 11 }}>
-        标准字段：seed、ticks、preset、mode、kills、seconds、clear、damage、light、heavy、flying、
-        packSize、packLabel、gameVersion、taken、deathTime、comboFirstTime、backlogPeak。
-        未识别的字段会原样保留在记录的 extra 中。
+      <label className="row" style={{ margin: '12px 0 0' }}>
+        <input type="checkbox" checked={isFixture} onChange={(e) => setIsFixture(e.target.checked)} />
+        <span>这是测试夹具数据（不是真实游戏运行结果）</span>
+      </label>
+      <div className="hint">
+        勾选后，导入的数据会在所有页面标注为「测试数据」，不会被当作真实结果使用。
       </div>
+
+      <Callout kind="info">
+        <strong>怎么拿到这些文件？</strong>
+        游戏的自动化测试会在 GitHub Actions 里产出 <span className="mono">balance.csv</span>。
+        在仓库的 Actions 页面找到带 <span className="mono">[ink-balance]</span> 的运行，
+        下载名为 <span className="mono">ink-balance</span> 的构建产物即可。
+      </Callout>
     </Modal>
   );
 }
 
-export type { FieldMapping, ImportBatch };
+export type { FieldMapping };

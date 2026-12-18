@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { ValidationIssue } from '../types/domain';
 import type { ValidationResult } from '../lib/validation';
-import type { ModuleKey } from '../App';
+import type { PageKey } from '../lib/nav';
 import { Segmented, Empty } from './ui';
 
 const SCOPE_LABEL: Record<ValidationIssue['scope'], string> = {
@@ -19,13 +19,13 @@ const SEVERITY_LABEL: Record<ValidationIssue['severity'], string> = {
   info: '提示',
 };
 
-const SCOPE_TO_MODULE: Record<ValidationIssue['scope'], ModuleKey> = {
-  technique: 'techniques',
-  combo: 'techniques',
-  build: 'builds',
-  enemy: 'enemies',
-  wave: 'waves',
-  config: 'config',
+const SCOPE_TO_PAGE: Record<ValidationIssue['scope'], PageKey> = {
+  technique: 'tech-list',
+  combo: 'tech-combos',
+  build: 'tech-builds',
+  enemy: 'enemy-list',
+  wave: 'wave-editor',
+  config: 'more-config',
 };
 
 export function ValidationPanel({
@@ -33,7 +33,7 @@ export function ValidationPanel({
   onNavigate,
 }: {
   result: ValidationResult;
-  onNavigate?: (m: ModuleKey) => void;
+  onNavigate?: (p: PageKey) => void;
 }) {
   const [severity, setSeverity] = useState<'all' | ValidationIssue['severity']>('all');
   const [scope, setScope] = useState<'all' | ValidationIssue['scope']>('all');
@@ -108,7 +108,7 @@ export function ValidationPanel({
                       href="#/"
                       onClick={(e) => {
                         e.preventDefault();
-                        onNavigate(SCOPE_TO_MODULE[i.scope]);
+                        onNavigate(SCOPE_TO_PAGE[i.scope]);
                       }}
                     >
                       前往

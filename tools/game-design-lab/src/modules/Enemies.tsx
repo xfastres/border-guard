@@ -67,15 +67,25 @@ function emptyEnemy(): Enemy {
   };
 }
 
-export function EnemiesModule() {
+export function EnemiesModule({
+  filterTier,
+  focusId,
+}: {
+  /**
+   * 只展示某一类敌人。
+   * 'boss' 只看首领；'non-boss' 看普通与精英（首领设计单独一页）。
+   */
+  filterTier?: Enemy['tier'] | 'non-boss';
+  focusId?: string;
+} = {}) {
   const config = useLab((s) => s.config);
   const upsertEnemy = useLab((s) => s.upsertEnemy);
   const deleteEnemy = useLab((s) => s.deleteEnemy);
   const duplicateEnemy = useLab((s) => s.duplicateEnemy);
 
-  const [selectedId, setSelectedId] = useState<string | null>(config.enemies[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? config.enemies[0]?.id ?? null);
   const [query, setQuery] = useState('');
-  const [tierFilter, setTierFilter] = useState<'all' | Enemy['tier']>('all');
+  const [tierFilter, setTierFilter] = useState<'all' | Enemy['tier'] | 'non-boss'>(filterTier ?? 'all');
   const [roleFilter, setRoleFilter] = useState<'all' | TacticalRole>('all');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
@@ -87,7 +97,8 @@ export function EnemiesModule() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return config.enemies.filter((e) => {
-      if (tierFilter !== 'all' && e.tier !== tierFilter) return false;
+      if (tierFilter === 'non-boss' && e.tier === 'boss') return false;
+      if (tierFilter !== 'all' && tierFilter !== 'non-boss' && e.tier !== tierFilter) return false;
       if (roleFilter !== 'all' && !e.roles.includes(roleFilter)) return false;
       if (!q) return true;
       return (

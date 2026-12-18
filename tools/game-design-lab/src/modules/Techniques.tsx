@@ -80,15 +80,22 @@ function emptyTechnique(): Technique {
   };
 }
 
-export function TechniquesModule() {
+export function TechniquesModule({
+  initialTab = 'list',
+  focusId,
+}: {
+  initialTab?: Tab;
+  /** 从首页或其他页面跳转时要定位到的剑诀 ID。 */
+  focusId?: string;
+} = {}) {
   const config = useLab((s) => s.config);
   const upsertTechnique = useLab((s) => s.upsertTechnique);
   const deleteTechnique = useLab((s) => s.deleteTechnique);
   const duplicateTechnique = useLab((s) => s.duplicateTechnique);
   const replaceConfig = useLab((s) => s.replaceConfig);
 
-  const [tab, setTab] = useState<Tab>('list');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? null);
   const [query, setQuery] = useState('');
   const [schoolFilter, setSchoolFilter] = useState<'all' | School>('all');
   const [rarityFilter, setRarityFilter] = useState<'all' | Rarity>('all');
@@ -218,33 +225,45 @@ export function TechniquesModule() {
 
   return (
     <div>
+      {/* 标签页切换已由顶部二级导航承担，这里不再重复。 */}
       <div className="page-head">
         <div>
-          <h1>剑谱与技能设计器</h1>
+          <h1>
+            {tab === 'list'
+              ? '我的剑诀'
+              : tab === 'combos'
+                ? '组合技'
+                : tab === 'linkage'
+                  ? '进化关系与技能联动'
+                  : '动作槽装配'}
+          </h1>
           <p className="desc">
-            候选设计，不等于已确认的正式游戏内容。修改会立即反映到触发链分析、构筑实验室和配置校验。
-            已实现的真实数值见「已实现基线」。
+            {tab === 'list'
+              ? '点一行开始编辑。这里的内容都是候选设计，不等于已确认的正式游戏内容。'
+              : tab === 'combos'
+                ? '两派或三派同时出现时触发的招式。'
+                : '剑诀之间的触发关系与进阶路径。'}
           </p>
-        </div>
-        <div className="actions">
-          <button className={tab === 'list' ? 'active' : ''} onClick={() => setTab('list')}>
-            剑诀列表
-          </button>
-          <button className={tab === 'slots' ? 'active' : ''} onClick={() => setTab('slots')}>
-            动作槽装配
-          </button>
-          <button className={tab === 'linkage' ? 'active' : ''} onClick={() => setTab('linkage')}>
-            技能联动
-          </button>
-          <button className={tab === 'combos' ? 'active' : ''} onClick={() => setTab('combos')}>
-            组合技
-          </button>
         </div>
       </div>
 
       {tab === 'list' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'start' }}>
-          <div style={{ minWidth: 0 }}>
+        selected ? (
+          /* 选中剑诀后全宽显示编辑器：左侧参数、右侧实时预览。列表折叠到顶部。 */
+          <div>
+            <div className="row" style={{ marginBottom: 12 }}>
+              <button className="small" onClick={() => setSelectedId(null)}>
+                ← 返回剑诀列表
+              </button>
+              <span className="grow" />
+              <span className="dim" style={{ fontSize: 12 }}>
+                共 {config.techniques.length} 张剑诀
+              </span>
+            </div>
+            <TechniqueEditor technique={selected} />
+          </div>
+        ) : (
+          <div>
             <Panel
               title={`剑诀（${filtered.length} / ${config.techniques.length}）`}
               actions={
@@ -329,23 +348,16 @@ export function TechniquesModule() {
                     <thead>
                       <tr>
                         <SortableTh field="name" current={sort.field} dir={sort.dir} onSort={sort.toggle}>
-                          名称
+                          剑诀
                         </SortableTh>
                         <SortableTh field="school" current={sort.field} dir={sort.dir} onSort={sort.toggle} className="nowrap">
                           门派
                         </SortableTh>
-                        <SortableTh field="rarity" current={sort.field} dir={sort.dir} onSort={sort.toggle} className="nowrap">
-                          品质
-                        </SortableTh>
                         <SortableTh field="slots" current={sort.field} dir={sort.dir} onSort={sort.toggle} className="nowrap">
-                          槽位
+                          作用动作
                         </SortableTh>
-                        <th className="nowrap">原型</th>
-                        <SortableTh field="level" current={sort.field} dir={sort.dir} onSort={sort.toggle} className="num nowrap">
-                          等级
-                        </SortableTh>
+                        <th>效果</th>
                         <th className="nowrap">状态</th>
-                        <th className="nowrap">检查</th>
                         <th style={{ width: 96 }}>操作</th>
                       </tr>
                     </thead>
@@ -359,9 +371,8 @@ export function TechniquesModule() {
                             onClick={() => setSelectedId(t.id)}
                             style={{ cursor: 'pointer' }}
                           >
-                            <td>
-                              <div>{t.name || <span className="dim">未命名</span>}</div>
-                              <div className="id">{t.id}</div>
+                            <td style={{ minWidth: 120 }}>
+                              <div className="tech-name">{t.name || <span className="dim">未命名</span>}</div>
                             </td>
                             <td>
                               <span className="tag-list">
@@ -371,9 +382,6 @@ export function TechniquesModule() {
                               </span>
                             </td>
                             <td>
-                              <RarityTag rarity={t.rarity} />
-                            </td>
-                            <td>
                               <span className="tag-list">
                                 {t.slots.length === 0 && <span className="tag err">无槽位</span>}
                                 {t.slots.map((s) => (
@@ -381,24 +389,19 @@ export function TechniquesModule() {
                                 ))}
                               </span>
                             </td>
-                            <td>
-                              <Tag>{ARCHETYPE_NAME[t.archetype]}</Tag>
+                            <td className="tech-effect">
+                              {t.description || <span className="dim">还没有写效果说明</span>}
+                              {iss && iss.err > 0 && <span className="tag err" style={{ marginLeft: 6 }}>有错误</span>}
                             </td>
-                            <td className="num">{t.level}</td>
                             <td>
-                              <StatusTag status={t.status} />
-                            </td>
-                            <td className="nowrap">
-                              {iss && iss.err > 0 && <span className="tag err">错误 {iss.err}</span>}
-                              {iss && iss.warn > 0 && <span className="tag warn">警告 {iss.warn}</span>}
-                              {iss && iss.err === 0 && iss.warn === 0 && <span className="tag ok">通过</span>}
+                              <RarityTag rarity={t.rarity} />
                             </td>
                             <td onClick={(e) => e.stopPropagation()}>
                               <div className="row" style={{ gap: 3 }}>
-                                <button className="small ghost" onClick={() => handleDuplicate(t.id)} title="复制">
+                                <button className="small ghost" onClick={() => handleDuplicate(t.id)} title="复制这张剑诀">
                                   复制
                                 </button>
-                                <button className="small ghost" onClick={() => setConfirmDelete(t.id)} title="删除">
+                                <button className="small ghost" onClick={() => setConfirmDelete(t.id)} title="删除这张剑诀">
                                   删除
                                 </button>
                               </div>
@@ -412,22 +415,7 @@ export function TechniquesModule() {
               )}
             </Panel>
           </div>
-
-          <div className="side" style={{ width: 400 }}>
-            {selected ? (
-              <TechniqueEditor technique={selected} />
-            ) : (
-              <Empty>
-                在左侧选择一张剑诀进行编辑。
-                <div style={{ marginTop: 8 }}>
-                  <button className="primary small" onClick={handleCreate}>
-                    + 新建剑诀
-                  </button>
-                </div>
-              </Empty>
-            )}
-          </div>
-        </div>
+        )
       )}
 
       {tab === 'slots' && (

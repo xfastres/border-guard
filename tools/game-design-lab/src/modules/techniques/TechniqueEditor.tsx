@@ -15,6 +15,7 @@ import { SLOT_BASELINE } from '../../data/gameBaseline';
 import { useLab } from '../../store/useLab';
 import { checkSatisfiable } from '../../lib/triggerGraph';
 import { Field, MultiToggle, NumberInput, SchoolTag, Tag } from '../../components/ui';
+import { MechanismPreview } from './MechanismPreview';
 
 const ARCHETYPES = Object.keys(ARCHETYPE_NAME) as Archetype[];
 const TRIGGERS = Object.keys(TRIGGER_NAME) as Technique['triggerEvent'][];
@@ -63,6 +64,12 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
   const upsert = useLab((s) => s.upsertTechnique);
   const allTechniques = useLab((s) => s.config.techniques);
   const [refFilter, setRefFilter] = useState('');
+  /**
+   * 渐进式披露。
+   * 默认只展示最关键的参数；专业字段收在折叠块里。
+   * 熟练用户可以切到「完整编辑」直接看全部。
+   */
+  const [mode, setMode] = useState<'simple' | 'full'>('simple');
 
   const update = (patch: Partial<Technique>) => {
     upsert({ ...technique, ...patch });
@@ -80,14 +87,27 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
   }, [allTechniques, technique.id, refFilter]);
 
   const slotBaseline = (slot: string) => SLOT_BASELINE.find((s) => s.slot === slot);
+  const isFull = mode === 'full';
 
   return (
-    <div>
+    <div className="tech-editor">
+      <div className="tech-editor-form">
       <div className="row" style={{ marginBottom: 10 }}>
         <span style={{ fontWeight: 600, fontSize: 14 }}>{technique.name || '未命名剑诀'}</span>
-        <span className="id mono dim">{technique.id}</span>
         <span className="grow" />
         <SchoolTags schools={technique.schools} />
+      </div>
+
+      <div className="row" style={{ marginBottom: 10, gap: 6 }}>
+        <button className={mode === 'simple' ? 'active small' : 'small'} onClick={() => setMode('simple')}>
+          关键参数
+        </button>
+        <button className={mode === 'full' ? 'active small' : 'small'} onClick={() => setMode('full')}>
+          完整编辑
+        </button>
+        <span className="dim" style={{ fontSize: 11 }}>
+          {mode === 'simple' ? '只显示这张剑诀最常调整的参数。' : '显示全部字段，包括技术信息。'}
+        </span>
       </div>
 
       {satisfiableError && (
@@ -97,16 +117,8 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
         </div>
       )}
 
-      <div className="section-title">基础</div>
+      <div className="section-title">这张剑诀是什么</div>
       <div className="form-grid">
-        <Field label="唯一 ID" hint="小写字母、数字、连字符。修改会断开引用。">
-          <input
-            className={/^[a-z0-9][a-z0-9-]{1,63}$/.test(technique.id) ? '' : 'invalid'}
-            value={technique.id}
-            readOnly
-            title="ID 创建后不可修改"
-          />
-        </Field>
         <Field label="中文名称">
           <input
             className={technique.name.trim() ? '' : 'invalid'}
@@ -114,43 +126,7 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
             onChange={(e) => update({ name: e.target.value })}
           />
         </Field>
-        <Field label="主门派">
-          <select value={technique.school} onChange={(e) => update({ school: e.target.value as Technique['school'] })}>
-            {SCHOOLS.map((s) => (
-              <option key={s} value={s}>
-                {SCHOOL_NAME[s]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="品质">
-          <select value={technique.rarity} onChange={(e) => update({ rarity: e.target.value as Technique['rarity'] })}>
-            {Object.entries(RARITY_NAME).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="等级" hint="从 1 开始。">
-          <NumberInput value={technique.level} min={1} max={9} onChange={(v) => update({ level: v })} />
-        </Field>
-        <Field label="内容状态">
-          <select value={technique.status} onChange={(e) => update({ status: e.target.value as Technique['status'] })}>
-            <option value="candidate">候选设计</option>
-            <option value="implemented">已实现</option>
-            <option value="future">未来机制</option>
-          </select>
-        </Field>
-        <Field label="所属门派（可多选）" full hint="基础剑诀只能一个门派；组合技需要多个。">
-          <MultiToggle
-            options={SCHOOLS}
-            value={technique.schools}
-            labels={SCHOOL_NAME}
-            onChange={(next) => update({ schools: next.length > 0 ? next : [technique.school] })}
-          />
-        </Field>
-        <Field label="机制原型" full hint="决定下方显示哪些数值字段。">
+        <Field label="机制类型" hint="决定这张剑诀做什么，也决定下方显示哪些参数。">
           <select value={technique.archetype} onChange={(e) => update({ archetype: e.target.value as Archetype })}>
             {ARCHETYPES.map((a) => (
               <option key={a} value={a}>
@@ -159,9 +135,17 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
             ))}
           </select>
         </Field>
+        <Field label="玩家看到的说明" full hint="用一句话说清效果。列表页会显示这句话。">
+          <textarea
+            rows={2}
+            value={technique.description}
+            placeholder="例如：普通攻击命中后，剑影会沿原路返回，再次攻击经过的敌人。"
+            onChange={(e) => update({ description: e.target.value })}
+          />
+        </Field>
       </div>
 
-      <div className="section-title">动作槽</div>
+      <div className="section-title">作用动作</div>
       <div className="col">
         {ACTION_SLOTS.map((slot) => {
           const base = slotBaseline(slot);
@@ -189,9 +173,27 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
         {technique.slots.length === 0 && <div className="callout warn">没有指定动作槽，该剑诀无法装配。</div>}
       </div>
 
-      <div className="section-title">触发</div>
+      <div className="section-title">关键参数</div>
       <div className="form-grid">
-        <Field label="触发事件">
+        {relevantFields.map((f) => {
+          const meta = FIELD_META[f];
+          if (!meta) return null;
+          return (
+            <Field key={f} label={meta.label} hint={meta.hint}>
+              <NumberInput
+                value={technique[f as keyof Technique] as number}
+                min={meta.min}
+                step={meta.step}
+                onChange={(v) => update({ [f]: v } as Partial<Technique>)}
+              />
+            </Field>
+          );
+        })}
+      </div>
+
+      <div className="section-title">什么时候触发</div>
+      <div className="form-grid">
+        <Field label="触发时机">
           <select value={technique.triggerEvent} onChange={(e) => update({ triggerEvent: e.target.value as Technique['triggerEvent'] })}>
             {TRIGGERS.map((t) => (
               <option key={t} value={t}>
@@ -200,22 +202,16 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
             ))}
           </select>
         </Field>
-        <Field label="触发条件">
-          <select
-            value={technique.triggerCondition}
-            onChange={(e) => update({ triggerCondition: e.target.value as Technique['triggerCondition'] })}
-          >
-            {CONDITIONS.map((c) => (
-              <option key={c} value={c}>
-                {CONDITION_NAME[c]}
-              </option>
-            ))}
-          </select>
+        <Field label="触发概率" hint="0 到 1。1 表示每次都触发。">
+          <NumberInput
+            value={technique.triggerChance}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(v) => update({ triggerChance: v })}
+          />
         </Field>
-        <Field label="触发概率" hint="0~1。1 表示必定触发。">
-          <NumberInput value={technique.triggerChance} min={0} max={1} step={0.05} onChange={(v) => update({ triggerChance: v })} />
-        </Field>
-        <Field label="内置冷却（秒）" hint="限制同一剑诀的重复触发。">
+        <Field label="内置冷却（秒）" hint="触发一次后，至少等这么久才能再次触发。0 表示没有冷却。">
           <NumberInput
             value={technique.loopGuard.cooldown}
             min={0}
@@ -223,214 +219,198 @@ export function TechniqueEditor({ technique }: { technique: Technique }) {
             onChange={(v) => update({ loopGuard: { ...technique.loopGuard, cooldown: v } })}
           />
         </Field>
-        <Field label="单次出招触发上限" hint="0 表示不限。复制 / 协攻 / 扩散类必须设置。">
-          <NumberInput
-            value={technique.loopGuard.maxPerCast}
-            min={0}
-            step={1}
-            onChange={(v) => update({ loopGuard: { ...technique.loopGuard, maxPerCast: v } })}
-          />
-        </Field>
-        <Field label="循环约束">
-          <div className="col" style={{ gap: 4 }}>
-            <label className="row" style={{ margin: 0 }}>
-              <input
-                type="checkbox"
-                checked={technique.loopGuard.consumesResource}
-                onChange={(e) => update({ loopGuard: { ...technique.loopGuard, consumesResource: e.target.checked } })}
-              />
-              <span style={{ color: 'var(--text-1)' }}>每次触发消耗资源</span>
-            </label>
-            <label className="row" style={{ margin: 0 }}>
-              <input
-                type="checkbox"
-                checked={technique.loopGuard.allowBackEdge}
-                onChange={(e) => update({ loopGuard: { ...technique.loopGuard, allowBackEdge: e.target.checked } })}
-              />
-              <span style={{ color: 'var(--text-1)' }}>允许被自己的上游再次触发</span>
-            </label>
-          </div>
-        </Field>
       </div>
 
-      <div className="section-title">
-        数值
-        <span className="dim" style={{ fontWeight: 400 }}>
-          按「{ARCHETYPE_NAME[technique.archetype]}」原型显示相关字段
-        </span>
-      </div>
-      <div className="form-grid">
-        {relevantFields.map((key) => {
-          const meta = FIELD_META[key];
-          if (!meta) return null;
-          return (
-            <Field key={key} label={meta.label} hint={meta.hint}>
+      {/* ───── 以下是专业信息，默认折叠 ───── */}
+      {!isFull && (
+        <div className="tech-more">
+          <button className="small ghost" onClick={() => setMode('full')}>
+            展开更多参数、触发条件、进阶设计与技术信息
+          </button>
+        </div>
+      )}
+
+      {isFull && (
+        <>
+          <div className="section-title">触发条件</div>
+          <div className="form-grid">
+            <Field label="附加条件" hint="触发时机之外还需要满足的条件。">
+              <select
+                value={technique.triggerCondition}
+                onChange={(e) => update({ triggerCondition: e.target.value as Technique['triggerCondition'] })}
+              >
+                {CONDITIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {CONDITION_NAME[c]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="单次出招最多触发" hint="0 表示不限。">
               <NumberInput
-                value={technique[key as keyof Technique] as number}
-                min={meta.min}
-                step={meta.step}
-                onChange={(v) => update({ [key]: v } as Partial<Technique>)}
+                value={technique.loopGuard.maxPerCast}
+                min={0}
+                step={1}
+                onChange={(v) => update({ loopGuard: { ...technique.loopGuard, maxPerCast: v } })}
               />
             </Field>
-          );
-        })}
-      </div>
-      <details className="disclosure">
-        <summary>显示全部数值字段</summary>
-        <div className="form-grid">
-          {Object.entries(FIELD_META)
-            .filter(([k]) => !relevantFields.includes(k))
-            .map(([key, meta]) => (
-              <Field key={key} label={meta.label} hint={meta.hint}>
-                <NumberInput
-                  value={technique[key as keyof Technique] as number}
-                  min={meta.min}
-                  step={meta.step}
-                  onChange={(v) => update({ [key]: v } as Partial<Technique>)}
+            <Field label="触发是否消耗资源">
+              <label className="row" style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={technique.loopGuard.consumesResource}
+                  onChange={(e) => update({ loopGuard: { ...technique.loopGuard, consumesResource: e.target.checked } })}
+                />
+                <span>消耗剑意 / 层数 / 充能</span>
+              </label>
+            </Field>
+            <Field label="允许被触发方反向触发">
+              <label className="row" style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={technique.loopGuard.allowBackEdge}
+                  onChange={(e) => update({ loopGuard: { ...technique.loopGuard, allowBackEdge: e.target.checked } })}
+                />
+                <span>允许（可能造成循环）</span>
+              </label>
+            </Field>
+          </div>
+
+          <div className="section-title">全部数值</div>
+          <div className="form-grid">
+            {Object.entries(FIELD_META)
+              .filter(([f]) => !relevantFields.includes(f))
+              .map(([f, meta]) => (
+                <Field key={f} label={meta.label} hint={meta.hint}>
+                  <NumberInput
+                    value={technique[f as keyof Technique] as number}
+                    min={meta.min}
+                    step={meta.step}
+                    onChange={(v) => update({ [f]: v } as Partial<Technique>)}
+                  />
+                </Field>
+              ))}
+          </div>
+
+          <div className="section-title">门派与品质</div>
+          <div className="form-grid">
+            <Field label="主门派">
+              <select value={technique.school} onChange={(e) => update({ school: e.target.value as Technique['school'] })}>
+                {SCHOOLS.map((s) => (
+                  <option key={s} value={s}>
+                    {SCHOOL_NAME[s]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="品质">
+              <select value={technique.rarity} onChange={(e) => update({ rarity: e.target.value as Technique['rarity'] })}>
+                {Object.entries(RARITY_NAME).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="等级" hint="从 1 开始。">
+              <NumberInput value={technique.level} min={1} max={9} onChange={(v) => update({ level: v })} />
+            </Field>
+            <Field label="内容状态">
+              <select value={technique.status} onChange={(e) => update({ status: e.target.value as Technique['status'] })}>
+                <option value="candidate">候选设计</option>
+                <option value="implemented">已实现</option>
+                <option value="future">未来机制</option>
+              </select>
+            </Field>
+            <Field label="所属门派（可多选）" full hint="基础剑诀只能一个门派；组合技需要多个。">
+              <MultiToggle
+                options={SCHOOLS}
+                value={technique.schools}
+                labels={SCHOOL_NAME}
+                onChange={(next) => update({ schools: next.length > 0 ? next : [technique.school] })}
+              />
+            </Field>
+          </div>
+
+          <div className="section-title">演出与音效</div>
+          <div className="form-grid">
+            <Field label="运动形态">
+              <select
+                value={technique.visual.motion}
+                onChange={(e) => update({ visual: { ...technique.visual, motion: e.target.value as Technique['visual']['motion'] } })}
+              >
+                {MOTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {MOTION_NAME[m]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="演出描述">
+              <input
+                value={technique.visual.description}
+                onChange={(e) => update({ visual: { ...technique.visual, description: e.target.value } })}
+              />
+            </Field>
+            <Field label="是否遮挡主角或预警">
+              <label className="row" style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={technique.visual.occludesHero}
+                  onChange={(e) => update({ visual: { ...technique.visual, occludesHero: e.target.checked } })}
+                />
+                <span>会遮挡</span>
+              </label>
+            </Field>
+            <Field label="音效描述">
+              <input value={technique.audio} onChange={(e) => update({ audio: e.target.value })} />
+            </Field>
+          </div>
+
+          <div className="section-title">设计意图与风险</div>
+          <div className="col">
+            <Field label="设计目的">
+              <textarea
+                rows={2}
+                value={technique.designIntent}
+                onChange={(e) => update({ designIntent: e.target.value })}
+              />
+            </Field>
+            <Field label="风险说明">
+              <textarea rows={2} value={technique.risks} onChange={(e) => update({ risks: e.target.value })} />
+            </Field>
+          </div>
+
+          <div className="section-title">六个设计问题</div>
+          <div className="col">
+            {ANSWER_FIELDS.map((f) => (
+              <Field key={f.key} label={f.label} hint={f.hint}>
+                <textarea
+                  rows={2}
+                  value={technique.answers[f.key]}
+                  onChange={(e) => update({ answers: { ...technique.answers, [f.key]: e.target.value } })}
                 />
               </Field>
             ))}
-        </div>
-      </details>
+          </div>
 
-      <div className="section-title">表现</div>
-      <div className="form-grid">
-        <Field label="运动形态" hint="决定辨识度。">
-          <select
-            value={technique.visual.motion}
-            onChange={(e) => update({ visual: { ...technique.visual, motion: e.target.value as Technique['visual']['motion'] } })}
-          >
-            {MOTIONS.map((m) => (
-              <option key={m} value={m}>
-                {MOTION_NAME[m]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="主色门派">
-          <select
-            value={technique.visual.tintSchool ?? ''}
-            onChange={(e) =>
-              update({ visual: { ...technique.visual, tintSchool: (e.target.value || undefined) as Technique['school'] | undefined } })
-            }
-          >
-            <option value="">中性色</option>
-            {SCHOOLS.map((s) => (
-              <option key={s} value={s}>
-                {SCHOOL_NAME[s]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="演出描述" full>
-          <textarea
-            value={technique.visual.description}
-            onChange={(e) => update({ visual: { ...technique.visual, description: e.target.value } })}
-          />
-        </Field>
-        <Field label="" full>
-          <label className="row" style={{ margin: 0 }}>
-            <input
-              type="checkbox"
-              checked={technique.visual.occludesHero}
-              onChange={(e) => update({ visual: { ...technique.visual, occludesHero: e.target.checked } })}
-            />
-            <span style={{ color: 'var(--text-1)' }}>可能遮挡主角或敌方预警</span>
-          </label>
-        </Field>
-        <Field label="音效表现" full>
-          <input value={technique.audio} onChange={(e) => update({ audio: e.target.value })} />
-        </Field>
+          <div className="section-title">技术信息</div>
+          <div className="form-grid">
+            <Field label="唯一 ID" hint="创建后不可修改。">
+              <input className="mono" value={technique.id} readOnly />
+            </Field>
+            <Field label="备注">
+              <input value={technique.notes} onChange={(e) => update({ notes: e.target.value })} />
+            </Field>
+          </div>
+        </>
+      )}
       </div>
 
-      <div className="section-title">描述与设计</div>
-      <div className="col">
-        <Field label="玩家可见描述">
-          <textarea value={technique.description} onChange={(e) => update({ description: e.target.value })} />
-        </Field>
-        <Field label="设计目的">
-          <textarea value={technique.designIntent} onChange={(e) => update({ designIntent: e.target.value })} />
-        </Field>
-        <Field label="风险说明">
-          <textarea value={technique.risks} onChange={(e) => update({ risks: e.target.value })} />
-        </Field>
-        <Field label="标签" hint="用于筛选与构筑检索。多个标签用逗号分隔。">
-          <input
-            value={technique.tags.join(', ')}
-            onChange={(e) =>
-              update({
-                tags: e.target.value
-                  .split(/[,，]/)
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              })
-            }
-          />
-        </Field>
-      </div>
-
-      <div className="section-title">六个设计问题</div>
-      <div className="col">
-        {ANSWER_FIELDS.map((f) => (
-          <Field key={f.key} label={f.label} hint={f.hint} error={!technique.answers[f.key]?.trim() ? '必填' : undefined}>
-            <textarea
-              className={technique.answers[f.key]?.trim() ? '' : 'invalid'}
-              value={technique.answers[f.key]}
-              onChange={(e) => update({ answers: { ...technique.answers, [f.key]: e.target.value } })}
-            />
-          </Field>
-        ))}
-      </div>
-
-      <div className="section-title">引用关系</div>
-      <div className="col">
-        <input
-          type="search"
-          placeholder="筛选可引用的剑诀…"
-          value={refFilter}
-          onChange={(e) => setRefFilter(e.target.value)}
-        />
-        <RefPicker
-          label="触发下游（联动）"
-          hint="本剑诀会触发哪些剑诀。会产生触发链与循环风险。"
-          selected={technique.triggers}
-          options={referenceOptions}
-          onChange={(next) => update({ triggers: next })}
-        />
-        <RefPicker
-          label="组合条件"
-          hint="需要同时装备哪些剑诀才能完整生效。"
-          selected={technique.comboRequires}
-          options={referenceOptions}
-          onChange={(next) => update({ comboRequires: next })}
-        />
-        <RefPicker
-          label="进化目标"
-          hint="本剑诀可以进化成哪些剑诀。"
-          selected={technique.evolvesTo}
-          options={referenceOptions}
-          onChange={(next) => update({ evolvesTo: next })}
-        />
-        <RefPicker
-          label="进化前置"
-          hint="哪些剑诀可以进化成本剑诀。"
-          selected={technique.evolvesFrom}
-          options={referenceOptions}
-          onChange={(next) => update({ evolvesFrom: next })}
-        />
-        <RefPicker
-          label="冲突关系"
-          hint="不能与哪些剑诀同时装配。"
-          selected={technique.conflictsWith}
-          options={referenceOptions}
-          onChange={(next) => update({ conflictsWith: next })}
-        />
-      </div>
-
-      <div className="section-title">备注</div>
-      <Field label="备注 / 溯源">
-        <textarea value={technique.notes} onChange={(e) => update({ notes: e.target.value })} />
-      </Field>
+      {/* 右侧：实时机制预览 */}
+      <aside className="tech-editor-preview">
+        <MechanismPreview technique={technique} />
+      </aside>
     </div>
   );
 }
