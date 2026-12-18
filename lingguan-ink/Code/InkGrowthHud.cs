@@ -146,6 +146,7 @@ public partial class InkHud
     {
         if (_draftLook == draft) return;
         _draftLook = draft;
+        _manualPanel.AddThemeStyleboxOverride("panel", draft ? _draftFrame : _manualFrame);
         foreach (var pick in _growthButtons)
         {
             pick.CustomMinimumSize = new Vector2(0, draft ? 154 : 130);
@@ -233,8 +234,8 @@ public partial class InkHud
         _manualPanel.OffsetTop = -halfHeight;
         _manualPanel.OffsetBottom = halfHeight;
         RefreshMetaStarter(sim);
+        PaintDraftLook(!starter && offer != null);
         if (!_growthPanel.Visible) return;
-        PaintDraftLook(!starter);
         _manualTitle.Text = starter ? "选一式，再入妖潮" : $"境界突破 · 参悟剑诀  ×{sim.GrowthPending}";
         _manualHint.Text = starter ? "按 1、2、3 或点击选择。只为普攻装入初始剑诀，之后可跨派。"
             : "按 1、2、3 或点击卡牌，选一项";

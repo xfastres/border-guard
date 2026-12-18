@@ -67,6 +67,10 @@ internal static class InkGrowthRewardChecks
             Need(title.GetParent() is HBoxContainer && link.GetParent().GetParent().GetInstanceId() == title.GetParent().GetInstanceId(),
                 "journal takes a full separate row ahead of the immediate draft choices");
 
+            var modal = (PanelContainer)title.GetParent().GetParent().GetParent();
+            var decisionBorder = (StyleBoxFlat)modal.GetThemeStylebox("panel");
+            Need(decisionBorder.BorderWidthTop == 1 && decisionBorder.BorderColor.R < .62f
+                && decisionBorder.BorderColor.G > .35f, "reward still uses the legacy danger-red frame");
             var pane = (PanelContainer)hud.FindChild("JournalArchivePanel", true, false);
             var bank = (Button)hud.FindChild("RewardBank", true, false);
             for (int i = 0; i < 3; ++i)
@@ -103,6 +107,9 @@ internal static class InkGrowthRewardChecks
             Need(w.ManualOpen && s.GrowthPending == 0 && book.RankOf(7) == 1
                 && book.EquippedSlot(7) == ActionSlot.Flying && book.RankOf(4) == 0,
                 "real keyboard choice did not award only the selected card");
+            var bookBorder = (StyleBoxFlat)modal.GetThemeStylebox("panel");
+            Need(bookBorder.BorderWidthTop == 2 && bookBorder.BorderColor.IsEqualApprox(new Color(.88f, .25f, .28f, .88f)),
+                "draft border leaked into the ordinary sword manual");
             GD.Print("INK REWARD LAYOUT PASS actual card order, fresh profile archive, real 2/Tab/Esc, bank and ownership");
         }
         finally { hud.BindJournal(null!); }

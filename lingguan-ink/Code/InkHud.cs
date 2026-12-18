@@ -28,6 +28,7 @@ public partial class InkHud : CanvasLayer
 
     // Sword manual overlay (multi-school toggling per slot!)
     private PanelContainer _manualPanel = null!;
+    private StyleBoxFlat _manualFrame = null!, _draftFrame = null!;
     private readonly Button[,] _manualButtons = new Button[4, 3];
     private readonly Label[] _manualDescLabels = new Label[4];
 
@@ -274,7 +275,11 @@ public partial class InkHud : CanvasLayer
             OffsetBottom = 310,
             Visible = false
         };
-        _manualPanel.AddThemeStyleboxOverride("panel", MakeInkPanelStyle(new Color(0.88f, 0.25f, 0.28f, 0.88f), 10f));
+        _manualFrame = MakeInkPanelStyle(new Color(0.88f, 0.25f, 0.28f, 0.88f), 10f);
+        _draftFrame = MakeInkPanelStyle(new Color(.52f, .45f, .32f, .74f), 10f);
+        _draftFrame.BorderWidthLeft = _draftFrame.BorderWidthRight =
+            _draftFrame.BorderWidthTop = _draftFrame.BorderWidthBottom = 1;
+        _manualPanel.AddThemeStyleboxOverride("panel", _manualFrame);
         AddChild(_manualPanel);
 
         var root = new VBoxContainer();
