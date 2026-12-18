@@ -1820,6 +1820,24 @@ public sealed partial class CombatSimulation
                 if (dist <= e.Radius + 22f)
                     DamageHero(e.Kind == EnemyKind.Boss ? 22f : 14f, e.ChargeDir * 300f);
             }
+            else if (e.StaggerTimer <= 0f && e.StandOff)
+            {
+                if (e.AttackCooldown <= 0f && dist < 760f)
+                {
+                    e.AttackCooldown = 1.4f;
+                    World.EnemyShots.Add(new EnemyWaveShot
+                    {
+                        Pos = e.Pos + dir * 28f,
+                        Dir = dir,
+                        Speed = 340f,
+                        Radius = 16f,
+                        Age = 0f,
+                        Duration = 1.35f,
+                        Damage = 9f
+                    });
+                }
+                e.Vel = dist < 280f ? -dir * e.Speed : (dist > 640f ? dir * (e.Speed * 0.45f) : Vector2.Zero);
+            }
             else if (e.StaggerTimer <= 0f)
             {
                 if (e.Kind == EnemyKind.Boss && e.AttackCooldown <= 0f)

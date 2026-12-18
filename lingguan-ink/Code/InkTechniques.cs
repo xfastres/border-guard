@@ -82,6 +82,8 @@ public sealed class BattleMeter
     public readonly int[] Automatic = new int[9], Finished = new int[9], Misses = new int[9];
     public int LightMisses, Peak, Alive;
     public float HeavyReady, FlyingReady, LastFormation = -1, Interval, ClearTime;
+    public int FormationGaps;
+    public float FormationGapSum, FirstFormation = -1;
     public readonly int[] History = new int[16];
     public int Samples;
     public int PackSize;
@@ -253,22 +255,31 @@ public sealed partial class CombatSimulation
         if (!Lab) return;
         PracticePack(0, seed);
         World.ManualOpen = false;
+        float turn = (seed % 997) * 0.006302f;
         for (int i = 0; i < count; i++)
         {
-            float angle = i * 2.399963f;
+            float angle = i * 2.399963f + turn;
             float radius = kind switch
             {
                 0 => 150f + (i % 5) * 18f,
                 1 => 520f + (i % 12) * 70f,
+                6 => 360f + (i % 3) * 36f,
+                7 => 180f + i * 26f,
+                8 => 500f,
                 _ => 260f + (i % 8) * 34f
             };
+            if (kind == 6) angle = turn + i * (Mathf.Tau / Math.Max(1, count));
             EnemyKind enemyKind = kind switch
             {
                 2 => EnemyKind.Brute,
                 3 => (EnemyKind)(i % 3),
+                9 => i % 5 == 0 ? EnemyKind.Brute : EnemyKind.Wisp,
                 _ => i % 8 == 0 ? EnemyKind.Brute : EnemyKind.Wisp
             };
-            World.Enemies.Add(CreateEnemy(enemyKind, Vector2.FromAngle(angle) * radius));
+            if (kind == 6 || kind == 7 || kind == 8) enemyKind = EnemyKind.Wisp;
+            var enemy = CreateEnemy(enemyKind, Vector2.FromAngle(angle) * radius);
+            enemy.StandOff = kind == 8;
+            World.Enemies.Add(enemy);
         }
         if (kind == 5) SummonBossNow();
         Reinforcements = kind == 4;
@@ -305,7 +316,14 @@ public sealed partial class CombatSimulation
             var center = kind == Technique.Fault ? h.Pos + dir * (180f * h.RangeMult) : target.Pos;
             World.Form = new Formation(kind, h.Pos, center, dir, h);
             Meter.Cast((HitSource)((int)HitSource.Net + (int)kind), true);
-            if (Meter.LastFormation >= 0) Meter.Interval = World.ElapsedTime - Meter.LastFormation;
+            if (Meter.FirstFormation < 0) Meter.FirstFormation = World.ElapsedTime;
+            if (Meter.LastFormation >= 0)
+            {
+                float gap = World.ElapsedTime - Meter.LastFormation;
+                Meter.Interval = gap;
+                Meter.FormationGapSum += gap;
+                Meter.FormationGaps++;
+            }
             Meter.LastFormation = World.ElapsedTime;
             _cooldown = 3.6f;
             _reserveTime = 0;

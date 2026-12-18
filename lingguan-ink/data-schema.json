@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "files": {
+    "balance.csv": "One row per fight. schema 1 used 0 for a whiff that never happened. Schema 2 leaves that cell empty and uses null in JSON.",
+    "balance-summary.json": "Rates and clear-time percentiles. null means the sample had no such event.",
+    "balance-example.json": "One real row from the same run, with units named in the keys.",
+    "balance-summary.txt": "Short rates kept so the previous text check still finds a file.",
+    "anomalies.json": "Empty array when ids are unique and values are finite.",
+    "run-manifest.json": "Who ran the batch and which seeds, scenes and strategies were included.",
+    "benchmark.json": "Headless combat timings. mode is clear, pressure, or extreme.",
+    "benchmark-summary.json": "Per-count summary across repeated batches. This is not a frame rate."
+  },
+  "units": {
+    "combat_s": "Seconds of combat clock. Pauses and hitstop are not included.",
+    "hitstop_s": "Seconds spent inside hitstop during the sampled logic ticks.",
+    "frames": "Logic steps actually run, not rendered frames.",
+    "observe_frames": "Cap of 720 logic steps, 12 seconds including hitstop.",
+    "damage": "Effective HP removed. Overkill is excluded.",
+    "taken": "HP removed from the hero.",
+    "whiff": "Misses divided by completed casts. Empty or null when that skill was never cast. 0 means it was cast and hit.",
+    "idle_s": "Seconds the skill sat ready, including time with no target.",
+    "first_formation_s": "Combat seconds until the first formation. null if none fired.",
+    "formation_gap_s": "Mean seconds between formations. null if fewer than two fired."
+  },
+  "ends": {
+    "clear": "A fixed pack was fully killed.",
+    "boss": "The boss died and the hero did not.",
+    "survived": "A survival scene reached the cap with the hero alive.",
+    "death": "The hero reached 0 HP.",
+    "timeout": "The cap was reached without the scene's success condition."
+  },
+  "strategies": {
+    "slash": "Baseline. Auto slash, assist off, no manual cast.",
+    "assist": "Changes only assist, relative to slash.",
+    "cast": "Changes only manual heavy and flying, relative to slash. Aim is the current facing.",
+    "preempt": "Changes only manual heavy and flying, relative to assist. Aim is the nearest enemy.",
+    "face": "Changes only aim, relative to preempt. Aim stays on the current facing.",
+    "dense": "Changes only aim, relative to preempt. Aim is the local density, not the gap between groups.",
+    "gather": "Changes only movement, relative to assist.",
+    "dodge": "Changes only dash, relative to assist.",
+    "heavy": "Ablation against slash. Light attacks are off. Heavy and flying are manual. Not a one-variable pair."
+  }
+}

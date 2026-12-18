@@ -63,7 +63,7 @@ F4 进入后默认无敌。1～3 为单派，4～6 为三式，B 立即召首领
 
 用 Godot .NET 执行 `godot --headless --path . -- --ink-smoke`（先编译）。检查经验溢出、免费重装、暂停与重开、自动瞄准、手动优先、三式伤害、演武场权限、低特效一致性、远处敌人不被静默删除，以及 30 Hz 与 60 Hz 的同种子结果。成功标记为 `INK SMOKE PASS`。这项测试不评估画质、音效、帧率或真人手感。
 
-Windows 上 `run-proto.ps1` 启动游戏，`run-smoke.ps1` 跑上面的回归，`run-bench.ps1` 记录 50 到 600 敌的模拟耗时，`run-balance.ps1` 跑 648 局固定种子对照。脚本会寻找 `GODOT_MONO`、`C:\Tools\godot` 或 `D:\Tools\Godot\4.7.2-stable-mono`，并核对 Godot 4.7.2 .NET 与 .NET 8。原始表写在仓库外的 `ink-out/`，不进入源码目录。Headless 的 `--ink-benchmark` 只量模拟；`--ink-render` 另开一局 200 敌把绘制算进帧时间。批量平衡只在 Actions 里手动选择 `balance` 时运行，普通 push 仍只跑快速回归。
+Windows 上 `run-proto.ps1` 启动游戏，`run-smoke.ps1` 跑上面的回归，`run-bench.ps1` 记录 50 到 600 敌的模拟耗时，`run-balance.ps1` 跑配对种子的批量对照。脚本会寻找 `GODOT_MONO`、`C:\Tools\godot` 或 `D:\Tools\Godot\4.7.2-stable-mono`，并核对 Godot 4.7.2 .NET 与 .NET 8。原始表写在仓库外的 `ink-out/`，不进入源码目录。字段单位和缺失值见 [data-schema.json](data-schema.json)。Headless 的 `--ink-benchmark` 只量模拟；`--ink-render` 另开一局 200 敌把绘制算进帧时间。普通 push 仍只跑快速回归。提交说明里写 `[ink-balance]` 或 `[ink-benchmark]` 才会跑长测试。默认分支还没有这条 workflow 时，Actions 页面的手动按钮不可用。
 
 自动测试还会输出 90 行 `INK TRIAL`。六套预设各跑五个种子，每个种子比较三种策略。均为无敌站桩、自动连斩、固定 100 敌，不升级、不闪避、不开绝技。模式 0 关闭协攻，保留第四斩阵法。模式 1 开启协攻。模式 2 关闭协攻，脚本沿当前朝向在重击和飞剑就绪时施放。每组最多 1200 帧，`ticks / 60` 含命中停顿，`clear` 是战斗秒数，零表示未清场。脚本不能代表真人选方向和出手时机的收益。
 

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: smoke keeps the fast regression; balance runs the long batch
+        description: Dispatch is available only after this file is on the default branch. Until then, put [ink-balance] or [ink-benchmark] in the commit message.
         type: choice
-        options: [smoke, balance]
+        options: [smoke, balance, benchmark]
         default: smoke
 permissions:
   contents: read
@@ -63,9 +63,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   balance:
-    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'balance'
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-balance]'))
+      || (github.event_name == 'workflow_dispatch' && inputs.suite == 'balance')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -86,14 +88,63 @@ jobs:
           printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
           dotnet build LingguanInk.csproj -p:NuGetAudit=false
           timeout 90 "$exe" --headless --path . --import
-          timeout 1800 "$exe" --headless --path . --quit-after 30 -- --ink-balance
+          timeout 2400 "$exe" --headless --path . --quit-after 30 -- --ink-balance
           test -s ../ink-out/balance.csv
+          test -s ../ink-out/balance-summary.json
           test -s ../ink-out/balance-summary.txt
+          test -s ../ink-out/anomalies.json
+          test -s ../ink-out/run-manifest.json
+          test -s ../ink-out/balance-example.json
+          rows=$(($(wc -l < ../ink-out/balance.csv) - 1))
+          test "$rows" -eq 10800
+          grep -q '"sample_count":10800' ../ink-out/run-manifest.json
+          test "$(tr -d '[:space:]' < ../ink-out/anomalies.json)" = "[]"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: ink-balance
           path: |
             ink-out/balance.csv
+            ink-out/balance-summary.json
             ink-out/balance-summary.txt
+            ink-out/anomalies.json
+            ink-out/run-manifest.json
+            ink-out/balance-example.json
+          if-no-files-found: error
+          retention-days: 14
+  benchmark:
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-benchmark]'))
+      || (github.event_name == 'workflow_dispatch' && inputs.suite == 'benchmark')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Build and run the combat benchmark
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ink-editor"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          timeout 1200 "$exe" --headless --path . --quit-after 30 -- --ink-benchmark
+          test -s ../ink-out/benchmark.json
+          test -s ../ink-out/benchmark-summary.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ink-benchmark
+          path: |
+            ink-out/benchmark.json
+            ink-out/benchmark-summary.json
           if-no-files-found: error
           retention-days: 14

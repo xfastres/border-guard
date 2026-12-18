@@ -266,6 +266,8 @@ public sealed class EnemyState
     public float ChargeTimer;
     public Vector2 ChargeDir;
     public bool Dead;
+    // Lab fixture only. Official spawns leave this false.
+    public bool StandOff;
 }
 
 public sealed class EnemyWaveShot
