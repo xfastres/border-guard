@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-PIN = "2e43fd9302364192d473466eee1218e61e4d4c1d"
+PIN = "b126aff2a77120cf98ef081e70f402e83d371758"
 TREE = "5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 PAIR = "511524ce9570fe41ee4dc758f9590d8a15717675f59c4040acb95c6fb7b68bea"
 ARMS = ("normal", "low", "bare")

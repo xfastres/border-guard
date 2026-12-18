@@ -3,12 +3,13 @@
 import argparse, hashlib, io, json, os, re, subprocess, tarfile, tempfile
 from math import cos,hypot,sin,tau
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from PIL import Image
 from check_gate import need_natural_cross, require, verify_side
 
 HERE=Path(__file__).resolve().parent
 LOCAL="5edfea578db0e5758ca5917c7767690288b7d4ef"
-REMOTE_HEAD="2e43fd9"
+REMOTE="b126aff2a77120cf98ef081e70f402e83d371758"
 TREE="5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 ENGINE="4.7.2.stable.mono.official.ed1daf0bf"
 PATCHES=["ready-hold-default-off.patch","confirm-fourth-opt-in.patch"]
@@ -24,7 +25,7 @@ def git(repo,*args):return subprocess.check_output(["git","-C",str(repo),*args])
 
 def prepare(repo,selector,stage,old_lease):
     ref=git(repo,"rev-parse","--verify",selector+"^{commit}").decode().strip()
-    require(ref==LOCAL or ref.startswith(REMOTE_HEAD),"wrong pre-combination checkout")
+    require(ref in (REMOTE,LOCAL),"wrong pre-combination checkout")
     require(git(repo,"rev-parse",ref+":lingguan-ink").decode().strip()==TREE,"wrong exact project tree for trial")
     payload=git(repo,"archive","--format=tar",ref,"lingguan-ink")
     with tarfile.open(fileobj=io.BytesIO(payload),mode="r:") as t:
@@ -162,10 +163,19 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ink-r15-source-",dir="/tmp") as work:
         work=Path(work);pr,ref,blobs,hand=prepare(repo,a.ref,work/"source",a.old_lease_control)
         (pr/"global.json").write_text(json.dumps({"sdk":{"version":sdk,"rollForward":"disable"}}))
-        require(subprocess.check_output([dotnet,"--version"],cwd=pr,text=True).strip()==sdk,"actual SDK not pinned")
+        # MSBuild resolves Godot.NET.Sdk before restore's --source is consulted.
+        # Make the official bundled feed visible to that resolver, only in this disposable root.
+        nuget=ET.Element("configuration")
+        sources=ET.SubElement(nuget,"packageSources")
+        ET.SubElement(sources,"clear")
+        ET.SubElement(sources,"add",key="godot-bundled",value=str(feed.resolve()))
+        ET.ElementTree(nuget).write(pr/"NuGet.Config",encoding="utf-8",xml_declaration=True)
+        isolated={**os.environ,"DOTNET_CLI_HOME":str(work/"dotnet-home"),"NUGET_PACKAGES":str(work/"nuget"),
+                  "NUGET_HTTP_CACHE_PATH":str(work/"nuget-http")}
+        require(subprocess.check_output([dotnet,"--version"],cwd=pr,env=isolated,text=True).strip()==sdk,"actual SDK not pinned")
         def run(cmd,key,updates=None):
             prefix=work/key
-            env={**os.environ,"XDG_DATA_HOME":str(prefix/"data"),"XDG_CONFIG_HOME":str(prefix/"config"),
+            env={**isolated,"XDG_DATA_HOME":str(prefix/"data"),"XDG_CONFIG_HOME":str(prefix/"config"),
                  "XDG_CACHE_HOME":str(prefix/"cache"), **(updates or {})}
             with (out/(key+".log")).open("wb") as f:
                 subprocess.run(cmd,cwd=pr,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=155,check=True)

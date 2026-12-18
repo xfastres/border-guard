@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     env:
-      INK_R16_BASE: 2e43fd9302364192d473466eee1218e61e4d4c1d
+      INK_R16_BASE: b126aff2a77120cf98ef081e70f402e83d371758
       LIBGL_ALWAYS_SOFTWARE: '1'
     steps:
       - name: Check out these reviewed diagnostic tools
@@ -23,7 +23,7 @@ jobs:
       - name: Check out the exact unmodified game source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 2e43fd9302364192d473466eee1218e61e4d4c1d
+          ref: b126aff2a77120cf98ef081e70f402e83d371758
           path: .ink-r16-base
           sparse-checkout: lingguan-ink
           fetch-depth: 1
