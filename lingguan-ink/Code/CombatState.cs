@@ -224,6 +224,8 @@ public sealed class HeroState
     public float BreathPhase = 0f;
     public float LungeTimer = 0f;
     public Vector2 LungeVel = Vector2.Zero;
+    // 0–3 light cadence, 4 heavy. Read by the actor pose only.
+    public int SwingKind;
 
     public RibbonChain RibbonA;
     public RibbonChain RibbonB;
@@ -256,6 +258,11 @@ public sealed class EnemyState
     public float WalkPhase;
     public float Squash = 1f;
     public float FacingX = 1f;
+    // Presentation only. Never copied into Pos, so collision stays on the body.
+    public float HitReact;
+    public Vector2 HitDir = Vector2.Right;
+    public float HitCut;
+    public Vector2 HitOffset;
 
     // Attack telegraph & execution
     public float AttackCooldown;
@@ -291,6 +298,7 @@ public sealed class DissolvingCorpse
     public float Age;
     public float Duration;
     public Vector2 KnockDir;
+    public float CutAngle;
     public Color RimColor;
 }
 
@@ -315,6 +323,11 @@ public sealed class DamageNumber
     public float Duration;
     public float Scale;
     public bool IsCrit;
+    public bool Meaty;
+    public bool Mergeable;
+    public int EnemyId;
+    public int Amount;
+    public HitSource Source;
 }
 
 public sealed class XpOrb
@@ -472,6 +485,8 @@ public sealed class ShockRingVfx
     public float Duration;
     public Color Color;
     public float Width;
+    public float ArcCenter;
+    public float ArcSpan;
 }
 
 public sealed class FloatingCallout
@@ -532,6 +547,8 @@ public sealed class CombatWorld
     public int NextEnemyId = 1;
     public bool ManualOpen;
     public bool LowVfx;
+    public bool ShowNumbers = true;
+    public bool ReduceShake;
     public bool GameOver;
     public Random Rng { get; internal set; } = new(20261217);
 

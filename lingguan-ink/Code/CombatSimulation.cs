@@ -27,6 +27,9 @@ public sealed partial class CombatSimulation
     private readonly List<SwordSchool> _waveSchools = new(3);
     private readonly Stack<InkParticle> _particlePool = new();
     private readonly Stack<DamageNumber> _numberPool = new();
+    private bool _presentationCrit;
+    private bool _presentationHeavyKill;
+    private int _presentationKills;
     private static readonly SwordSchool[] ThunderOnly = { SwordSchool.Thunder };
     private static readonly SwordSchool[] LanternOnly = { SwordSchool.Lantern };
     private static readonly string[] PlainDamage = new string[480];
@@ -322,6 +325,9 @@ public sealed partial class CombatSimulation
     private void StepFixed(float rawDt, InputFrame input)
     {
         float dt = rawDt;
+        _presentationCrit = false;
+        _presentationHeavyKill = false;
+        _presentationKills = 0;
         UpdateShake(dt);
 
         if (World.GameOver || World.Victory)
@@ -380,6 +386,8 @@ public sealed partial class CombatSimulation
         UpdateShadowEchoes(dt);
         UpdateXpOrbs(dt);
         UpdateVfxOnly(dt);
+        if (_presentationKills > 0)
+            World.EmitAudio(_presentationHeavyKill || _presentationKills >= 4 ? "kill_heavy" : "kill");
         if (Lab && Reinforcements) Meter.PackSize = 0;
         Meter.Sample(World);
         UpdateCamera(rawDt);
@@ -390,11 +398,10 @@ public sealed partial class CombatSimulation
         if (World.ShakeTrauma > 0f)
         {
             World.ShakeTrauma = Mathf.Max(0f, World.ShakeTrauma - dt * 3.1f);
-            float mag = World.ShakeTrauma * World.ShakeTrauma * 24f;
+            float mag = World.ShakeTrauma * World.ShakeTrauma * 16f;
             float angle = (float)(_fx.NextDouble() * Math.PI * 2.0);
-            Vector2 jitter = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (mag * 0.45f);
-            // Warm-Snow-inspired directional camera punch + subtle perpendicular snap
-            Vector2 punch = World.ShakeDirBias * (mag * 0.85f * Mathf.Sin(World.ShakeTrauma * 22f));
+            Vector2 jitter = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (mag * 0.1f);
+            Vector2 punch = World.ShakeDirBias * (mag * 1.15f * Mathf.Sin(World.ShakeTrauma * 18f));
             World.ShakeOffset = punch + jitter;
             World.ShakeDirBias = World.ShakeDirBias.Lerp(Vector2.Zero, 1f - Mathf.Exp(-10f * dt));
         }
@@ -406,7 +413,9 @@ public sealed partial class CombatSimulation
 
     private void AddDirectionalShake(Vector2 dir, float trauma)
     {
-        World.ShakeTrauma = Mathf.Min(1f, World.ShakeTrauma + trauma);
+        if (World.ReduceShake) trauma *= 0.12f;
+        float room = 1f - World.ShakeTrauma;
+        World.ShakeTrauma = Mathf.Min(1f, World.ShakeTrauma + trauma * (0.42f + 0.58f * room));
         if (dir.LengthSquared() > 0.01f)
             World.ShakeDirBias = dir.Normalized();
     }
@@ -587,6 +596,8 @@ public sealed partial class CombatSimulation
         float sway = Mathf.Sin(World.ElapsedTime * 5.2f) * 32f;
         float sway2 = Mathf.Cos(World.ElapsedTime * 6.4f + 1.1f) * 36f;
         Vector2 baseWind = new Vector2(-52f, 22f) - h.Vel * 0.42f;
+        if (h.AttackAnimTimer > h.AttackAnimDuration * 0.62f)
+            baseWind += -h.AimDir * 260f + new Vector2(0f, 48f);
         h.Ponytail.Update(headAnchor + new Vector2(0f, -3f), baseWind * 0.6f + new Vector2(0f, sway * 0.35f), dt);
         h.RibbonA.Update(headAnchor + new Vector2(-3f, -2f), baseWind + new Vector2(sway * 0.5f, sway), dt);
         h.RibbonB.Update(headAnchor + new Vector2(3f, -1f), baseWind * 1.12f + new Vector2(-sway2 * 0.4f, sway2), dt);
@@ -611,7 +622,8 @@ public sealed partial class CombatSimulation
         h.AttackAnimDuration = animTable[step];
         h.AttackAnimTimer = animTable[step];
         h.LastSwingSign = (step & 1) == 0 ? 1 : -1;
-        h.Squash = isFinisher ? 1.30f : (step == 2 ? 1.18f : 1.12f);
+        h.SwingKind = step;
+        h.Squash = isFinisher ? 1.18f : (step == 2 ? 1.08f : 1.04f);
 
         // Crisp body lunge forward into the swing
         if (!automatic)
@@ -661,7 +673,12 @@ public sealed partial class CombatSimulation
             });
         }
 
-        World.EmitAudio(isFinisher ? "slash_heavy" : "slash");
+        World.EmitAudio(isFinisher ? "slash_heavy" : primary switch
+        {
+            SwordSchool.Thunder => "slash_thunder",
+            SwordSchool.Lantern => "slash_lantern",
+            _ => "slash_edge"
+        });
 
         if (isFinisher) FinishCombo();
         int hits = ApplyArcDamage(
@@ -678,10 +695,11 @@ public sealed partial class CombatSimulation
         if (hits == 0) Meter.LightMisses++;
         if (hits > 0)
         {
-            AddDirectionalShake(swingDir, isFinisher ? 0.34f : 0.14f);
+            AddDirectionalShake(swingDir, isFinisher ? 0.2f : 0.07f);
             if (isFinisher || kills >= 3)
                 World.HitstopTimer = Mathf.Max(World.HitstopTimer, isFinisher ? 0.052f : 0.030f);
-            World.EmitAudio("hit");
+            if (!_presentationCrit)
+                World.EmitAudio(isFinisher ? "hit_heavy" : "hit");
         }
 
         if (isFinisher)
@@ -694,7 +712,9 @@ public sealed partial class CombatSimulation
                 Age = 0f,
                 Duration = 0.26f,
                 Color = SwordManual.SchoolPrimary(primary),
-                Width = 4.5f
+                Width = 3.2f,
+                ArcCenter = centerAngle,
+                ArcSpan = arcSpan * 0.72f
             });
         }
 
@@ -740,7 +760,8 @@ public sealed partial class CombatSimulation
             h.AttackAnimDuration = 0.28f;
             h.AttackAnimTimer = 0.28f;
             h.LastSwingSign = -h.LastSwingSign;
-            h.Squash = 1.30f;
+            h.SwingKind = 4;
+            h.Squash = 1.16f;
             h.LungeTimer = 0.11f;
             h.LungeVel = h.AimDir * 360f;
         }
@@ -768,7 +789,9 @@ public sealed partial class CombatSimulation
             Age = 0f,
             Duration = 0.24f,
             Color = SwordManual.SchoolPrimary(primary),
-            Width = 5f
+            Width = 3.4f,
+            ArcCenter = angle,
+            ArcSpan = Mathf.DegToRad(150f)
         });
 
         float dmg = 72f * h.DamageMult;
@@ -1100,32 +1123,62 @@ public sealed partial class CombatSimulation
 
         Meter.Hit(source, e.Hp, finalDmg, automatic);
         e.Hp -= finalDmg;
-        e.HitFlashTimer = 0.095f;
-        e.Squash = 0.70f;
+        bool tick = source == HitSource.Burn || source == HitSource.Ring;
+        Vector2 dir = knockback.LengthSquared() > 1f ? knockback.Normalized() : Vector2.FromAngle(impactAngle);
+        bool meaty = !tick && (isCrit || source == HitSource.Heavy || knockback.Length() >= 360f);
         float kbResist = e.Kind == EnemyKind.Boss ? 0.08f : (e.Kind == EnemyKind.Brute ? 0.28f : 1.0f);
         e.KnockbackVel += knockback * kbResist;
         e.StaggerTimer = Mathf.Max(e.StaggerTimer, e.Kind == EnemyKind.Boss ? 0.0f : (e.Kind == EnemyKind.Brute ? 0.05f : 0.14f));
 
-        // Warm-Snow-inspired directional impact slash-flash right on the target!
-        if (World.HitFlashes.Count < 90)
+        if (!tick)
         {
+            float weight = e.Kind switch
+            {
+                EnemyKind.Boss => 0.2f,
+                EnemyKind.Brute => 0.4f,
+                EnemyKind.Charger => 0.75f,
+                _ => 1f
+            };
+            if (e.TelegraphTimer > 0f || e.ChargeTimer > 0f) weight *= 0.3f;
+            e.HitFlashTimer = isCrit ? 0.05f : 0.034f;
+            e.HitDir = dir;
+            e.HitCut = impactAngle;
+            e.HitReact = 1f;
+            float kick = (isCrit ? 9f : meaty ? 7f : 4.5f) * weight;
+            float cap = e.Kind == EnemyKind.Boss ? 3.2f : e.Kind == EnemyKind.Brute ? 5.5f : 10f;
+            e.HitOffset = (e.HitOffset * 0.4f + dir * kick).LimitLength(cap);
+            e.Squash = Mathf.Max(0.92f, 1f - 0.06f * weight);
+            if (isCrit && !_presentationCrit)
+            {
+                _presentationCrit = true;
+                World.EmitAudio("hit_crit");
+            }
+        }
+
+        Vector2 contact = e.Pos - dir * (e.Radius * 0.58f) + new Vector2(0f, -7f);
+        if (!tick && World.HitFlashes.Count < 90)
+        {
+            _ = _fx.NextDouble();
             World.HitFlashes.Add(new HitFlashVfx
             {
-                Pos = e.Pos + new Vector2(0, -10f),
-                Angle = impactAngle + (float)(_fx.NextDouble() * 0.5 - 0.25),
-                Size = isCrit ? 48f : 34f,
+                Pos = contact,
+                Angle = impactAngle,
+                Size = isCrit ? 28f : meaty ? 22f : 16f,
                 Age = 0f,
-                Duration = isCrit ? 0.14f : 0.10f,
-                Tint = isCrit ? new Color(1f, 0.90f, 0.45f) : SwordManual.SchoolPrimary(primary),
+                Duration = isCrit ? 0.11f : 0.07f,
+                Tint = isCrit ? new Color(1f, 0.92f, 0.62f) : SwordManual.SchoolPrimary(primary),
                 IsCrit = isCrit
             });
         }
 
-        // Bouncing damage number!
-        SpawnDamageNumber(e.Pos + new Vector2((float)(_fx.NextDouble() * 24 - 12), -24f), Mathf.RoundToInt(finalDmg), primary, isCrit);
+        SpawnDamageNumber(e.Pos + new Vector2((float)(_fx.NextDouble() * 16 - 8), -22f), Mathf.RoundToInt(finalDmg), primary, isCrit, e.Id, source, meaty);
 
-        SpawnBurstParticles(e.Pos, new Color(0.08f, 0.07f, 0.12f, 0.9f), 4, 210f, additive: false);
-        SpawnBurstParticles(e.Pos, SwordManual.SchoolPrimary(primary), isCrit ? 6 : 3, 260f, additive: true);
+        if (!tick)
+        {
+            int drops = World.LowVfx ? 2 : isCrit ? 5 : 3;
+            SpawnBurstParticles(contact, new Color(0.05f, 0.04f, 0.07f, 0.9f), drops, 240f, additive: false, dir);
+            SpawnBurstParticles(contact, isCrit ? new Color(1f, 0.9f, 0.55f) : SwordManual.SchoolPrimary(primary), isCrit ? drops : Math.Max(2, drops - 1), 280f, additive: true, dir);
+        }
 
         if (grantIntent)
             World.Hero.Intent = Mathf.Min(World.Hero.MaxIntent, World.Hero.Intent + (e.Kind == EnemyKind.Boss ? 2.2f : 1.4f));
@@ -1168,23 +1221,56 @@ public sealed partial class CombatSimulation
         return isCrit ? dmg + "!" : dmg.ToString();
     }
 
-    private void SpawnDamageNumber(Vector2 pos, int dmg, SwordSchool school, bool isCrit)
+    private void SpawnDamageNumber(Vector2 pos, int dmg, SwordSchool school, bool isCrit, int enemyId, HitSource source, bool meaty)
     {
-        if (World.DamageNumbers.Count > 110)
+        if (!World.ShowNumbers) return;
+        bool mergeable = source is HitSource.Burn or HitSource.Ring or HitSource.Chain or HitSource.Lotus;
+        if (mergeable)
         {
-            var expired = World.DamageNumbers[0];
-            World.DamageNumbers.RemoveAt(0);
-            _numberPool.Push(expired);
+            for (int i = World.DamageNumbers.Count - 1; i >= 0 && i >= World.DamageNumbers.Count - 16; i--)
+            {
+                var existing = World.DamageNumbers[i];
+                if (existing.EnemyId == enemyId && existing.Mergeable && existing.Source == source && existing.Age < 0.28f)
+                {
+                    existing.Amount += dmg;
+                    existing.Text = DamageText(existing.Amount, false);
+                    existing.Age = 0f;
+                    existing.Pos = pos;
+                    return;
+                }
+            }
         }
+
+        int cap = World.LowVfx ? 16 : 32;
+        while (World.DamageNumbers.Count >= cap)
+        {
+            int drop = 0;
+            for (int i = 0; i < World.DamageNumbers.Count; i++)
+            {
+                if (!World.DamageNumbers[i].IsCrit) { drop = i; break; }
+            }
+            _numberPool.Push(World.DamageNumbers[drop]);
+            World.DamageNumbers.RemoveAt(drop);
+        }
+
+        Vector2 away = pos - World.Hero.Pos;
+        if (away.LengthSquared() < 36f * 36f && away.LengthSquared() > 1f)
+            pos += away.Normalized() * 26f;
+
         var number = _numberPool.Count > 0 ? _numberPool.Pop() : new DamageNumber();
         number.Pos = pos;
-        number.Vel = new Vector2((float)(_fx.NextDouble() * 68 - 34), isCrit ? -135f : -98f);
+        number.Vel = new Vector2((float)(_fx.NextDouble() * 28 - 14), isCrit ? -92f : -64f);
         number.Text = DamageText(dmg, isCrit);
-        number.Color = isCrit ? new Color(1.0f, 0.86f, 0.36f) : SwordManual.SchoolCore(school);
+        number.Color = isCrit ? new Color(1.0f, 0.86f, 0.36f) : mergeable ? new Color(1f, 0.62f, 0.32f, 0.8f) : SwordManual.SchoolCore(school);
         number.Age = 0f;
-        number.Duration = isCrit ? 0.72f : 0.56f;
-        number.Scale = isCrit ? 1.32f : 0.95f;
+        number.Duration = isCrit ? 0.5f : mergeable ? 0.3f : 0.36f;
+        number.Scale = isCrit ? 1.15f : meaty ? 1.0f : 0.78f;
         number.IsCrit = isCrit;
+        number.Meaty = meaty;
+        number.Mergeable = mergeable;
+        number.EnemyId = enemyId;
+        number.Amount = dmg;
+        number.Source = source;
         World.DamageNumbers.Add(number);
     }
 
@@ -1208,10 +1294,13 @@ public sealed partial class CombatSimulation
             Radius = e.Radius,
             FacingX = e.FacingX,
             Age = 0f,
-            Duration = e.Kind == EnemyKind.Boss ? 0.90f : 0.30f,
+            Duration = e.Kind == EnemyKind.Boss ? 0.90f : e.Kind == EnemyKind.Brute ? 0.46f : 0.26f,
             KnockDir = knockDir.LengthSquared() > 1f ? knockDir.Normalized() : Vector2.Right,
+            CutAngle = knockDir.LengthSquared() > 1f ? knockDir.Angle() : 0f,
             RimColor = SwordManual.SchoolPrimary(killerSchool)
         });
+        if (e.Kind == EnemyKind.Brute) _presentationHeavyKill = true;
+        if (e.Kind != EnemyKind.Boss) _presentationKills++;
 
         // Drop magnetized Spirit XP Orbs!
         int orbCount = e.Kind == EnemyKind.Boss ? 14 : (e.Kind == EnemyKind.Brute ? 5 : (e.Kind == EnemyKind.Charger ? 2 : 1));
@@ -1233,15 +1322,19 @@ public sealed partial class CombatSimulation
         {
             Pos = e.Pos,
             Radius = e.Radius * (e.Kind == EnemyKind.Brute || e.Kind == EnemyKind.Boss ? 2.2f : 1.65f),
-            Angle = (float)(_fx.NextDouble() * Math.PI * 2.0),
+            Angle = knockDir.LengthSquared() > 1f ? knockDir.Angle() : (float)(_fx.NextDouble() * Math.PI * 2.0),
             Age = 0f,
             MaxAge = 16f,
             Color = new Color(0.04f, 0.03f, 0.06f, 0.72f),
             Seed = _fx.Next(1, 9999)
         });
 
-        SpawnBurstParticles(e.Pos, new Color(0.06f, 0.05f, 0.09f, 0.95f), e.Kind == EnemyKind.Brute ? 16 : 9, 280f, additive: false);
-        SpawnBurstParticles(e.Pos, SwordManual.SchoolPrimary(killerSchool), e.Kind == EnemyKind.Brute ? 14 : 6, 330f, additive: true);
+        int crowd = World.Corpses.Count;
+        int inkCount = crowd > 28 ? 3 : e.Kind == EnemyKind.Brute ? 10 : 5;
+        int sparkCount = crowd > 28 ? 2 : e.Kind == EnemyKind.Brute ? 8 : 4;
+        Vector2 spray = knockDir.LengthSquared() > 1f ? knockDir.Normalized() : Vector2.Right;
+        SpawnBurstParticles(e.Pos, new Color(0.06f, 0.05f, 0.09f, 0.95f), inkCount, 260f, additive: false, spray);
+        SpawnBurstParticles(e.Pos, SwordManual.SchoolPrimary(killerSchool), sparkCount, 300f, additive: true, spray);
 
         if (e.Kind == EnemyKind.Boss)
         {
@@ -1494,8 +1587,10 @@ public sealed partial class CombatSimulation
                 if (e.Dead || w.HitIds.Contains(e.Id)) continue;
                 if (e.Pos.DistanceSquaredTo(w.Pos) <= (w.Radius * 0.72f + e.Radius) * (w.Radius * 0.72f + e.Radius))
                 {
+                    int seen = w.HitIds.Count;
                     w.HitIds.Add(e.Id);
                     DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic);
+                    if (seen == 0 && !_presentationCrit) World.EmitAudio("hit_heavy");
                 }
             }
 
@@ -1551,12 +1646,13 @@ public sealed partial class CombatSimulation
                 if (e.Dead || sw.HitIds.Contains(e.Id)) continue;
                 if (e.Pos.DistanceSquaredTo(sw.Pos) <= (24f + e.Radius) * (24f + e.Radius))
                 {
+                    int seen = sw.HitIds.Count;
                     sw.HitIds.Add(e.Id);
                     sw.PiercesLeft--;
                     DamageEnemy(e, sw.Damage, sw.Vel.Normalized() * 170f, sw.Angle, list, grantIntent: true, triggerChain: sw.HasThunder, source: HitSource.Flying, automatic: sw.Automatic);
                     if (sw.HasLantern)
                         TriggerLotusExplosion(e.Pos, 88f * World.Hero.RangeMult, 24f * World.Hero.DamageMult);
-                    World.EmitAudio("hit");
+                    if (seen == 0 && !_presentationCrit) World.EmitAudio("hit");
                     if (sw.PiercesLeft <= 0) break;
                 }
             }
@@ -1830,9 +1926,11 @@ public sealed partial class CombatSimulation
 
             e.RejoinHold = Mathf.Max(0f, e.RejoinHold - dt);
             e.HitFlashTimer = Mathf.Max(0f, e.HitFlashTimer - dt);
+            e.HitReact = Mathf.Max(0f, e.HitReact - dt * 6.5f);
+            e.HitOffset = e.HitOffset.Lerp(Vector2.Zero, 1f - Mathf.Exp(-16f * dt));
             e.StaggerTimer = Mathf.Max(0f, e.StaggerTimer - dt);
             e.AttackCooldown = Mathf.Max(0f, e.AttackCooldown - dt);
-            e.Squash = Mathf.Lerp(e.Squash, 1f, 1f - Mathf.Exp(-12f * dt));
+            e.Squash = Mathf.Lerp(e.Squash, 1f, 1f - Mathf.Exp(-14f * dt));
 
             if (e.BurnTimer > 0f)
             {
@@ -2147,18 +2245,22 @@ public sealed partial class CombatSimulation
         }
     }
 
-    private void SpawnBurstParticles(Vector2 pos, Color color, int count, float speed, bool additive)
+    private void SpawnBurstParticles(Vector2 pos, Color color, int count, float speed, bool additive, Vector2 spray = default)
     {
         if (World.LowVfx) count = Math.Max(1, count / 3);
-        if (World.Particles.Count > 480) return;
+        if (World.Particles.Count > 420) return;
 
+        bool aimed = spray.LengthSquared() > 0.25f;
+        Vector2 sprayDir = aimed ? spray.Normalized() : Vector2.Zero;
         for (int i = 0; i < count; i++)
         {
             float a = (float)(_fx.NextDouble() * Math.PI * 2.0);
             float spd = speed * (0.4f + (float)_fx.NextDouble() * 0.85f);
             var particle = _particlePool.Count > 0 ? _particlePool.Pop() : new InkParticle();
             particle.Pos = pos;
-            particle.Vel = Vector2.FromAngle(a) * spd;
+            Vector2 vel = Vector2.FromAngle(a) * spd;
+            if (aimed) vel = vel * 0.28f + sprayDir * spd * 0.9f;
+            particle.Vel = vel;
             particle.Size = additive ? (3.5f + (float)_fx.NextDouble() * 4.5f) : (4.5f + (float)_fx.NextDouble() * 6.5f);
             particle.Age = 0f;
             particle.Duration = 0.22f + (float)_fx.NextDouble() * 0.24f;
