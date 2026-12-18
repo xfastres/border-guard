@@ -48,6 +48,8 @@ public sealed class SwordManual
 
     public bool Has(ActionSlot slot, SwordSchool school) => _slots[(int)slot].Contains(school);
 
+    internal void ClearSlot(ActionSlot slot) => _slots[(int)slot].Clear();
+
     public void SetSingle(ActionSlot slot, SwordSchool school)
     {
         var list = _slots[(int)slot];
@@ -63,12 +65,12 @@ public sealed class SwordManual
         return true;
     }
 
-    public void ToggleSchool(ActionSlot slot, SwordSchool school)
+    public void ToggleSchool(ActionSlot slot, SwordSchool school, bool allowEmpty = false)
     {
         var list = _slots[(int)slot];
         if (list.Contains(school))
         {
-            if (list.Count > 1) list.Remove(school);
+            if (allowEmpty || list.Count > 1) list.Remove(school);
         }
         else
         {

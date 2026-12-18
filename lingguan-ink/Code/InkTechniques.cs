@@ -199,6 +199,7 @@ public sealed partial class CombatSimulation
         _reserveTime = _cooldown = 0;
         _cycle = 0;
         Insight = 0;
+        ResetGrowth();
         World.LightBufferTimer = World.HeavyBufferTimer = World.DashBufferTimer =
             World.FlyingBufferTimer = World.UltBufferTimer = 0f;
         Array.Clear(_learned);
@@ -214,19 +215,19 @@ public sealed partial class CombatSimulation
         if (!World.ManualOpen) return;
         if (!Learned(slot, school))
         {
-            if (Insight == 0) return;
+            if (GrowthActive || Insight == 0) return;
             Insight--;
             _learned[(int)slot, (int)school] = true;
         }
         int before = World.Manual.GetAll(slot).Count;
-        World.Manual.ToggleSchool(slot, school);
+        World.Manual.ToggleSchool(slot, school, GrowthActive);
         if (Lab && World.Manual.GetAll(slot).Count != before) RestartTrial();
         World.EmitAudio("chime");
     }
 
     public void Cultivate(int option)
     {
-        if (!World.ManualOpen || Lab || Insight <= 0) return;
+        if (!World.ManualOpen || Lab || GrowthActive || Insight <= 0) return;
         var h = World.Hero;
         switch (option)
         {

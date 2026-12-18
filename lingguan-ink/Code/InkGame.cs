@@ -56,7 +56,9 @@ public partial class InkGame : Node2D
         AddChild(_forms);
         _danger = new InkDangerLayer { ZIndex = 15 };
         AddChild(_danger);
-        _run.Reset();
+        bool tools = System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg.StartsWith("--ink-", System.StringComparison.Ordinal) && !arg.StartsWith("--ink-seed=", System.StringComparison.Ordinal));
+        if (tools) _run.Reset();
+        else _run.BeginGrowthRun(GrowthRunSeed());
         BindSession(_run);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-preview") >= 0)
             _previewFrame = 0;
@@ -310,6 +312,15 @@ public partial class InkGame : Node2D
         GD.Print($"SHOT {name}");
     }
 
+    private static int GrowthRunSeed()
+    {
+        const string prefix = "--ink-seed=";
+        foreach (string arg in OS.GetCmdlineUserArgs())
+            if (arg.StartsWith(prefix, System.StringComparison.Ordinal) &&
+                int.TryParse(arg.AsSpan(prefix.Length), out int seed)) return seed;
+        return System.Random.Shared.Next();
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -346,7 +357,8 @@ public partial class InkGame : Node2D
         bool restarted = rDown && !_prevR;
         if (restarted)
         {
-            Sim.Reset();
+            if (Sim.GrowthActive) Sim.BeginGrowthRun(GrowthRunSeed());
+            else Sim.Reset();
             if (Sim.Lab) Sim.Reinforcements = true;
             SyncAttackKeys();
         }
@@ -374,12 +386,12 @@ public partial class InkGame : Node2D
         _prevT = tDown;
         bool tabDown = Input.IsKeyPressed(Key.Tab);
         bool escape = Input.IsKeyPressed(Key.Escape);
-        if (tabDown && !_prevTab && !Sim.World.Victory && !Sim.World.GameOver)
+        if (tabDown && !_prevTab && !Sim.NeedsStarter && !Sim.World.Victory && !Sim.World.GameOver)
         {
             Sim.World.ManualOpen = !Sim.World.ManualOpen;
             Sim.World.EmitAudio("chime");
         }
-        if (escape && !_prevEscape) Sim.World.ManualOpen = false;
+        if (escape && !_prevEscape && !Sim.NeedsStarter) Sim.World.ManualOpen = false;
         _prevEscape = escape;
         _prevTab = tabDown;
         for (int i = 0; i < _number.Length; i++)

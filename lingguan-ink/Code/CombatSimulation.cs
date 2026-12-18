@@ -218,6 +218,7 @@ public sealed partial class CombatSimulation
 
     public void Step(double rawDt, InputFrame input)
     {
+        if (NeedsStarter) World.ManualOpen = true;
         if (World.ManualOpen)
         {
             if (rawDt > 0) PausedTime += rawDt;
@@ -254,6 +255,13 @@ public sealed partial class CombatSimulation
             steps++;
             LogicTicks++;
             StepFixed((float)FixedStep, tick);
+            if (World.ManualOpen)
+            {
+                DiscardedTime += _simBacklog;
+                _simBacklog = 0;
+                ClearCombatInput(true);
+                break;
+            }
         }
         if (_simBacklog >= FixedStep)
         {
@@ -1411,9 +1419,13 @@ public sealed partial class CombatSimulation
                     h.XpToNext = Mathf.Round(h.XpToNext * 1.32f + 14f);
                     if (!Lab)
                     {
-                        Insight++;
-                        World.EmitAudio("levelup");
-                        AddCallout(h.Pos + Vector2.Up * 64, "悟道 +1   ·   Tab 参悟", new Color(.6f, 1f, .8f));
+                        if (GrowthActive) QueueGrowth(h.Level);
+                        else
+                        {
+                            Insight++;
+                            World.EmitAudio("levelup");
+                            AddCallout(h.Pos + Vector2.Up * 64, "悟道 +1   ·   Tab 参悟", new Color(.6f, 1f, .8f));
+                        }
                     }
                 }
             }

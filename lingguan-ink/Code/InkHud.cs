@@ -286,13 +286,18 @@ public partial class InkHud : CanvasLayer
         root.AddChild(_manualTitle);
         root.AddChild(_manualHint);
 
+        BuildGrowthPanel(root);
+        _manualTools = new VBoxContainer();
+        _manualTools.AddThemeConstantOverride("separation", 8);
+        root.AddChild(_manualTools);
+
         SwordSchool[] schools = { SwordSchool.ReturnEdge, SwordSchool.Thunder, SwordSchool.Lantern };
         for (int s = 0; s < 4; s++)
         {
             var slot = (ActionSlot)s;
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
-            root.AddChild(row);
+            _manualTools.AddChild(row);
 
             var slotLbl = MakeLabel(SwordManual.SlotName(slot), 16, new Color(0.96f, 0.94f, 0.90f));
             slotLbl.CustomMinimumSize = new Vector2(54, 38);
@@ -327,8 +332,8 @@ public partial class InkHud : CanvasLayer
         }
 
         _formula = MakeLabel("", 16, new Color(.72f,.95f,.91f));
-        root.AddChild(_formula);
-        _training = Row(root);
+        _manualTools.AddChild(_formula);
+        _training = Row(_manualTools);
         string[] perks = { "淬锋  ·  伤害 +18%", "展弧  ·  范围 +12%", "养元  ·  上限 +15，回 40 血" };
         for (int i = 0; i < perks.Length; i++)
         {
@@ -337,7 +342,7 @@ public partial class InkHud : CanvasLayer
         }
         _labTools = new VBoxContainer();
         _labTools.AddThemeConstantOverride("separation", 9);
-        root.AddChild(_labTools);
+        _manualTools.AddChild(_labTools);
         var presets = Row(_labTools);
         string[] names = { "回锋", "鸣雷", "燃灯", "九霄雷剑", "焚天剑阵", "天雷地火" };
         for (int i = 0; i < names.Length; ++i)
@@ -354,13 +359,13 @@ public partial class InkHud : CanvasLayer
         foreach (int count in new[] { 0, 50, 100, 200 })
             Tool(packs, count == 0 ? "清场重置" : $"重置  ·  {count} 只", () => _sim?.PracticePack(count));
         Tool(packs, "B   召首领", () => _sim?.SummonBossNow());
-        var display = Row(root);
+        var display = Row(_manualTools);
         _effects = Tool(display, "", () => { if (_sim != null) _sim.World.LowVfx = !_sim.World.LowVfx; });
         _numbers = Tool(display, "", () => _sim?.World.CycleNumbers());
         _shake = Tool(display, "", () => { if (_sim != null) _sim.World.ReduceShake = !_sim.World.ReduceShake; });
-        root.AddChild(MakeLabel("WASD 移动    空格闪避    左键 / J 连斩    右键 / K 重击    E 飞剑    Q 绝技    T 切换自动连斩", 15, Colors.White));
-        root.AddChild(MakeLabel("F4 演武场与预设    F3 战斗监控    R 重开本局    Esc 返回战斗", 14, new Color(.73f, .79f, .88f)));
-        Tool(root, "返回战斗    /    Tab", () => { if (_sim != null) _sim.World.ManualOpen = false; });
+        _manualTools.AddChild(MakeLabel("WASD 移动    空格闪避    左键 / J 连斩    右键 / K 重击    E 飞剑    Q 绝技    T 切换自动连斩", 15, Colors.White));
+        _manualTools.AddChild(MakeLabel("F4 演武场与预设    F3 战斗监控    R 重开本局    Esc 返回战斗", 14, new Color(.73f, .79f, .88f)));
+        Tool(_manualTools, "返回战斗    /    Tab", () => { if (_sim != null) _sim.World.ManualOpen = false; });
     }
 
     private static HBoxContainer Row(VBoxContainer parent)
@@ -497,6 +502,7 @@ public partial class InkHud : CanvasLayer
         if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
         _statsLabel.Text = _sim.Lab ? $"演武场    场上 {w.Enemies.Count}    F4 返回" : bossHint;
         _hint.Text = _sim.Lab ? "Tab 调整敌群    1–6 换谱    B 首领"
+            : _sim.GrowthPending > 0 ? $"Tab  继续参悟  ×{_sim.GrowthPending}"
             : _sim.Insight > 0 ? $"Tab  选新剑诀    悟道 ×{_sim.Insight}"
             : w.ElapsedTime < 9f ? "WASD 移动    空格闪避    Tab 剑谱" : "Tab  剑谱与操作";
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
@@ -567,10 +573,15 @@ public partial class InkHud : CanvasLayer
             _numbers.Text = "F6   伤害数字 · " + (!w.ShowNumbers ? "关闭" : w.DetailedNumbers ? "完整" : "精简");
             _shake.Text = w.ReduceShake ? "F7   轻微震动" : "F7   标准震动";
             _labTools.Visible = _sim.Lab;
-            _training.Visible = !_sim.Lab;
+            _training.Visible = !_sim.Lab && !_sim.GrowthActive;
             _manualTitle.Text = _sim.Lab ? "演武场    /    六套剑谱自由试招" : $"剑谱    /    悟道  {_sim.Insight}";
             _manualHint.Text = _sim.Lab ? "换诀或切预设将重开本轮并清零统计。F4 返回原对局。"
                 : "点「学」消耗 1 点悟道。◆ 已装备，○ 可装入。每槽至少留一诀。修炼也消耗 1 点。";
+            if (_sim.GrowthActive)
+            {
+                _manualTitle.Text = $"剑谱  ·  灵砂 {_sim.GrowthShards}";
+                _manualHint.Text = "点已获得的剑诀可以免费装卸。未习得的剑诀在升级时获得。";
+            }
             _manualTitle.Text += _sim.AutoSlash ? "     T  自动连斩已开" : "     T  自动连斩已关";
             _formula.Text = "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发"
                 + "\n" + _next.Text + $"    ·    伤害 ×{h.DamageMult:F2}    范围 ×{h.RangeMult:F2}";
@@ -590,7 +601,7 @@ public partial class InkHud : CanvasLayer
                     Color sc = SwordManual.SchoolPrimary(schools[k]);
                     var btn = _manualButtons[s, k];
                     bool known = _sim.Learned(slot, schools[k]);
-                    btn.Disabled = !known && _sim.Insight == 0;
+                    btn.Disabled = !known && (_sim.GrowthActive || _sim.Insight == 0);
                     btn.Text = (active ? "◆ " : known ? "○ " : "学  ") + SwordManual.SchoolName(schools[k]);
                     btn.Modulate = active ? sc : Colors.White;
 
@@ -600,6 +611,8 @@ public partial class InkHud : CanvasLayer
                 _manualDescLabels[s].Text = summary;
             }
         }
+
+        if (_manualPanel.Visible) RefreshGrowthPanel(_sim);
 
         // End banner (Victory or GameOver)
         if (w.Victory)
