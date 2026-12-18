@@ -82,9 +82,14 @@ public partial class InkGame
 
             case GrowthPreviewBeat.Book when beatAge >= 48 && _run.GrowthPending == 0:
                 int card = InkCards.Starter(SwordSchool.Thunder);
-                if (_run.MoveInkCard(card, ActionSlot.Flying) && w.Manual.EquippedSlot(card) == ActionSlot.Flying)
+                if (beatAge is 48 or 52 or 56 or 60)
                 {
-                    GD.Print($"GROWTH PREVIEW reslot=True frame={t} card={card} slot={ActionSlot.Flying}");
+                    using var tap = new InputEventKey { Keycode = beatAge==60 ? Key.Enter : Key.Right, Pressed = true };
+                    _hud._Input(tap);
+                }
+                if (w.Manual.EquippedSlot(card) == ActionSlot.Flying)
+                {
+                    GD.Print($"GROWTH PREVIEW reslot=True frame={t} card={card} slot={ActionSlot.Flying} keyboard=True");
                     NextGrowthBeat(GrowthPreviewBeat.Reslot, t);
                 }
                 break;

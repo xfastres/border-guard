@@ -162,14 +162,30 @@ public sealed partial class CombatSimulation
         TickJourneyMarch();
     }
 
-    public bool TryJourneyInteract()
+    private const int MemorySandCost = 3;
+    private const float MemoryIntentLimit = 45f;
+
+    private static float MemoryIntentGain(HeroState hero)
+    {
+        float missing = hero.MaxIntent - hero.Intent;
+        return missing > 0f ? Math.Min(missing, MemoryIntentLimit) : 0f;
+    }
+
+    public bool TryJourneyInteract() => TryJourneyInteract(spendSandForIntent: false);
+
+    internal bool TryJourneyInteract(bool spendSandForIntent)
     {
         var j=Journey;var h=World.Hero;
         if(j==null || World.GameOver || World.Victory || World.ManualOpen || j.BossBegun)return false;
         if(JourneyGate is Vector2 gate && gate.DistanceSquaredTo(h.Pos)<=InkJourney.SiteReach*InkJourney.SiteReach)
-            return j.AskBoss(World.KillCount);
+            return !spendSandForIntent && j.AskBoss(World.KillCount);
         if(j.Ticks<_siteAfter)return false;
         var site=j.Nearest(h.Pos.X,h.Pos.Y);
+        float refill = spendSandForIntent ? MemoryIntentGain(h) : 0f;
+        // The chord must never silently consume a free option, including the
+        // shrine. Validate cost before acquiring the same one-use site claim.
+        if (spendSandForIntent && (!GrowthActive || NeedsStarter || site.Kind != JourneySiteKind.Memory ||
+            GrowthShards < MemorySandCost || refill <= 0f)) return false;
         if(site.Kind==JourneySiteKind.Spring && h.Hp>=h.MaxHp)return false;
         if(site.Kind==JourneySiteKind.Beacon && (_arrivalAt>0 || _beaconEnemy>0 || j.Ticks>InkJourney.FinaleTicks-220 || j.Cap-CountJourneyAlive()-_march.Count<4))return false;
         if(!j.Claim(site,h.Pos.X,h.Pos.Y))return false;
@@ -180,8 +196,18 @@ public sealed partial class CombatSimulation
             case JourneySiteKind.Spring:
                 h.Hp=Math.Min(h.MaxHp,h.Hp+h.MaxHp*.24f); AddCallout(at,"寒泉回气",new Color(.63f,.89f,.86f)); break;
             case JourneySiteKind.Memory:
+                // Both keys give the same original free pickup; sand only buys
+                // the extra intent, never a duplicate claim or another draft.
                 foreach(var orb in World.XpOrbs)orb.Magnetized=true;
-                SpawnJourneyReward(at,12); AddCallout(at,"残简 · 引魂归剑",new Color(.82f,.83f,.64f));break;
+                SpawnJourneyReward(at,12);
+                if (spendSandForIntent)
+                {
+                    GrowthShards -= MemorySandCost;
+                    h.Intent = Math.Min(h.MaxIntent, h.Intent + refill);
+                    AddCallout(at, $"残简 · 剑意 +{refill:0.#}", new Color(.94f,.78f,.45f));
+                }
+                else AddCallout(at,"残简 · 引魂归剑",new Color(.82f,.83f,.64f));
+                break;
             case JourneySiteKind.Beacon:
                 _beaconQueued=true;_lanes=1;_arrival=new(JourneyDecisionKind.Pack,0,4,1,true,((site.CellX^site.CellY)&7)*45);
                 ArrivalPosition=at+Vector2.FromAngle(Mathf.DegToRad(_arrival.Bearing))*215; _arrivalAt=j.Ticks+66;
@@ -215,16 +241,31 @@ public sealed partial class CombatSimulation
         {
             if(Journey is not { } j || j.BossBegun)return "";
             var h=World.Hero;
+            string gateHint = "";
+            float reachSq = InkJourney.SiteReach * InkJourney.SiteReach;
             if(JourneyGate is Vector2 gate) {
                 var v=gate-h.Pos;
-                return v.LengthSquared()<=InkJourney.SiteReach*InkJourney.SiteReach?"F  叩碑决战":"叩关碑 "+JourneyCompass(v)+" · 可提前决战";
+                if(v.LengthSquared()<=reachSq)return "F  叩碑决战";
+                gateHint = "叩关碑 "+JourneyCompass(v)+" · 可提前决战";
             }
-            if(j.Ticks<_siteAfter)return "";
+            if(j.Ticks<_siteAfter)return gateHint;
             var site=j.Nearest(h.Pos.X,h.Pos.Y);
-            if(j.IsClaimed(site))return "";
+            if(j.IsClaimed(site))return gateHint;
             var distance=new Vector2(site.X,site.Y)-h.Pos;
+            if (site.Kind == JourneySiteKind.Memory && distance.LengthSquared() <= reachSq)
+            {
+                if (!GrowthActive) return "F  读残简 · 收拢灵魄";
+                // Put the optional actions on their own line in the narrow map HUD.
+                // The surrounding label already adds its current control hint first.
+                const string free = "残简\nF 收拢灵魄";
+                float refill = MemoryIntentGain(h);
+                if (refill <= 0f) return free + " · 剑意已满";
+                if (GrowthShards < MemorySandCost) return $"{free} · Shift+F 灵砂 {GrowthShards}/{MemorySandCost}";
+                return $"{free} · Shift+F {MemorySandCost}砂→剑意 +{refill:0.#}";
+            }
+            if(gateHint.Length>0)return gateHint;
             string label=site.Kind switch { JourneySiteKind.Spring=>"寒泉", JourneySiteKind.Beacon=>"烽台",_=>"残简" };
-            if(distance.LengthSquared()>InkJourney.SiteReach*InkJourney.SiteReach)return $"{label} {JourneyCompass(distance)}";
+            if(distance.LengthSquared()>reachSq)return $"{label} {JourneyCompass(distance)}";
             if(site.Kind==JourneySiteKind.Spring && h.Hp>=h.MaxHp)return "寒泉 · 气血已满";
             if(site.Kind==JourneySiteKind.Beacon && (_arrivalAt>0 || _beaconEnemy>0 || j.Ticks>InkJourney.FinaleTicks-220 || j.Cap-CountJourneyAlive()-_march.Count<4))return "烽台 · 妖潮正近";
             return site.Kind switch { JourneySiteKind.Spring=>"F  饮泉回气",JourneySiteKind.Beacon=>"F  鸣烽唤将 · 胜得灵魄",_=>"F  读残简 · 收拢灵魄" };

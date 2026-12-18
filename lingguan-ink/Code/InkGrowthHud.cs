@@ -69,7 +69,8 @@ public partial class InkHud
         _manualTitle.Text = starter ? "选一式，再入妖潮" : $"境界突破 · 参悟剑诀  ×{sim.GrowthPending}";
         _manualHint.Text = starter ? "只为普攻装入初始剑诀，之后可跨派。"
             : "三选一；暂存不会重抽。排除后，本局不再出现该奖励。";
-        _growthNote.Text = starter ? "按 1、2、3 或点击选择。其他基础动作都已开放。" : $"灵砂 {sim.GrowthShards}  ·  按 1、2、3 或点击选择";
+        _growthNote.Text = starter ? "按 1、2、3 或点击选择。其他基础动作都已开放。"
+            : $"灵砂 {sim.GrowthShards} · 残简旁 Shift+F 换剑意   |   按 1、2、3 或点击选择";
         _growthActions.Visible = _growthBanishRow.Visible = !starter;
         _growthRefresh.Disabled = offer == null || offer.Refreshed;
         for (int i = 0; i < 3; i++)

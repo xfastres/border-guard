@@ -41,7 +41,7 @@ jobs:
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
           grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
       - name: Prepare the fixed-step video recorder
-        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]'))
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]') || contains(github.event.head_commit.message, '[ink-memory-movie]'))
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
@@ -80,7 +80,7 @@ jobs:
           grep 'GROWTH PREVIEW complete=True frame=900' "$RUNNER_TEMP/growth.log"
           grep 'GROWTH PREVIEW refresh=True' "$RUNNER_TEMP/growth.log"
           grep 'GROWTH PREVIEW choice=True' "$RUNNER_TEMP/growth.log"
-          grep 'GROWTH PREVIEW reslot=True' "$RUNNER_TEMP/growth.log"
+          grep -E 'GROWTH PREVIEW reslot=True.*keyboard=True' "$RUNNER_TEMP/growth.log"
           ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/growth.avi" -c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$RUNNER_TEMP/Lingguan-Ink-Growth-Fixed-Step.mp4"
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Growth-Fixed-Step.mp4"
       - name: Save growth preview with this run
@@ -119,6 +119,25 @@ jobs:
           path: |
             ${{ runner.temp }}/Lingguan-Ink-Ward-Fixed-Step.mp4
             ${{ runner.temp }}/ward.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Film a Spirit Sand trade using earned in-run resources
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-memory-movie]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          export GODOT_MONO="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export GODOT_FEED="$(dirname "$GODOT_MONO")/GodotSharp/Tools/nupkgs"
+          bash tools/memory-movie/run.sh render . "$RUNNER_TEMP/ink-memory"
+      - name: Save verified Spirit Sand recording and controller log
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-memory-movie]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Memory-Fixed-Step
+          path: |
+            ${{ runner.temp }}/ink-memory/Lingguan-Ink-Memory-Fixed-Step.mp4
+            ${{ runner.temp }}/ink-memory/movie.log
+            ${{ runner.temp }}/ink-memory/frames.tsv
           if-no-files-found: error
           retention-days: 7
   balance:

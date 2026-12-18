@@ -57,7 +57,13 @@ public partial class InkGame : Node2D
         _danger = new InkDangerLayer { ZIndex = 15 };
         AddChild(_danger);
         bool tools = System.Array.Exists(OS.GetCmdlineUserArgs(), arg => arg.StartsWith("--ink-", System.StringComparison.Ordinal) && !arg.StartsWith("--ink-seed=", System.StringComparison.Ordinal));
-        if (tools) _run.Reset();
+        // This opt-in growth run never opens the gameplay journal or reads owner unlocks.
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-lantern-trial") >= 0)
+        {
+            _run.EnableLanternEvolutionTrial();
+            _run.BeginGrowthRun(GrowthRunSeed());
+        }
+        else if (tools) _run.Reset();
         else
         {
             _journal = new InkRunJournal(ProjectSettings.GlobalizePath("user://"), CaptureInkBuild);
@@ -93,7 +99,7 @@ public partial class InkGame : Node2D
         if (System.Array.IndexOf(userArgs, "--ink-balance") >= 0)
             RunBatch(() => InkBench.Balance());
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
-            RunBatch(InkSmoke.Run);
+            RunBatch(() => { InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkSmoke.Run(); });
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
             RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
         if (System.Array.IndexOf(userArgs, "--ink-feel") >= 0)
@@ -169,7 +175,12 @@ public partial class InkGame : Node2D
         Vector2 aim = ReadAim(move, Input.IsKeyPressed(Key.J) || Input.IsKeyPressed(Key.K));
         if (@event is InputEventKey key && key.Pressed && !key.Echo)
         {
-            if (key.Keycode == Key.F) { Sim.TryJourneyInteract(); return; }
+            if (key.Keycode == Key.F)
+            {
+                if (key.ShiftPressed && (key.CtrlPressed || key.AltPressed || key.MetaPressed)) return;
+                Sim.TryJourneyInteract(spendSandForIntent: key.ShiftPressed);
+                return;
+            }
             InputFrame edge = key.Keycode switch
             {
                 Key.J => new InputFrame { LightPressed = true, Move = move, AimDir = aim },

@@ -14,6 +14,7 @@ public sealed partial class CombatSimulation
     {
         _lastBloomStance = null;
         _nextLampBreath = 0f;
+        ResetLanternTrialSelection();
     }
 
     private void ClaimLanternBloom(Vector2 center, float radius)

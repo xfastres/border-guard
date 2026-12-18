@@ -120,6 +120,7 @@ public sealed partial class CombatSimulation
             var school=InkCards.School(id);
             var point=target.Pos;
             bool evolved=m.IsEvolved(id);
+            LanternTrialForm wick = evolved && id == LanternTrialCard ? SelectedLanternTrial : LanternTrialForm.Legacy;
             float travel=slot switch {
                 ActionSlot.Heavy => Math.Min(.72f, origin.DistanceTo(point)/880f),
                 ActionSlot.Flying => Math.Min(.75f, origin.DistanceTo(point)/840f), _=>0 };
@@ -140,6 +141,11 @@ public sealed partial class CombatSimulation
                 }
                 PayPact();
                 if(rank<InkCards.MaxRank) return;
+                if (wick != LanternTrialForm.Legacy)
+                {
+                    QueueWickEvolution(wick, point, basePower * .9f, automatic);
+                    return;
+                }
                 // Mastery repeats at a remembered contact; evolution pursues a
                 // second foe when possible, or strikes the isolated Boss again.
                 int victim=target.Id;
@@ -192,7 +198,7 @@ public sealed partial class CombatSimulation
         else if(school==SwordSchool.Lantern)
         {
             if(World.FireRings.Count>=18) return false;
-            World.FireRings.Add(new FireRingState{Pos=point,Radius=76,Duration=1.25f,TickTimer=.12f,DamagePerTick=power*.55f,HealHeroInside=true});
+            World.FireRings.Add(new FireRingState{Pos=point,Radius=LanternWardRadius,Duration=1.25f,TickTimer=.12f,DamagePerTick=power*.55f,HealHeroInside=true});
         }
         else
         {

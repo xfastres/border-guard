@@ -1,10 +1,12 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://Code/InkGame.cs" id="1_game"]
 [ext_resource type="Script" path="res://Code/InkGroundRenderer.cs" id="2_ground"]
 [ext_resource type="Script" path="res://Code/InkActorRenderer.cs" id="3_actor"]
 [ext_resource type="Script" path="res://Code/InkVfxRenderer.cs" id="4_vfx"]
 [ext_resource type="Script" path="res://Code/InkHud.cs" id="5_hud"]
+
+[ext_resource type="Script" path="res://Code/InkBossContactRelief.cs" id="6_contact"]
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_add"]
 blend_mode = 1
@@ -27,6 +29,11 @@ script = ExtResource("3_actor")
 z_index = 10
 material = SubResource("CanvasItemMaterial_add")
 script = ExtResource("4_vfx")
+
+; After allied light (10), strictly below all actual danger ink (15).
+[node name="ContactRelief" type="Node2D" parent="."]
+z_index = 12
+script = ExtResource("6_contact")
 
 [node name="HudLayer" type="CanvasLayer" parent="."]
 layer = 20

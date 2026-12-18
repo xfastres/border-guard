@@ -809,8 +809,12 @@ internal static class InkBench
     private static string OutputDir()
     {
         string project = ProjectSettings.GlobalizePath("res://").TrimEnd('\\', '/');
-        string root = Directory.GetParent(project)?.FullName ?? project;
-        string dir = Path.Combine(root, "ink-out");
+        // An embedded PCK does not have a physical res:// folder. In a source
+        // checkout keep the historical sibling ink-out; exported diagnostics belong
+        // to this user's writable data directory, never the installation directory.
+        string dir = Path.IsPathFullyQualified(project) && File.Exists(Path.Combine(project, "project.godot"))
+            ? Path.Combine(Directory.GetParent(project)?.FullName ?? project, "ink-out")
+            : Path.Combine(OS.GetUserDataDir(), "ink-out");
         Directory.CreateDirectory(dir);
         return dir;
     }

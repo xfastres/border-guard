@@ -1,0 +1,13 @@
+# Opening horde arrival audit
+
+This optional QA tool plays the ordinary seed/starter/draft/combat path. It does not change stats, poses, clocks, spawning, rewards, or any player's profile. Run from the repository root with the project's .NET 8 SDK, Godot 4.7.2 Mono, and Python 3:
+
+    python3 lingguan-ink/tools/arrival-audit/run.py lingguan-ink /tmp/ink-arrivals -- --verify=1
+
+Give it a new output directory each time. Set GODOT_MONO if Godot .NET is not on PATH and DOTNET_ROOT to the .NET installation if needed. GODOT_FEED is optional for an offline NuGet feed. The runner builds a disposable copy and records engine logs and CSV files there. It never writes into the source project or registers a release-build command.
+
+By default it runs three schools, three fixed seeds, and three ordinary controls: chasing visible opponents and pickups, roaming through the field, and holding a single movement direction with default assists. These are repeatable input policies, not human players. To include a stationary default-assist control use reporting mode without verification, with profiles set to chase,roam,straight,stand. Optional low-effects comparison uses --low=1 with identical other flags. Compare routes.csv, especially the per-tick gameplay_hash over actor identities, gameplay positions, health, progress and damage. It does not hash pixels. Screen shake is deliberately excluded from the pilot’s target selection but included when estimating visual coverage. Change the half-viewport with --views=800x450,640x360; the first value represents the project's default logical 1600×900 camera bounds. Sensor time is actual run ticks, including hitstop but excluding the paused draft panels.
+
+The guard separates the scripted 12-second Breath from Build, Crest, and Ebb. Outside Breath, four seconds without an enemy foot point or an incoming arrival/danger cue fails. Existing bodies and already scheduled entries can finish during Breath; the quiet tail may not silently become another wave. Visible, previously signaled births are counted separately. Pursuers that are left behind must retain identity and be moved outside the camera before walking back in, not vanish or appear at the player's feet. The runner records every relocation's old/new camera bounds and the later first body/foot entry or no crossing. It does not require a sprinting player to see every pursuer: the same body can leave behind and rejoin again.
+
+The arrival and reentry rows distinguish exact world coordinates/IDs and estimated visibility. Body bounds conservatively pad feet by radius and a sprite allowance; warning intersection is a broad-phase check and seam proximity does not prove a mark was readable. This is not a pixel capture, playtest, or native frame-rate claim.
