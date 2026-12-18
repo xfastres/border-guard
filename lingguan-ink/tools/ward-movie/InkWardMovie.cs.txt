@@ -138,5 +138,7 @@ public partial class InkGame
 
 public partial class InkHud
 {
-    internal bool MovieRecapVisible => _journalDetail.IsVisibleInTree() && _endBanner.IsVisibleInTree() && _journalDetail.Text.Contains("已记录",StringComparison.Ordinal);
+    internal bool MovieRecapVisible => _endBanner.IsVisibleInTree() && _journalDetail.IsVisibleInTree() &&
+        _journalRecommendation.IsVisibleInTree() && _journalRecommendation.Text.StartsWith("下局", StringComparison.Ordinal) &&
+        _journalSaveStatus.IsVisibleInTree() && _journalSaveStatus.Text.Contains("已记录", StringComparison.Ordinal);
 }

@@ -1,0 +1,356 @@
+{
+  "revision": "c37dd3a9f7922dd060675f5302f13900cf890d64",
+  "mirror": "ffa83b32e324796cfd00a9486a82249d49acbea7",
+  "files": [
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/ActorPoses.cs",
+      "sha": "fb3ea15ab642ec2582e2e300b2d0c58e075c0ec8"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/CombatSimulation.cs",
+      "sha": "2a8a3a994755dde804f830b57b47c3cddd3bf78b"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/CombatState.cs",
+      "sha": "99fa1f915705c513a3673f2f3e0798288d993c90"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkActorArt.cs",
+      "sha": "1e20441e701b3370a7c0aa56fffd4581147657f2"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkActorRenderer.cs",
+      "sha": "01139d526fbce2f11ef38528ae168c4f32e1fae7"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkArrivalEdgeCue.cs",
+      "sha": "be12abcabd5bcc733e013699b1aeaa45a1a203b7"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkAudio.cs",
+      "sha": "89da1a72fb6d817b0dec4ca5d143bae9adc2512e"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkAudit.cs",
+      "sha": "312fdccc4583fa2fc7e719b2754bef07973dead9"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkAutoChecks.cs",
+      "sha": "01cd737f9ebd94d16992c1e901db516c400a1081"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkAutoSkills.cs",
+      "sha": "a55224b4a8341a5b33819af5505185bbc7b7b0cb"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkBench.cs",
+      "sha": "c3664ead043512365707289871447a92d956a9c1"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkBookHud.cs",
+      "sha": "6583203185cd6c6585d532459a4152b7e6d48200"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkBookKeyChecks.cs",
+      "sha": "86d95e75763f620b0cafd1e5d48d024ea2f4b5ba"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkBookKeyboard.cs",
+      "sha": "11703c52423d1af2e2bb1cb3a885e14448ecb63d"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkBossContactRelief.cs",
+      "sha": "6d152acfa4fd73cbdf4470e7b11df6326bfccb38"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCardCast.cs",
+      "sha": "3288f05d3fa0eded6ac8c9edc243225184caa52e"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCardChecks.cs",
+      "sha": "c32aa81ad35ac1f2325c830fb95d036d4472c76d"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCards.cs",
+      "sha": "10180a45978143041a417ac3cf1e7a68b70462e8"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCounter.cs",
+      "sha": "d43e00186ee6dfc0ba0c2057589a1a16e930d56f"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCounterArt.cs",
+      "sha": "99e7f39c5f60794dd0a099ab094e27b3df869bac"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCounterChecks.cs",
+      "sha": "51558a15598ccbfdd2595724c5ba3cdd8d75e9c2"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkCrowdCueChecks.cs",
+      "sha": "735578ebae8ec35090b400eaefd6e30cc0482c47"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkDangerLayer.cs",
+      "sha": "bb0cf3885769c76b7f9a488e0bc7aad0acdf829b"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkDraft.cs",
+      "sha": "11602f2252d247ba8f8f07ef811c649d2dbaec04"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkDraftChecks.cs",
+      "sha": "7c601995eae2dd31ec50af98725b567be13efe7c"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkFormationLayer.cs",
+      "sha": "b46dafee5299e90db9c7255a7742c1ff6ff03490"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGame.cs",
+      "sha": "66e840df0f992e8a85dedefdde48a991642945b9"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGroundRenderer.cs",
+      "sha": "998da0c4c7743a8359c17bf1c4919cf3bb3d6951"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGrowth.cs",
+      "sha": "a6afbb5684529904cee3939ffd2e8e48fdcaefcb"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGrowthChecks.cs",
+      "sha": "962b7d62ab52251c9282e45ebf0ae2d21203d8db"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGrowthCurve.cs",
+      "sha": "6be708ff4334b0d446d3c0733f69baa03b15f4f5"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGrowthCurveChecks.cs",
+      "sha": "cea9bab3e96392a27a330a7060744fa343115ced"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGrowthHud.cs",
+      "sha": "0ebac111bc5f3e9dc646246e9ca7b36b3a56ef42"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkGrowthPreview.cs",
+      "sha": "fd788f9ca26f09a14b4314e7a798fcf54b13970a"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkHud.cs",
+      "sha": "f241b5308853f9bfd1f7d01c7640c4ad34a6061d"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJournalChecks.cs",
+      "sha": "1d197ff543bef83ef21b654efe10b27278196eff"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJournalHud.cs",
+      "sha": "69609dee42977d1c6241c4cbdb65233dfadec823"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourney.cs",
+      "sha": "d64e2c81ebbe826f48be7a6d2ebdc4f6847a4442"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourneyArrivals.cs",
+      "sha": "98b4e6983bfb803f8ed6db5f6ca50579ec684a81"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourneyDanger.cs",
+      "sha": "0c207b6cd13117869cc0fd7d411caa8429c1fb91"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourneyGround.cs",
+      "sha": "e80e8c0a51b97c68e25307e95dc868d732134e8b"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourneySmoke.cs",
+      "sha": "a5aa64622073471954fb29c43c898ae3105deb05"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourneyStrikes.cs",
+      "sha": "11d6029795588666a8317b3299a48bbc305d20ff"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkJourneyWorld.cs",
+      "sha": "6cd6878e664a2b10885c409f7dca073f419b14e0"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkLanternSustain.cs",
+      "sha": "501f129dfe355ce95c0f87e947bea4c9f0475ac5"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkLanternSustainChecks.cs",
+      "sha": "4ec84e53ccd5b9df19972e9052cd8bd074790f36"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkLanternTrial.cs",
+      "sha": "bf018a8e381fafeb1f87ba0402e3d3dfd1d63e0b"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkLanternTrialChecks.cs",
+      "sha": "fdcc81ff3cba064a3737eaec5a031f8e1d62b4c2"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkLanternTrialHud.cs",
+      "sha": "6f548fda2df35f85b9d7e3e9122054c14c688584"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMemoryTradeChecks.cs",
+      "sha": "bd1a9f6bcb9c744869b2706f7083f8a7397ade32"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaChecks.cs",
+      "sha": "f8d2be6a121e92df439b7afd4ee275704eba88fa"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaContent.cs",
+      "sha": "3a1ff132813368a4086eb2930cf38c47fae154c5"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaHud.cs",
+      "sha": "7c881b393a58968c864c34ec4e74ba43a586a664"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaRewardPool.cs",
+      "sha": "c4c9e07ce21d0e112f8c14ef42ed614f9043f9df"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaStore.cs",
+      "sha": "f386d38dd5b8181405fd7c499cbf63800cc6bc86"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaUnlockChecks.cs",
+      "sha": "63111fee9c8cf143e15522f1370045f9913a555d"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkMetaVigilChecks.cs",
+      "sha": "af352d9a5c310df2e27e68f0b7c9f2b654b80e23"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkOpeningRhythmChecks.cs",
+      "sha": "9783c28934a7ff3f3e67e98c9892da13dabe49a2"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkRunJournal.cs",
+      "sha": "ecf9956f961c8cf73d8e8eae4ed9b929c08baf61"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkSmoke.cs",
+      "sha": "57b92f096b64a80b037793bb8e49f90475850446"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkTechniques.cs",
+      "sha": "64de5474cea5a7859af2f664b731309961cc6975"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkVfxRenderer.cs",
+      "sha": "69f9d47d440ba451164a8b9905fc8ce053fb7131"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Code/InkWardBodyContact.cs",
+      "sha": "71a86ee3c70e072a525760dcddd51200ef9e764f"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/LingguanInk.csproj",
+      "sha": "459831d6b0fb52521281c0f44f2317d238394d56"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/LingguanInk.sln",
+      "sha": "459971008f32407f3b17c342d6f61fa04d81852c"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/Main.tscn",
+      "sha": "d8cbeda54aed50744c7ef97dbb0305c0358343ed"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/project.godot",
+      "sha": "c23673356772ffc3bd48f188104929de759fbcb3"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/tools/ward-contact-clip/InkWardContactClip.cs.txt",
+      "sha": "792b6f1302773b41b6696e37c7d1badd0b68b958"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/tools/ward-contact-clip/prepare.py",
+      "sha": "111b8aced70b0a6125fa7bfb21b60a9306d97bc5"
+    },
+    {
+      "mode": "100644",
+      "path": "lingguan-ink/tools/ward-movie/InkWardMovie.cs.txt",
+      "sha": "bb4a839f363dbc1ea0a34e7d859c51f3a61df45f"
+    }
+  ]
+}

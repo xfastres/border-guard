@@ -41,7 +41,7 @@ public partial class InkGame
 public partial class InkHud
 {
     private InkRunJournal? _journal;
-    private Label _journalDetail = null!;
+    private Label _journalRecommendation = null!, _journalSaveStatus = null!, _journalDetail = null!;
     private Button _retryJournal = null!;
     private InkRunResult? _renderedJournal;
     private InkMetaWriteState? _renderedResultState;
@@ -50,10 +50,19 @@ public partial class InkHud
 
     private void BuildJournal(VBoxContainer root)
     {
-        _journalDetail = MakeLabel("", 15, new Color(.83f,.9f,.95f));
-        _journalDetail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _journalDetail.Visible = false;
-        root.AddChild(_journalDetail);
+        Label RecapLine(int fontSize, Color color)
+        {
+            var line = MakeLabel("", fontSize, color);
+            line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            line.MouseFilter = Control.MouseFilterEnum.Ignore;
+            line.Visible = false;
+            root.AddChild(line);
+            return line;
+        }
+
+        _journalRecommendation = RecapLine(22, new Color(1f,.92f,.74f));
+        _journalSaveStatus = RecapLine(17, new Color(.82f,.94f,.89f));
+        _journalDetail = RecapLine(15, new Color(.83f,.9f,.95f));
         _retryJournal = Tool(root, "重试保存本局", () => { _journal?.RetryCommit(); Refresh(); });
         _retryJournal.Visible = false;
     }
@@ -63,12 +72,12 @@ public partial class InkHud
         var result = _journal?.Result;
         if (_sim is not { Lab: false } || !_endBanner.Visible || result == null)
         {
-            _retryJournal.Visible = _journalDetail.Visible = false;
+            _retryJournal.Visible = _journalRecommendation.Visible = _journalSaveStatus.Visible = _journalDetail.Visible = false;
             _renderedJournal = null;
             return;
         }
         var state = _journal?.LastCommit?.State;
-        _journalDetail.Visible = true;
+        _journalRecommendation.Visible = _journalSaveStatus.Visible = _journalDetail.Visible = true;
         _retryJournal.Visible = state is InkMetaWriteState.Unavailable;
         if (ReferenceEquals(_renderedJournal, result) && state == _renderedResultState) return;
         _renderedJournal = result;
@@ -104,10 +113,21 @@ public partial class InkHud
             : state == InkMetaWriteState.Unavailable
                 ? "暂不能保存。R 重试；Shift+R 放弃本局记录并重开。"
                 : "本局存档未写入（现有存档保持不动）";
+        // A normal recipe names the missing piece first. Lead visually with its
+        // action, without changing either sentence or the fallback notices.
+        int actionStart = hint.IndexOf("。下局可试：", StringComparison.Ordinal) + 1;
+        _journalRecommendation.Text = hint[actionStart..];
+        _journalSaveStatus.Text = save;
+        _journalSaveStatus.AddThemeColorOverride("font_color", state switch
+        {
+            InkMetaWriteState.Saved or InkMetaWriteState.Duplicate => new Color(.82f,.94f,.89f),
+            InkMetaWriteState.Unavailable => new Color(1f,.82f,.65f),
+            _ => new Color(.92f,.87f,.8f)
+        });
         _journalDetail.Text = string.Join("\n", new[]
         {
-            $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  单次最强阵法：{best}",
-            linkTotals, build, discoveries, hint, save
+            hint[..actionStart], $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  单次最强阵法：{best}",
+            linkTotals, build, discoveries
         }.Where(x => x.Length > 0));
     }
 
