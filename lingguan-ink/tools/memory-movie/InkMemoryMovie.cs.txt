@@ -14,7 +14,9 @@ public partial class InkGame
     private enum MemoryHand { Hunt, BackOut, Approach, PickUp, Follow }
     private const int MemoryMovieSeed = 20261217, MemoryMovieFrames = 900;
     private const double MemoryMovieStep = 1.0 / 60.0;
-    private bool _memoryMovie;
+    private bool _memoryMovie, _memoryCleanWindow;
+    private int _memoryLastUlt = -10000, _memoryObservedUlts;
+    private ulong _memoryCameraPrefix = 14695981039346656037UL;
     private JourneySite _memoryMovieSite;
     private Vector2 _memoryMoviePoint;
     private StreamWriter? _memoryWitness;
@@ -162,6 +164,9 @@ public partial class InkGame
         _memoryWitness = new StreamWriter(path);
         _memoryWitness.WriteLine("frame\tticks\tnear\tmarker\tdistance\tintent\ttotal_xp\tsand\tkills\tclaimed\txp_orb_live\tpaid_frame\thint_width\thint\tintent_hud\txp_hud");
         _memoryMovie = true;
+        _memoryCleanWindow = OS.GetCmdlineUserArgs().Contains("--ink-memory-clean-window");
+        _memoryObservedUlts = _run.Meter.Casts[(int)HitSource.Ult];
+        MemoryLog($"MEMORY AB variant={(_memoryCleanWindow ? "delayed" : "original")} seed={MemoryMovieSeed}");
         MemoryLog($"MEMORY MOVIE start seed={MemoryMovieSeed} ticks={j.Ticks} hidden={hiddenFrames + approach} xp={TotalMemoryMovieXp(h):F2} kills={w.KillCount} sand={_run.GrowthShards} siteDistance={h.Pos.DistanceTo(_memoryMoviePoint):F2} viewport={GetViewportRect().Size}");
     }
 
@@ -175,8 +180,12 @@ public partial class InkGame
         bool near = h.Pos.DistanceSquaredTo(_memoryMoviePoint) <= InkJourney.SiteReach * InkJourney.SiteReach;
         int nearby = w.Enemies.Count(e => !e.Dead && e.Pos.DistanceSquaredTo(_memoryMoviePoint) <= 90f * 90f);
         bool safeBeat = !_run.JourneyDanger.Any(m => !m.Spent && m.Contains(h.Pos)) && nearby < 4;
+        // Capture-only scheduling. B gives the last real ultimate's text, drops
+        // and tone time to clear before the normal paid key. Gameplay is unchanged.
+        bool title = w.Callouts.Any(c => c.Text == "万剑归宗");
+        bool clean = _memoryFrame - _memoryLastUlt >= 30 && h.UltActiveTimer <= 0f && w.UltDrops.Count == 0 && !title;
         if (_memoryPurchaseFrame < 0 && _memoryFrame >= 132 && _memoryOfferFrames >= 60 &&
-            near && safeBeat && h.MaxIntent - h.Intent >= 12f && !w.GameOver && !w.Victory)
+            (!_memoryCleanWindow || clean) && near && safeBeat && h.MaxIntent - h.Intent >= 12f && !w.GameOver && !w.Victory)
         {
             _memoryBeforeIntent = h.Intent;
             _memoryXpBefore = TotalMemoryMovieXp(h);
@@ -190,6 +199,7 @@ public partial class InkGame
                 "paid grant or ordinary XP reward changed");
             _memoryPurchaseFrame = _memoryFrame;
             _memoryQAtStart = _run.Meter.Casts[(int)HitSource.Ult];
+            MemoryLog($"MEMORY AB paid frame={_memoryFrame} previousQ={_memoryLastUlt} gap={_memoryFrame - _memoryLastUlt} title={title} ultRemaining={h.UltActiveTimer:F3} drops={w.UltDrops.Count} site={_memoryMoviePoint} camera={w.CameraPos} scale={GetViewportRect().Size}");
             MemoryLog($"MEMORY MOVIE paid frame={_memoryFrame} ticks={j.Ticks} sand={beforeSand}->{_run.GrowthShards} intent={_memoryBeforeIntent:F2}->{_memoryAfterIntent:F2} xpOrb={_memoryPaidOrb.Value} nearby={nearby}");
         }
         return MemoryPilot(_run, _memoryMoviePoint, _memoryPurchaseFrame < 0 ? MemoryHand.Approach :
@@ -199,6 +209,24 @@ public partial class InkGame
     private void HearMemoryMovieFrame()
     {
         if (_memoryPurchaseFrame == _memoryFrame && _run.World.AudioEvents.Contains("chime")) _memoryChimes++;
+        int now = _run.Meter.Casts[(int)HitSource.Ult];
+        if (now > _memoryObservedUlts)
+        {
+            _memoryObservedUlts = now;
+            _memoryLastUlt = _memoryFrame;
+            MemoryLog($"MEMORY AB actualQ frame={_memoryFrame} ticks={_run.Journey!.Ticks} paid={_memoryPurchaseFrame > 0}");
+        }
+        if (_memoryFrame <= 162)
+        {
+            var w = _run.World;
+            unchecked
+            {
+                foreach (float axis in new[]{w.CameraPos.X, w.CameraPos.Y, w.Hero.Pos.X, w.Hero.Pos.Y, w.ShakeOffset.X, w.ShakeOffset.Y})
+                    _memoryCameraPrefix = (_memoryCameraPrefix ^ (uint)BitConverter.SingleToInt32Bits(axis)) * 1099511628211UL;
+            }
+            if (_memoryFrame == 162)
+                MemoryLog($"MEMORY AB cameraPrefix={_memoryCameraPrefix:X16} frames=162 camera={w.CameraPos} siteDelta={_memoryMoviePoint-w.CameraPos}");
+        }
     }
 
     private void ObserveMemoryMovieFrame()

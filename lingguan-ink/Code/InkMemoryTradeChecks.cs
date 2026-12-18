@@ -129,12 +129,21 @@ internal static class InkMemoryTradeChecks
         Need(s.GrowthShards == 3 && h.Intent == 64 && j.IsClaimed(memory) && w.XpOrbs.Count == 2
             && distantOrb.Magnetized && w.XpOrbs[1].Magnetized && w.XpOrbs[1].Value == 12,
             "paid choice must add only +45 intent at price 3 and not remove the original free XP");
+        Need(s.JourneyHint.Contains("灵砂 6→3") && s.JourneyHint.Contains("剑意 +45"),
+            "paid transaction has no separate visible receipt");
+        w.ManualOpen = true;
+        Need(!s.JourneyHint.Contains("残简已换"), "receipt overlay stayed visible on a paused book");
+        w.ManualOpen = false;
+        for (int i=0; i<68; i++) j.AdvanceClock();
+        Need(s.JourneyHint.Contains("灵砂 6→3"), "receipt vanished before its reading window");
+        j.AdvanceClock();
+        Need(!s.JourneyHint.Contains("残简已换"), "spent receipt did not expire");
 
         h.Pos = At(next);
         var cooldown = Snapshot(s);
         Press(game, shift: true);
         Need(Snapshot(s) == cooldown && !j.IsClaimed(next), "paid bypassed normal site cooldown");
-        for (int i = 0; i < 45 * InkJourney.Hz; i++) j.AdvanceClock();
+        for (int i = 69; i < 45 * InkJourney.Hz; i++) j.AdvanceClock();
         h.Pos = At(memory);
         Press(game, shift: true);
         Press(game, shift: false);

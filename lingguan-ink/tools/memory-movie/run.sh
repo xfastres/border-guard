@@ -36,7 +36,9 @@ else
   runner=(xvfb-run -a -s '-screen 0 1280x720x24' "$exe")
   mode_args=(--rendering-method gl_compatibility --write-movie "$out/memory.avi")
 fi
-if ! timeout 400 "${runner[@]}" "${mode_args[@]}" "${args[@]}" -- --ink-memory-movie "--ink-memory-witness=$out/frames.tsv" > "$out/movie.log" 2>&1; then
+talk=()
+if [[ "${INK_MEMORY_CLEAN_WINDOW:-0}" == 1 ]]; then talk+=(--ink-memory-clean-window); fi
+if ! timeout 400 "${runner[@]}" "${mode_args[@]}" "${args[@]}" -- --ink-memory-movie "--ink-memory-witness=$out/frames.tsv" "${talk[@]}" > "$out/movie.log" 2>&1; then
   tail -60 "$out/movie.log"; exit 1
 fi
 python3 "$root/verify_witness.py" "$out/frames.tsv" "$out/movie.log" | tee "$out/witness-verify.txt"

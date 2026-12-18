@@ -1,0 +1,2 @@
+# Unified-diff context lines include one leading space, even for an empty source line.
+f2-render-only.patch whitespace=-blank-at-eol,-blank-at-eof

@@ -587,7 +587,13 @@ public sealed partial class CombatSimulation
 
             float accel = desiredVel.LengthSquared() > 1f ? 19f : 15f;
             h.Vel = h.Vel.Lerp(desiredVel, 1f - Mathf.Exp(-accel * dt));
-            h.Pos += h.Vel * dt;
+            Vector2 step = h.Vel * dt;
+            if (WardBodyContactTrial && TryWardBodySlide(h.Pos, step, out var slid, out var outward))
+            {
+                step = slid;
+                h.Vel -= outward * Mathf.Min(0f, h.Vel.Dot(outward));
+            }
+            h.Pos += step;
 
             float spd = h.Vel.Length();
             bool running = spd > 55f && h.AttackAnimTimer <= 0.02f;

@@ -37,6 +37,9 @@ need(all(x["sand"] == "3" and x["claimed"] == "False" for x in before), "site pa
 need(paid["sand"] == "0" and paid["claimed"] == "True" and paid["near"] == "True" and paid["marker"] == "True" 
      and paid["xp_orb_live"] == "True", "no on-camera paid orb and intent")
 need(collected["xp_orb_live"] == "False" and collected["claimed"] == "True", "did not gather the actual orb")
+need("灵砂 3→0" in paid["hint"] and "剑意 +45" in paid["hint"],
+     "debit receipt not visible in the paid player's HUD")
+
 compass = [r for r in before if r["marker"] == "True" and r["near"]=="False" and "残简" in r["hint"]]
 offers = [r for r in before if r["marker"] == "True" and r["near"]=="True" and "F 收拢灵魄" in r["hint"]
           and "Shift+F" in r["hint"] and "砂→剑意" in r["hint"]]

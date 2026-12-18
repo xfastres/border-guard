@@ -41,6 +41,7 @@ public sealed partial class CombatSimulation
         Journey=null; JourneyGate=null; _arrival=default; _load=default; ArrivalPosition=Vector2.Zero;
         _journeyWindows.Clear(); _arrivalAt=_observeAt=_graceUntil=_lastWindow=_lastSpawned=_lastKills=
             _lastAlive=_siteAfter=_beaconEnemy=0;
+        _memoryReceiptThrough=0; _memoryReceipt="";
         _beaconQueued=_bossArrival=false; _lastTaken=_windowTaken=0;
     }
     public void AdvanceJourneyClock() => Journey?.AdvanceClock();
@@ -164,6 +165,9 @@ public sealed partial class CombatSimulation
 
     private const int MemorySandCost = 3;
     private const float MemoryIntentLimit = 45f;
+    private const int MemoryReceiptTicks = 69; // 1.15 seconds of the fixed journey clock.
+    private int _memoryReceiptThrough;
+    private string _memoryReceipt = "";
 
     private static float MemoryIntentGain(HeroState hero)
     {
@@ -202,9 +206,13 @@ public sealed partial class CombatSimulation
                 SpawnJourneyReward(at,12);
                 if (spendSandForIntent)
                 {
+                    int previous = GrowthShards;
                     GrowthShards -= MemorySandCost;
                     h.Intent = Math.Min(h.MaxIntent, h.Intent + refill);
-                    AddCallout(at, $"残简 · 剑意 +{refill:0.#}", new Color(.94f,.78f,.45f));
+                    // Use the existing top-right site hint, away from the Q callout
+                    // over the player. The ordinary pickup and payment sound stay.
+                    _memoryReceipt = $"残简已换\n灵砂 {previous}→{GrowthShards} · 剑意 +{refill:0.#}";
+                    _memoryReceiptThrough = j.Ticks + MemoryReceiptTicks;
                 }
                 else AddCallout(at,"残简 · 引魂归剑",new Color(.82f,.83f,.64f));
                 break;
@@ -248,6 +256,8 @@ public sealed partial class CombatSimulation
                 if(v.LengthSquared()<=reachSq)return "F  叩碑决战";
                 gateHint = "叩关碑 "+JourneyCompass(v)+" · 可提前决战";
             }
+            if (!_bossArrival && !World.ManualOpen && !World.GameOver && !World.Victory &&
+                j.Ticks < _memoryReceiptThrough) return _memoryReceipt;
             if(j.Ticks<_siteAfter)return gateHint;
             var site=j.Nearest(h.Pos.X,h.Pos.Y);
             if(j.IsClaimed(site))return gateHint;
@@ -257,7 +267,7 @@ public sealed partial class CombatSimulation
                 if (!GrowthActive) return "F  读残简 · 收拢灵魄";
                 // Put the optional actions on their own line in the narrow map HUD.
                 // The surrounding label already adds its current control hint first.
-                const string free = "残简\nF 收拢灵魄";
+                string free = $"残简 · 灵砂 {GrowthShards}\nF 收拢灵魄";
                 float refill = MemoryIntentGain(h);
                 if (refill <= 0f) return free + " · 剑意已满";
                 if (GrowthShards < MemorySandCost) return $"{free} · Shift+F 灵砂 {GrowthShards}/{MemorySandCost}";
