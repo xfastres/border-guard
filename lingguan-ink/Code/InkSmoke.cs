@@ -70,6 +70,7 @@ internal static class InkSmoke
         InkCardChecks.Run();
         InkCounterChecks.Run();
         InkAutoChecks.Run();
+        InkSwordWindChecks.Run();
         InkCrowdCueChecks.Run();
         InkMetaChecks.Run();
         InkJournalChecks.Run();

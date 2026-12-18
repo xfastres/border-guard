@@ -17,6 +17,7 @@ public partial class InkGame : Node2D
     private InkGroundRenderer _ground = null!;
     private InkActorRenderer _actors = null!;
     private InkVfxRenderer _vfx = null!;
+    private InkWindAshLayer _windAsh = null!;
     private InkHud _hud = null!;
     private InkAudio _audio = null!;
 
@@ -47,6 +48,9 @@ public partial class InkGame : Node2D
         _ground = GetNode<InkGroundRenderer>("GroundLayer");
         _actors = GetNode<InkActorRenderer>("ActorLayer");
         _vfx = GetNode<InkVfxRenderer>("VfxGlowLayer");
+        _windAsh = new InkWindAshLayer { Name = "SwordWindAsh" };
+        AddChild(_windAsh);
+        _vfx.WindAsh = _windAsh;
         _hud = GetNode<InkHud>("HudLayer");
 
         _audio = new InkAudio();
@@ -165,6 +169,7 @@ public partial class InkGame : Node2D
         _ground.BindJourney(Sim);
         _actors.Bind(Sim.World);
         _vfx.Bind(Sim.World);
+        _windAsh.Bind(session, session.IsSwordWind);
         _hud.Bind(Sim);
     }
 
@@ -533,6 +538,7 @@ public partial class InkGame : Node2D
         _ground.QueueRedraw();
         _actors.QueueRedraw();
         _vfx.QueueRedraw();
+        _windAsh.QueueRedraw();
         _forms.QueueRedraw();
         _danger.QueueRedraw();
         _hud.Refresh();

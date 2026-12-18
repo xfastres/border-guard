@@ -85,6 +85,7 @@ public sealed partial class CombatSimulation
         _learnedAutoEDeadline = 0;
         World.Manual.EndCards();
         _castUltSchools = null;
+        ResetSwordWind();
         ClearJourney();
         World.Enemies.Clear();
         World.EnemyShots.Clear();
@@ -711,7 +712,10 @@ public sealed partial class CombatSimulation
             _ => "slash_edge"
         });
 
-        if (isFinisher) FinishCombo(automatic);
+        // Formations still resolve before the hit. A ready automatic fourth
+        // only waits in this tick if the direct hit could earn manual Wind.
+        bool awaitFollow = isFinisher && FinishCombo(automatic, CanAwaitSwordWindFourth(automatic));
+        float lightBefore = Meter.Damage[(int)HitSource.Light];
         int hits = ApplyArcDamage(
             h.Pos + h.AimDir * 14f,
             centerAngle,
@@ -723,6 +727,10 @@ public sealed partial class CombatSimulation
             out int kills,
             automatic: automatic);
 
+        ObserveSwordWindLight(automatic, Meter.Damage[(int)HitSource.Light] > lightBefore);
+        if (awaitFollow && AutoHeavy && !SwordWindAutoProtected && !World.GameOver && !World.Victory &&
+            h.Hp > 0f && World.Form == null && h.HeavyCooldown <= 0f)
+            ExecuteHeavySlash(true);
         if (hits > 0) OnInkCast(ActionSlot.Light, swingDir, automatic);
         if (hits == 0) Meter.LightMisses++;
         if (hits > 0)
@@ -782,12 +790,15 @@ public sealed partial class CombatSimulation
         bool automatic = followThrough || independent;
         Meter.Cast(HitSource.Heavy, automatic);
         var h = World.Hero;
+        // Sample the paid pair before this cast spends the original shared charge.
+        bool outgoingWind = !automatic && SwordWindReady;
         var primary = World.Manual.Primary(ActionSlot.Heavy);
         bool hasReturn = World.Manual.Has(ActionSlot.Heavy, SwordSchool.ReturnEdge);
         bool hasThunder = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Thunder);
         bool hasLantern = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Lantern);
 
         h.HeavyCooldown = h.HeavyMaxCooldown * h.CooldownMult;
+        ClearSwordWindCharge();
         if (!followThrough)
         {
             h.AttackCooldown = 0.24f;
@@ -796,7 +807,7 @@ public sealed partial class CombatSimulation
             h.LastSwingSign = -h.LastSwingSign;
             h.SwingKind = 4;
             h.Squash = 1.16f;
-            if (!independent) { h.LungeTimer = 0.11f; h.LungeVel = h.AimDir * 360f; }
+            if (!independent) { h.LungeTimer = outgoingWind ? 0f : 0.11f; h.LungeVel = h.AimDir * 360f; }
         }
 
         float angle = h.AimDir.Angle();
@@ -843,6 +854,7 @@ public sealed partial class CombatSimulation
             SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir, primary, hasThunder, hasLantern, dmg, rad, automatic);
         }
 
+        if (outgoingWind) TagSwordWind(volley);
         AddDirectionalShake(h.AimDir, 0.36f);
         World.EmitAudio("heavy");
         OnInkCast(ActionSlot.Heavy, h.AimDir, automatic);
@@ -1164,7 +1176,7 @@ public sealed partial class CombatSimulation
         float impactAngle,
         IReadOnlyList<SwordSchool> schools,
         bool grantIntent,
-        bool triggerChain, HitSource source = HitSource.Chain, bool automatic = false)
+        bool triggerChain, HitSource source = HitSource.Chain, bool automatic = false, WaveProjectile? windCause = null)
     {
         if (e.Dead || e.Hp <= 0f) return false;
 
@@ -1175,6 +1187,8 @@ public sealed partial class CombatSimulation
         finalDmg=JudgeJourneyBlow(e,finalDmg,source);
         if(finalDmg<=0f)return false;
         Meter.Hit(source, e.Hp, finalDmg, automatic);
+        bool fellFromWind = source == HitSource.Heavy && windCause != null && IsSwordWind(windCause)
+            && finalDmg >= e.Hp && e.Kind == EnemyKind.Wisp && e.TelegraphTimer <= 0f && e.ChargeTimer <= 0f;
         e.Hp -= finalDmg;
         bool tick = source == HitSource.Burn || source == HitSource.Ring;
         Vector2 dir = knockback.LengthSquared() > 1f ? knockback.Normalized() : Vector2.FromAngle(impactAngle);
@@ -1258,7 +1272,7 @@ public sealed partial class CombatSimulation
 
         if (e.Hp <= 0f)
         {
-            KillEnemy(e, primary, tick ? Vector2.Zero : dir, tick);
+            KillEnemy(e, primary, tick ? Vector2.Zero : dir, tick, fellFromWind);
             return true;
         }
         return false;
@@ -1327,10 +1341,11 @@ public sealed partial class CombatSimulation
         World.DamageNumbers.Add(number);
     }
 
-    private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir, bool burned)
+    private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir, bool burned, bool fellFromWind = false)
     {
         if (e.Dead) return;
         e.Dead = true;
+        _windActorDrifts.Remove(e.Id);
         World.KillCount++;
         OnJourneyKill(e);
         World.ComboKills++;
@@ -1340,7 +1355,11 @@ public sealed partial class CombatSimulation
         World.Hero.Intent = Mathf.Min(World.Hero.MaxIntent, World.Hero.Intent + intentGain);
 
         // Ink-dissolve death silhouette (Warm Snow BloodDissolve inspired!)
-        if (World.Corpses.Count > 55) World.Corpses.RemoveAt(0);
+        if (World.Corpses.Count > 55)
+        {
+            _windCorpseDrifts.Remove(World.Corpses[0]);
+            World.Corpses.RemoveAt(0);
+        }
         World.Corpses.Add(new DissolvingCorpse
         {
             Kind = e.Kind,
@@ -1353,6 +1372,7 @@ public sealed partial class CombatSimulation
             Burned = burned,
             RimColor = SwordManual.SchoolPrimary(killerSchool)
         });
+        if (fellFromWind) _windCorpseDrifts[World.Corpses[^1]] = knockDir;
         if (e.Kind == EnemyKind.Brute) _presentationHeavyKill = true;
         if (e.Kind != EnemyKind.Boss) _presentationKills++;
 
@@ -1605,6 +1625,7 @@ public sealed partial class CombatSimulation
             var w = World.Waves[i];
             w.Age += dt;
             w.Pos += w.Dir * w.Speed * dt;
+            GrowSwordWind(w);
             w.TrailSpawnTimer -= dt;
 
             if (w.TrailSpawnTimer <= 0f)
@@ -1650,7 +1671,15 @@ public sealed partial class CombatSimulation
                 {
                     int seen = w.HitIds.Count;
                     w.HitIds.Add(e.Id);
-                    DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic);
+                    if (IsSwordWind(w))
+                    {
+                        float before = e.Hp;
+                        Vector2 push = SwordWindPush(w, e);
+                        DamageEnemy(e, w.Damage, push * 390f, push.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic, windCause: w);
+                        TrackSwordWindHit(e, before, push);
+                    }
+                    else
+                        DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic);
                     if (seen == 0 && !_presentationCrit) World.EmitAudio("hit_heavy");
                 }
             }
@@ -1658,6 +1687,7 @@ public sealed partial class CombatSimulation
             if (w.Age >= w.Duration)
             {
                 w.Volley.Finish(w.HitIds.Count > 0, Meter, HitSource.Heavy);
+                _windRadii.Remove(w);
                 World.Waves.RemoveAt(i);
             }
         }
@@ -2108,7 +2138,9 @@ public sealed partial class CombatSimulation
             }
 
             e.KnockbackVel = e.KnockbackVel.Lerp(Vector2.Zero, 1f - Mathf.Exp(-10f * dt));
+            var from = e.Pos;
             e.Pos += (e.Vel + e.KnockbackVel) * dt;
+            ReportWindActorStep(e, from);
         }
     }
 
@@ -2251,9 +2283,16 @@ public sealed partial class CombatSimulation
         }
         for (int i = World.Corpses.Count - 1; i >= 0; i--)
         {
-            World.Corpses[i].Age += dt;
-            World.Corpses[i].Pos += World.Corpses[i].KnockDir * (65f * dt * (1f - World.Corpses[i].Age / World.Corpses[i].Duration));
-            if (World.Corpses[i].Age >= World.Corpses[i].Duration) World.Corpses.RemoveAt(i);
+            var corpse = World.Corpses[i];
+            var from = corpse.Pos;
+            corpse.Age += dt;
+            corpse.Pos += corpse.KnockDir * (65f * dt * (1f - corpse.Age / corpse.Duration));
+            MoveWindCorpse(corpse, from, dt);
+            if (corpse.Age >= corpse.Duration)
+            {
+                _windCorpseDrifts.Remove(corpse);
+                World.Corpses.RemoveAt(i);
+            }
         }
         for (int i = World.DamageNumbers.Count - 1; i >= 0; i--)
         {

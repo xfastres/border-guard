@@ -72,17 +72,18 @@ public sealed partial class CombatSimulation
             ExecuteUltimate(automatic:true);
             return;
         }
+        bool autoHeavyReady = AutoHeavy && !SwordWindAutoProtected && h.HeavyCooldown <= 0f && h.AttackCooldown <= 0f;
         // With light on, retain the existing four-hit heavy follow-through and flying formation
         // reservation. With light off, either companion skill can actually fight on its own.
         if(AutoSlash || World.Form != null || (!AutoFlying || h.FlyingCooldown>0f) &&
-            (!AutoHeavy || h.HeavyCooldown>0f || h.AttackCooldown>0f)) return;
+            !autoHeavyReady) return;
         var target=FindTarget(510f);
         if(target==null) return;
         var offset=target.Pos-h.Pos;
         Vector2 old=h.AimDir;
         if(offset.LengthSquared()>.01f) h.AimDir=offset.Normalized();
         if(AutoFlying && h.FlyingCooldown<=0f) ExecuteFlyingSwords(automatic:true);
-        if(AutoHeavy && h.HeavyCooldown<=0f && h.AttackCooldown<=0f && offset.LengthSquared()<=350f*350f)
+        if(autoHeavyReady && offset.LengthSquared()<=350f*350f)
             ExecuteHeavySlash(independent:true);
         h.AimDir=old;
     }

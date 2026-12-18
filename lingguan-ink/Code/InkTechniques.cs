@@ -359,12 +359,12 @@ public sealed partial class CombatSimulation
         return target;
     }
 
-    private void FinishCombo(bool automatic)
+    private bool FinishCombo(bool automatic, bool awaitFollow)
     {
         var h = World.Hero;
         bool directed = World.Manual.CardsActive && !automatic;
         var target = directed ? FindDirectedFormationTarget(h.Pos, h.AimDir) : FindTarget(580f);
-        if (target == null) return;
+        if (target == null) return false;
         if (Next is Technique kind && World.Form == null && _cooldown <= 0f)
         {
             if (World.Manual.CardsActive || World.Manual.GetAll(ActionSlot.Flying).Count == 3) _cycle = (_cycle + 1) % 3;
@@ -388,7 +388,12 @@ public sealed partial class CombatSimulation
             World.EmitAudio("array");
             AddCallout(h.Pos + Vector2.Up * 94, Formation.Name(kind), new Color(1f,.9f,.63f), 1.1f);
         }
-        if (AutoHeavy && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
+        if (AutoHeavy && !SwordWindAutoProtected && World.Form == null && h.HeavyCooldown <= 0f)
+        {
+            if (awaitFollow) return true;
+            ExecuteHeavySlash(true);
+        }
+        return false;
     }
 
     private static readonly SwordSchool[] Pure = Array.Empty<SwordSchool>();

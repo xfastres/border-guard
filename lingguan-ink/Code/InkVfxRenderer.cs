@@ -6,6 +6,7 @@ namespace LingguanInk;
 public partial class InkVfxRenderer : Node2D
 {
     private CombatWorld? _world;
+    internal InkWindAshLayer? WindAsh;
     private readonly Vector2[] _cut = new Vector2[4];
 
     private readonly Vector2[] _lotusCenters = new Vector2[4];
@@ -98,7 +99,7 @@ public partial class InkVfxRenderer : Node2D
 
         // 4. Heavy piercing crescent waves
         for (int i = 0; i < _world.Waves.Count; i++)
-            DrawCrescentWave(_world.Waves[i]);
+            if (WindAsh?.Owns(_world.Waves[i]) != true) DrawCrescentWave(_world.Waves[i]);
 
         // 5. Flying spirit swords + luminous trails
         for (int i = 0; i < _world.FlyingSwords.Count; i++)
