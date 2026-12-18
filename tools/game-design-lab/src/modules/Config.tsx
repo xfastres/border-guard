@@ -6,6 +6,13 @@ import { seedConfig } from '../data/seed';
 import { deepClone } from '../lib/util';
 import { BASELINE_BRANCH, BASELINE_COMMIT, NOT_IMPLEMENTED } from '../data/gameBaseline';
 import {
+  buildFullBackup,
+  checkBackup,
+  countsOf,
+  restorePayloadOf,
+  type BackupCheck,
+} from '../lib/backup';
+import {
   Callout,
   CodeBlock,
   ConfirmDialog,
@@ -20,13 +27,23 @@ import {
 export function ConfigModule() {
   const config = useLab((s) => s.config);
   const trials = useLab((s) => s.trials);
+  const batches = useLab((s) => s.batches);
+  const editLog = useLab((s) => s.editLog);
   const replaceConfig = useLab((s) => s.replaceConfig);
+  const restoreFull = useLab((s) => s.restoreFull);
+  const restorePoints = useLab((s) => s.restorePoints);
+  const createRestorePoint = useLab((s) => s.createRestorePoint);
+  const applyRestorePoint = useLab((s) => s.applyRestorePoint);
+  const removeRestorePoint = useLab((s) => s.removeRestorePoint);
   const snapshot = useLab((s) => s.snapshot);
   const save = useLab((s) => s.save);
 
   const [compareSnapshot, setCompareSnapshot] = useState<LabConfig | null>(null);
   const [compareLabel, setCompareLabel] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [importHint, setImportHint] = useState<string | null>(null);
+  /** 待确认的恢复操作。校验通过后才会有值。 */
+  const [pendingRestore, setPendingRestore] = useState<{ check: BackupCheck; mode: 'config' | 'full'; fileName: string } | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [showJson, setShowJson] = useState(false);
 
@@ -57,46 +74,52 @@ export function ConfigModule() {
   };
 
   const handleExportFull = () => {
-    const payload = {
-      schemaVersion: SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
-      baseline: { branch: BASELINE_BRANCH, commit: BASELINE_COMMIT },
-      config: snapshot(),
-      trials,
-    };
+    // 完整备份必须包含导入的战斗数据与批次，否则恢复后战斗分析会是空的。
+    const payload = buildFullBackup({ config: snapshot(), trials, batches, editLog });
     downloadText(`lingguan-lab-full-backup-${Date.now()}.json`, JSON.stringify(payload, null, 2));
   };
 
-  const handleImport = async (file: File, mode: 'replace' | 'compare') => {
+  /** 读取并校验备份文件。校验不通过时当前工作台完全不受影响。 */
+  const handleBackupFile = async (file: File, mode: 'config' | 'full' | 'compare') => {
     setImportError(null);
+    setImportHint(null);
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text);
-      const cfg: LabConfig = parsed.config ?? parsed;
-      if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.techniques)) {
-        setImportError('文件不是有效的配置包：缺少 techniques 数组。');
+      const check = checkBackup(text);
+      if (!check.ok) {
+        setImportError(`无法使用「${file.name}」：${check.reason}`);
+        setImportHint(check.hint);
         return;
       }
-      const normalized: LabConfig = {
-        schemaVersion: SCHEMA_VERSION,
-        configVersion: cfg.configVersion ?? 1,
-        updatedAt: cfg.updatedAt ?? Date.now(),
-        techniques: cfg.techniques ?? [],
-        combos: cfg.combos ?? [],
-        builds: cfg.builds ?? [],
-        enemies: cfg.enemies ?? [],
-        timelines: cfg.timelines ?? [],
-      };
       if (mode === 'compare') {
-        setCompareSnapshot(normalized);
+        setCompareSnapshot(check.backup.config);
         setCompareLabel(file.name);
-      } else {
-        replaceConfig(normalized, `从 ${file.name} 导入配置`);
-        await save();
+        return;
       }
+      // 校验通过，进入确认对话框：展示将被覆盖的数量。
+      setPendingRestore({ check, mode, fileName: file.name });
     } catch (e) {
-      setImportError(`导入失败：${(e as Error).message}`);
+      setImportError(`读取「${file.name}」失败：${(e as Error).message}`);
+      setImportHint('当前工作台没有被修改。');
     }
+  };
+
+  const handleImport = async (file: File, mode: 'replace' | 'compare') => {
+    await handleBackupFile(file, mode === 'compare' ? 'compare' : 'config');
+  };
+
+  /** 执行恢复。两种操作区别明确：只换配置，或连同战斗数据一起换。 */
+  const doRestore = async () => {
+    if (!pendingRestore) return;
+    const { check, mode, fileName } = pendingRestore;
+    if (!check.ok) return;
+    if (mode === 'full') {
+      restoreFull(restorePayloadOf(check.backup), `从 ${fileName} 恢复完整工作台`);
+    } else {
+      replaceConfig(check.backup.config, `从 ${fileName} 恢复设计配置`);
+    }
+    setPendingRestore(null);
+    await save();
   };
 
   const handleRestoreDefaults = () => {
@@ -104,6 +127,8 @@ export function ConfigModule() {
     setConfirmRestore(false);
     setCompareSnapshot(null);
   };
+
+  const currentCounts = useMemo(() => countsOf(config, trials, batches), [config, trials, batches]);
 
   return (
     <div>
@@ -330,17 +355,103 @@ export function ConfigModule() {
       </Panel>
 
       <Panel title="备份与恢复">
-        <div className="muted" style={{ marginBottom: 8 }}>
-          工作台内容自动保存在浏览器本地（IndexedDB）。使用「导出完整备份」可以保存一份包含配置和导入数据的文件，
-          之后用「导入并替换当前配置」恢复。
+        <div className="muted" style={{ marginBottom: 10 }}>
+          工作台内容自动保存在浏览器本地（IndexedDB）。备份文件包含全部剑诀、组合技、敌人、构筑、怪潮，
+          以及已导入的战斗数据和批次信息。
         </div>
-        <div className="row wrap">
+
+        <div className="section-title">导出</div>
+        <div className="row wrap" style={{ marginBottom: 12 }}>
+          <button className="primary" onClick={handleExportFull}>
+            导出完整备份（含战斗数据）
+          </button>
+          <button onClick={handleExport}>仅导出设计配置</button>
           <button onClick={() => save().catch(() => undefined)}>立即保存到本地</button>
-          <button onClick={handleExportFull}>导出完整备份</button>
+        </div>
+
+        <div className="section-title">恢复</div>
+        <div className="muted" style={{ marginBottom: 8 }}>
+          两种操作的区别：<strong>仅恢复设计配置</strong>只替换剑诀、敌人、构筑和怪潮，保留你已导入的战斗数据；
+          <strong>恢复完整工作台</strong>会把战斗数据也换成备份里的内容。恢复前会显示将被覆盖的数量，并自动建立快照。
+        </div>
+        <div className="row wrap" style={{ marginBottom: 12 }}>
+          <label className="btn">
+            恢复完整工作台
+            <input
+              type="file"
+              accept=".json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleBackupFile(f, 'full');
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <label className="btn">
+            仅恢复设计配置
+            <input
+              type="file"
+              accept=".json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleBackupFile(f, 'config');
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <button onClick={() => createRestorePoint(`手动快照 ${new Date().toLocaleTimeString('zh-CN')}`)}>
+            建立可恢复快照
+          </button>
           <button className="danger" onClick={() => setConfirmRestore(true)}>
             恢复为初始候选内容
           </button>
         </div>
+
+        {importError && (
+          <Callout kind="err">
+            <div>{importError}</div>
+            {importHint && <div style={{ marginTop: 4 }}>{importHint}</div>}
+          </Callout>
+        )}
+
+        <div className="section-title">可恢复快照（最近 {restorePoints.length} 份）</div>
+        {restorePoints.length === 0 ? (
+          <Empty>还没有快照。执行恢复操作时会自动建立一份，也可以手动建立。</Empty>
+        ) : (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>快照</th>
+                <th className="num">剑诀</th>
+                <th className="num">敌人</th>
+                <th className="num">构筑</th>
+                <th className="num">怪潮</th>
+                <th className="num">战斗数据</th>
+                <th style={{ width: 150 }}>建立时间</th>
+                <th style={{ width: 130 }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {restorePoints.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.label}</td>
+                  <td className="num">{p.counts.techniques}</td>
+                  <td className="num">{p.counts.enemies}</td>
+                  <td className="num">{p.counts.builds}</td>
+                  <td className="num">{p.counts.timelines}</td>
+                  <td className="num">{p.counts.trials}</td>
+                  <td className="num">{new Date(p.at).toLocaleString('zh-CN')}</td>
+                  <td>
+                    <button className="small" onClick={() => applyRestorePoint(p.id)}>恢复</button>
+                    <button className="small ghost" onClick={() => removeRestorePoint(p.id)}>删除</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Panel>
 
       <Panel title="与 Godot 对接的最小接口说明">
@@ -407,6 +518,87 @@ export function ConfigModule() {
         <Panel title="当前配置 JSON">
           <CodeBlock text={JSON.stringify(snapshot(), null, 2)} maxHeight={420} />
         </Panel>
+      )}
+
+      {pendingRestore && pendingRestore.check.ok && (
+        <ConfirmDialog
+          title={pendingRestore.mode === 'full' ? '恢复完整工作台' : '仅恢复设计配置'}
+          message={
+            <>
+              <div>
+                来自 <strong>{pendingRestore.fileName}</strong>
+                {pendingRestore.check.backup.exportedAt && `（导出于 ${new Date(pendingRestore.check.backup.exportedAt).toLocaleString('zh-CN')}）`}
+              </div>
+
+              <div className="section-title" style={{ marginTop: 10 }}>将被覆盖的内容</div>
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>内容</th>
+                    <th className="num">当前</th>
+                    <th className="num">备份中</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>剑诀</td>
+                    <td className="num">{currentCounts.techniques}</td>
+                    <td className="num">{pendingRestore.check.counts.techniques}</td>
+                  </tr>
+                  <tr>
+                    <td>组合技</td>
+                    <td className="num">{currentCounts.combos}</td>
+                    <td className="num">{pendingRestore.check.counts.combos}</td>
+                  </tr>
+                  <tr>
+                    <td>敌人</td>
+                    <td className="num">{currentCounts.enemies}</td>
+                    <td className="num">{pendingRestore.check.counts.enemies}</td>
+                  </tr>
+                  <tr>
+                    <td>构筑</td>
+                    <td className="num">{currentCounts.builds}</td>
+                    <td className="num">{pendingRestore.check.counts.builds}</td>
+                  </tr>
+                  <tr>
+                    <td>怪潮</td>
+                    <td className="num">{currentCounts.timelines}</td>
+                    <td className="num">{pendingRestore.check.counts.timelines}</td>
+                  </tr>
+                  <tr>
+                    <td>战斗数据</td>
+                    <td className="num">{currentCounts.trials}</td>
+                    <td className="num">
+                      {pendingRestore.mode === 'full' ? pendingRestore.check.counts.trials : `${currentCounts.trials}（保持不变）`}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>导入批次</td>
+                    <td className="num">{currentCounts.batches}</td>
+                    <td className="num">
+                      {pendingRestore.mode === 'full' ? pendingRestore.check.counts.batches : `${currentCounts.batches}（保持不变）`}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {pendingRestore.check.warnings.length > 0 && (
+                <Callout kind="warn">
+                  {pendingRestore.check.warnings.map((w, i) => (
+                    <div key={i}>{w}</div>
+                  ))}
+                </Callout>
+              )}
+
+              <Callout kind="info">
+                恢复前会自动建立一份可恢复快照。恢复后如果结果不对，可以在「可恢复快照」里回到现在这个状态。
+              </Callout>
+            </>
+          }
+          confirmLabel={pendingRestore.mode === 'full' ? '恢复完整工作台' : '仅恢复设计配置'}
+          onConfirm={doRestore}
+          onCancel={() => setPendingRestore(null)}
+        />
       )}
 
       {confirmRestore && (

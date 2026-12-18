@@ -34,7 +34,55 @@ export interface PersistedState {
   batches: ImportBatch[];
   editLog: EditLogEntry[];
   savedAt: number;
+  /** 恢复点。 */
+  restorePoints?: RestorePoint[];
 }
+
+/**
+ * 完整备份的载荷。
+ *
+ * 这是「导出完整备份」写出的文件结构，也是「恢复完整工作台」读取的结构。
+ * 备份必须包含导入的战斗数据和批次，否则恢复后战斗分析会变成空的。
+ */
+export interface FullBackup {
+  /** 备份格式版本。 */
+  backupVersion: number;
+  schemaVersion: number;
+  exportedAt: string;
+  baseline: { branch: string; commit: string };
+  config: LabConfig;
+  trials: TrialRecord[];
+  batches: ImportBatch[];
+  editLog: EditLogEntry[];
+}
+
+/** 恢复完整工作台时要写入的数据。 */
+export interface FullRestorePayload {
+  config: LabConfig;
+  trials: TrialRecord[];
+  batches: ImportBatch[];
+  editLog: EditLogEntry[];
+}
+
+/** 可恢复快照。 */
+export interface RestorePoint {
+  id: string;
+  label: string;
+  at: number;
+  config: LabConfig;
+  trials: TrialRecord[];
+  batches: ImportBatch[];
+  /** 快照内容的数量摘要，用于界面展示。 */
+  counts: { techniques: number; combos: number; builds: number; enemies: number; timelines: number; trials: number; batches: number };
+}
+
+/** 备份格式版本。结构变化时递增。 */
+export const BACKUP_VERSION = 1;
+
+/** 最多保留的恢复点数量。 */
+const MAX_RESTORE_POINTS = 5;
+
+export const FULL_BACKUP_REQUIRED_KEYS = ['config', 'trials', 'batches'] as const;
 
 export interface LabState {
   config: LabConfig;
@@ -66,6 +114,24 @@ export interface LabState {
 
   /** 整体替换配置（用于导入、恢复默认）。 */
   replaceConfig: (config: LabConfig, summary: string) => void;
+
+  /**
+   * 恢复完整工作台：配置 + 导入的战斗数据 + 导入批次 + 编辑记录。
+   *
+   * 与 replaceConfig 的区别：replaceConfig 只换配置，保留导入数据；
+   * 这个会连同导入数据一起替换，用于「恢复完整备份」。
+   * 调用前会自动建立可恢复快照。
+   */
+  restoreFull: (payload: FullRestorePayload, summary: string) => void;
+
+  /** 恢复前的可恢复快照（最近一次）。 */
+  restorePoints: RestorePoint[];
+  /** 手动建立一份可恢复快照。 */
+  createRestorePoint: (label: string) => void;
+  /** 从快照恢复。 */
+  applyRestorePoint: (id: string) => void;
+  /** 删除快照。 */
+  removeRestorePoint: (id: string) => void;
 
   upsertTechnique: (t: Technique, summary?: string) => void;
   deleteTechnique: (id: string) => void;
@@ -208,6 +274,7 @@ export const useLab = create<LabState>((set, get) => ({
   savedAt: null,
   undoStack: [],
   redoStack: [],
+  restorePoints: [],
 
   hydrate: async () => {
     try {
@@ -218,6 +285,7 @@ export const useLab = create<LabState>((set, get) => ({
           trials: stored.trials ?? [],
           batches: stored.batches ?? [],
           editLog: stored.editLog ?? [],
+          restorePoints: stored.restorePoints ?? [],
           savedAt: stored.savedAt ?? null,
           hydrated: true,
           dirty: false,
@@ -238,6 +306,7 @@ export const useLab = create<LabState>((set, get) => ({
       trials: s.trials,
       batches: s.batches,
       editLog: s.editLog,
+      restorePoints: s.restorePoints,
       savedAt: Date.now(),
     };
     await idbSet(STORAGE_KEY, payload);
@@ -288,6 +357,82 @@ export const useLab = create<LabState>((set, get) => ({
       dirty: true,
       editLog: logEdit(s, '配置', '替换', '', summary),
     });
+  },
+
+  restoreFull: (payload, summary) => {
+    const s = get();
+    // 恢复前自动建立快照，保证这次操作本身可回退。
+    const point: RestorePoint = {
+      id: uid('restore'),
+      label: `恢复前自动快照（${summary}）`,
+      at: Date.now(),
+      config: deepClone(s.config),
+      trials: deepClone(s.trials),
+      batches: deepClone(s.batches),
+      counts: {
+        techniques: s.config.techniques.length,
+        combos: s.config.combos.length,
+        builds: s.config.builds.length,
+        enemies: s.config.enemies.length,
+        timelines: s.config.timelines.length,
+        trials: s.trials.length,
+        batches: s.batches.length,
+      },
+    };
+    set({
+      ...pushUndo(s),
+      config: nextConfig(payload.config),
+      trials: payload.trials,
+      batches: payload.batches,
+      editLog: logEdit(s, '备份', '恢复完整工作台', '', summary),
+      restorePoints: [point, ...s.restorePoints].slice(0, MAX_RESTORE_POINTS),
+      dirty: true,
+    });
+  },
+
+  createRestorePoint: (label) => {
+    const s = get();
+    const point: RestorePoint = {
+      id: uid('restore'),
+      label,
+      at: Date.now(),
+      config: deepClone(s.config),
+      trials: deepClone(s.trials),
+      batches: deepClone(s.batches),
+      counts: {
+        techniques: s.config.techniques.length,
+        combos: s.config.combos.length,
+        builds: s.config.builds.length,
+        enemies: s.config.enemies.length,
+        timelines: s.config.timelines.length,
+        trials: s.trials.length,
+        batches: s.batches.length,
+      },
+    };
+    set({
+      restorePoints: [point, ...s.restorePoints].slice(0, MAX_RESTORE_POINTS),
+      dirty: true,
+      editLog: logEdit(s, '备份', '建立快照', point.id, `建立可恢复快照「${label}」`),
+    });
+  },
+
+  applyRestorePoint: (id) => {
+    const s = get();
+    const point = s.restorePoints.find((p) => p.id === id);
+    if (!point) return;
+    set({
+      ...pushUndo(s),
+      config: nextConfig(deepClone(point.config)),
+      trials: deepClone(point.trials),
+      batches: deepClone(point.batches),
+      dirty: true,
+      editLog: logEdit(s, '备份', '从快照恢复', id, `从快照「${point.label}」恢复`),
+    });
+  },
+
+  removeRestorePoint: (id) => {
+    const s = get();
+    set({ restorePoints: s.restorePoints.filter((p) => p.id !== id), dirty: true });
   },
 
   upsertTechnique: (t, summary) => {
