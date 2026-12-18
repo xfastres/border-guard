@@ -8,6 +8,32 @@ public partial class InkVfxRenderer : Node2D
     private CombatWorld? _world;
     private readonly Vector2[] _cut = new Vector2[4];
 
+    private readonly Vector2[] _lotusCenters = new Vector2[4];
+
+    private void DrawLotus(ShockRingVfx ring, float radius, float alpha, ref int count, bool simple)
+    {
+        // Keep the center of every detonation. Only isolated blasts draw a full bloom.
+        DrawCircle(ring.Pos, 4f + 7f * alpha, new Color(1f, .42f, .09f, alpha * .62f));
+        if (count >= (simple ? 1 : _lotusCenters.Length)) return;
+        for (int j = 0; j < count; j++)
+            if (_lotusCenters[j].DistanceSquaredTo(ring.Pos) < ring.EndRadius * ring.EndRadius * 1.6f) return;
+        _lotusCenters[count++] = ring.Pos;
+        Color amber = new(1f, .48f, .08f, alpha * .72f);
+        for (int k = 0; k < 6; k++)
+        {
+            float a = k * Mathf.Tau / 6f;
+            DrawArc(ring.Pos, radius, a-.26f, a+.26f, 6, amber, 2.2f, true);
+            if (simple) continue;
+            var ray = Vector2.FromAngle(a) * radius;
+            var wing = new Vector2(-ray.Y, ray.X) * .14f;
+            var tip = ring.Pos + ray*.88f;
+            var mid = ring.Pos + ray*.52f;
+            DrawLine(mid-wing, tip, amber, 2f, true);
+            DrawLine(mid+wing, tip, amber, 2f, true);
+            DrawLine(ring.Pos + ray*.22f, mid, new Color(1f,.74f,.25f,alpha*.65f), 3f, true);
+        }
+    }
+
     public void Bind(CombatWorld world) => _world = world;
 
     public override void _Draw()
@@ -25,6 +51,7 @@ public partial class InkVfxRenderer : Node2D
                 DrawLine(orb.Pos, orb.Pos - orb.Vel.Normalized() * 18f, new Color(0.55f, 0.98f, 0.88f, 0.55f), 3.0f, true);
         }
 
+        int blooms = 0;
         // 1. Shockwave rings
         for (int i = 0; i < _world.ShockRings.Count; i++)
         {
@@ -33,6 +60,11 @@ public partial class InkVfxRenderer : Node2D
             float eased = 1f - (1f - t) * (1f - t);
             float rad = Mathf.Lerp(r.StartRadius, r.EndRadius, eased);
             float alpha = (1f - t) * 0.85f;
+            if (r.Lotus)
+            {
+                DrawLotus(r, rad, alpha, ref blooms, _world.LowVfx);
+                continue;
+            }
             float a0 = r.ArcSpan > 0.2f ? r.ArcCenter - r.ArcSpan * 0.5f : 0f;
             float a1 = r.ArcSpan > 0.2f ? r.ArcCenter + r.ArcSpan * 0.5f : Mathf.Tau;
             DrawArc(r.Pos, rad, a0, a1, r.ArcSpan > 0.2f ? 22 : 40, new Color(r.Color.R, r.Color.G, r.Color.B, alpha), r.Width * (1f - t * 0.5f), true);

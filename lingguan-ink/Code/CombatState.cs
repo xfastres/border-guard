@@ -484,6 +484,7 @@ public sealed class InkStain
 
 public sealed class ShockRingVfx
 {
+    public bool Lotus;
     public Vector2 Pos;
     public float StartRadius;
     public float EndRadius;

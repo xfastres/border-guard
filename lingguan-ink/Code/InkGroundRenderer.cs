@@ -11,6 +11,12 @@ public partial class InkGroundRenderer : Node2D
 
     // One seamless courtyard tile. All weathering is baked once, never sampled in the combat loop.
     private ImageTexture? _slate;
+    private static readonly Vector2[] Brush =
+    {
+        new(-.72f,.12f), new(-.58f,-.36f), new(-.18f,-.59f), new(.37f,-.37f),
+        new(1.15f,-.28f), new(.52f,-.08f), new(.82f,.04f), new(.2f,.18f),
+        new(.49f,.35f), new(-.16f,.43f)
+    };
     private static ImageTexture BakeSlate()
     {
         const int size = 1024;
@@ -157,12 +163,17 @@ public partial class InkGroundRenderer : Node2D
         for (int i = 0; i < _world.Stains.Count; i++)
         {
             var s = _world.Stains[i];
-            float fade = 1f - Mathf.SmoothStep(s.MaxAge * 0.65f, s.MaxAge, s.Age);
-            Color col = new Color(s.Color.R, s.Color.G, s.Color.B, s.Color.A * fade);
-            DrawSetTransform(s.Pos, s.Angle, new Vector2(1.15f, 0.78f));
-            DrawCircle(Vector2.Zero, s.Radius, col);
-            DrawCircle(new Vector2(s.Radius * 0.55f, s.Radius * 0.2f), s.Radius * 0.52f, col);
-            DrawCircle(new Vector2(-s.Radius * 0.48f, -s.Radius * 0.25f), s.Radius * 0.38f, col);
+            float fade = 1f - Mathf.SmoothStep(0.2f, s.MaxAge * 0.48f, s.Age);
+            if (fade <= 0f || Mathf.Abs(s.Pos.X-cam.X) > halfW+100 || Mathf.Abs(s.Pos.Y-cam.Y) > halfH+100) continue;
+            Color col = new(s.Color.R, s.Color.G, s.Color.B, s.Color.A * 0.58f * fade);
+            float width = 0.48f + (s.Seed % 11)*0.024f;
+            DrawSetTransform(s.Pos, s.Angle, new Vector2(s.Radius, s.Radius * width));
+            DrawColoredPolygon(Brush, col);
+            if (!_world.LowVfx)
+            {
+                DrawCircle(new Vector2(1.13f, .08f * (s.Seed % 7)), .105f, col);
+                DrawCircle(new Vector2(.78f, -.61f), .16f, col);
+            }
             DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
         }
 

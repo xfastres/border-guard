@@ -1449,6 +1449,7 @@ public sealed partial class CombatSimulation
     {
         World.ShockRings.Add(new ShockRingVfx
         {
+            Lotus = true,
             Pos = center,
             StartRadius = 10f,
             EndRadius = radius,
