@@ -150,7 +150,7 @@ jobs:
           retention-days: 14
   play:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-play]')
-    runs-on: ubuntu-24.04
+    runs-on: windows-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -159,33 +159,52 @@ jobs:
           sparse-checkout: lingguan-ink
       - name: Export a Windows x64 build
         working-directory: lingguan-ink
+        shell: pwsh
         run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/ink-editor"
-          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
-          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
-          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
-          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
-          chmod +x "$exe"
-          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
-          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          $ErrorActionPreference = 'Stop'
+          $editor = Join-Path $env:RUNNER_TEMP 'ink-editor'
+          New-Item -ItemType Directory -Force -Path $editor | Out-Null
+          $godotZip = Join-Path $env:RUNNER_TEMP 'Godot_v4.7.2-stable_mono_win64.zip'
+          curl.exe --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o $godotZip "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_win64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "godot download failed" }
+          $hash = (Get-FileHash $godotZip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne 'a2a48473a7414c5f19fab690518caebb738c09ef9601f6bd2388676a7f53b3c0') { throw "godot hash $hash" }
+          tar -xf $godotZip -C $editor
+          $exe = Join-Path $editor 'Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+          $feed = (Join-Path $editor 'Godot_v4.7.2-stable_mono_win64\GodotSharp\Tools\nupkgs') -replace '\\','/'
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'NuGet.Config'), "<configuration><packageSources><clear/><add key=`"godot`" value=`"$feed`" /></packageSources></configuration>")
           dotnet build LingguanInk.csproj -p:NuGetAudit=false
-          tpz=Godot_v4.7.2-stable_mono_export_templates.tpz
-          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 300 -o "$RUNNER_TEMP/$tpz" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$tpz"
-          test "$(stat -c%s "$RUNNER_TEMP/$tpz")" -gt 100000000
-          stage="$RUNNER_TEMP/tpl"
-          mkdir -p "$stage" "$HOME/.local/share/godot/export_templates/4.7.2.stable.mono"
-          unzip -q "$RUNNER_TEMP/$tpz" -d "$stage"
-          cp -a "$stage/templates/." "$HOME/.local/share/godot/export_templates/4.7.2.stable.mono/"
-          out="$RUNNER_TEMP/play"
-          mkdir -p "$out"
-          "$exe" --headless --path . --export-release "Windows Desktop" "$out/LingguanInk.exe"
-          short="${GITHUB_SHA::7}"
-          printf '失落灵关 · 水墨原型\n提交 %s\n双击 LingguanInk.exe。\nWASD 移动，空格闪避，左键或 J 连斩，右键或 K 重击，E 飞剑，Q 满剑意绝技。\nT 切换自动连斩。Tab 打开剑谱。F3 监控。F4 演武场。1 到 6 选预设。R 重开。B 在演武场召首领。F2 低特效。Esc 关闭剑谱。\n' "$GITHUB_SHA" > "$out/试玩说明.txt"
-          (cd "$out" && zip -r -q "$RUNNER_TEMP/Lingguan-Ink-Windows-x64-${short}.zip" .)
-          sha256sum "$RUNNER_TEMP/Lingguan-Ink-Windows-x64-${short}.zip" | tee "$RUNNER_TEMP/SHA256.txt"
-          cp "$RUNNER_TEMP/Lingguan-Ink-Windows-x64-${short}.zip" "$RUNNER_TEMP/play.zip"
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          $tpz = Join-Path $env:RUNNER_TEMP 'templates.tpz'
+          curl.exe --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 300 -o $tpz "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_export_templates.tpz"
+          if ($LASTEXITCODE -ne 0) { throw "template download failed" }
+          $th = (Get-FileHash $tpz -Algorithm SHA256).Hash.ToLower()
+          if ($th -ne '92f8681e349ef1f90891b792da95e3b2b0bd1ed610b78018c58feb2d87e15a9d') { throw "template hash $th" }
+          $stage = Join-Path $env:RUNNER_TEMP 'tpl'
+          $tpl = Join-Path $env:APPDATA 'Godot\export_templates\4.7.2.stable.mono'
+          New-Item -ItemType Directory -Force -Path $stage, $tpl | Out-Null
+          tar -xf $tpz -C $stage
+          Copy-Item -Path (Join-Path $stage 'templates\*') -Destination $tpl -Recurse -Force
+          $out = Join-Path $env:RUNNER_TEMP 'play'
+          if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $log = Join-Path $env:RUNNER_TEMP 'export.log'
+          & $exe --headless --path . --export-release "Windows Desktop" (Join-Path $out 'LingguanInk.exe') 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw "export exit $LASTEXITCODE" }
+          if (Select-String -Path $log -Pattern 'Failed to build project' -Quiet) { throw 'dotnet publish failed' }
+          $dll = Join-Path $out 'data_LingguanInk_windows_x86_64\LingguanInk.dll'
+          if (-not (Test-Path $dll)) { throw "missing $dll" }
+          $short = $env:GITHUB_SHA.Substring(0, 7)
+          $note = "失落灵关 · 水墨原型`n提交 $($env:GITHUB_SHA)`n双击 LingguanInk.exe。`nWASD 移动，空格闪避，左键或 J 连斩，右键或 K 重击，E 飞剑，Q 满剑意绝技。`nT 切换自动连斩。Tab 打开剑谱。F3 监控。F4 演武场。1 到 6 选预设。R 重开。B 在演武场召首领。F2 低特效。Esc 关闭剑谱。`n"
+          [IO.File]::WriteAllText((Join-Path $out '试玩说明.txt'), $note)
+          $zip = Join-Path $env:RUNNER_TEMP "Lingguan-Ink-Windows-x64-$short.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          tar -a -cf $zip -C $out .
+          $listed = tar -tf $zip
+          if (-not ($listed | Where-Object { $_ -match 'data_LingguanInk_windows_x86_64[\\/]LingguanInk\.dll' })) { throw 'zip is missing LingguanInk.dll' }
+          $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'SHA256.txt'), "$zh  Lingguan-Ink-Windows-x64-$short.zip`n")
+          Copy-Item $zip (Join-Path $env:RUNNER_TEMP 'play.zip') -Force
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Lingguan-Ink-Windows-x64
