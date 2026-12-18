@@ -113,13 +113,13 @@ public partial class InkVfxRenderer : Node2D
 
         // The hit is already resolved, so the blade is on the contact arc at age 0
         // and the tail catches up afterward. Hitstop freezes this pose.
-        float headT = Mathf.Lerp(0.58f, 1f, Mathf.Clamp(t * 2.6f, 0f, 1f));
+        float headT = s.HeadProgress;
         float tailT = Mathf.Lerp(0.2f, 0.9f, Mathf.Clamp(t * 1.35f, 0f, 1f));
         if (headT <= tailT + 0.03f) return;
 
         float startA = s.CenterAngle - s.ArcSpan * 0.5f * s.SwingSign;
         float a0 = startA + s.ArcSpan * tailT * s.SwingSign;
-        float a1 = startA + s.ArcSpan * headT * s.SwingSign;
+        float a1 = s.CenterAngle + s.HeadOffset;
 
         Color outer = SwordManual.SchoolPrimary(s.School);
         Color core = SwordManual.SchoolCore(s.School);

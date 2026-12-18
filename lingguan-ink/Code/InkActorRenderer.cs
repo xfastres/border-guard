@@ -104,43 +104,119 @@ public partial class InkActorRenderer : Node2D
         }
     }
 
+    private static Vector2[] Outline(EnemyKind kind, Vector2 p, float sx, float sy, float sway = 0f)
+    {
+        if (kind == EnemyKind.Wisp) return new Vector2[]
+            {
+                p + new Vector2(0f, -24f * sy),
+                p + new Vector2(13f * sx, -13f * sy),
+                p + new Vector2(15f * sx + sway * 0.4f, 3f),
+                p + new Vector2(5f * sx + sway, 7f),
+                p + new Vector2(-4f * sx + sway * 0.7f, 2f),
+                p + new Vector2(-14f * sx + sway * 0.4f, 5f),
+                p + new Vector2(-13f * sx, -13f * sy)
+            };
+        if (kind == EnemyKind.Charger) return new Vector2[]
+            {
+                p + new Vector2(-13f * sx, 4f),
+                p + new Vector2(-15f * sx, -18f * sy),
+                p + new Vector2(-8f * sx, -30f * sy),
+                p + new Vector2(0f, -24f * sy),
+                p + new Vector2(8f * sx, -30f * sy),
+                p + new Vector2(15f * sx, -18f * sy),
+                p + new Vector2(13f * sx, 4f)
+            };
+        if (kind == EnemyKind.Brute) return new Vector2[]
+            {
+                p + new Vector2(-26f * sx, 6f),
+                p + new Vector2(-31f * sx, -26f * sy),
+                p + new Vector2(-18f * sx, -46f * sy),
+                p + new Vector2(-24f * sx, -56f * sy),
+                p + new Vector2(-8f * sx, -44f * sy),
+                p + new Vector2(8f * sx, -44f * sy),
+                p + new Vector2(24f * sx, -56f * sy),
+                p + new Vector2(18f * sx, -46f * sy),
+                p + new Vector2(31f * sx, -26f * sy),
+                p + new Vector2(26f * sx, 6f)
+            };
+        return new Vector2[]
+            {
+                p + new Vector2(-34f * sx, 8f),
+                p + new Vector2(-42f * sx, -34f * sy),
+                p + new Vector2(-24f * sx, -64f * sy),
+                p + new Vector2(-36f * sx, -84f * sy),
+                p + new Vector2(-12f * sx, -64f * sy),
+                p + new Vector2(0f, -74f * sy),
+                p + new Vector2(12f * sx, -64f * sy),
+                p + new Vector2(36f * sx, -84f * sy),
+                p + new Vector2(24f * sx, -64f * sy),
+                p + new Vector2(42f * sx, -34f * sy),
+                p + new Vector2(34f * sx, 8f)
+            };
+    }
+
+    // 16 orientations per silhouette. Clip once per orientation, never per corpse per frame.
+    private readonly Dictionary<(EnemyKind, int), List<Vector2[]>> _halves = new();
+
+    private List<Vector2[]> Half(EnemyKind kind, int sector, Vector2 pivot)
+    {
+        if (_halves.TryGetValue((kind, sector), out var cached)) return cached;
+        var normal = Vector2.FromAngle(sector * Mathf.Tau / 16f) * 160f;
+        var tangent = new Vector2(-normal.Y, normal.X);
+        Vector2[] mask = { -tangent, tangent, tangent + normal, normal - tangent };
+        var pieces = new List<Vector2[]>();
+        foreach (var poly in Geometry2D.IntersectPolygons(Outline(kind, -pivot, 1f, 1f), mask))
+            if (poly.Length >= 3) pieces.Add(poly);
+        _halves[(kind, sector)] = pieces;
+        return pieces;
+    }
+
     private void DrawDissolvingCorpse(DissolvingCorpse c)
     {
         float t = Mathf.Clamp(c.Age / c.Duration, 0f, 1f);
-        float fade = 1f - t;
-        Vector2 cut = c.KnockDir.LengthSquared() > 0.01f ? c.KnockDir.Normalized() : Vector2.FromAngle(c.CutAngle);
-        Vector2 side = new(-cut.Y, cut.X);
+        float fade = 1f - t * t;
         float weight = c.Kind == EnemyKind.Boss ? 0.45f : c.Kind == EnemyKind.Brute ? 0.62f : 1f;
-        float open = (4f + t * (c.Kind == EnemyKind.Wisp ? 22f : 14f)) * weight;
-        float fly = t * (c.Kind == EnemyKind.Brute || c.Kind == EnemyKind.Boss ? 18f : 36f) * weight;
-        bool flash = t < 0.12f;
-        Color body = flash
-            ? new Color(1f, 0.96f, 0.9f, fade)
-            : new Color(0.05f, 0.04f, 0.07f, fade * 0.9f);
-        Color rim = new Color(c.RimColor.R, c.RimColor.G, c.RimColor.B, fade);
-        float r = c.Radius * (c.Kind == EnemyKind.Boss ? 1.05f : 0.72f);
-        Vector2 p = c.Pos + new Vector2(0f, -8f);
-        DrawCircle(p + side * open + cut * fly, r * (0.85f - t * 0.45f), body);
-        DrawCircle(p - side * open * 0.75f + cut * (fly * 0.45f), r * (0.62f - t * 0.35f), body);
-        DrawArc(p + side * open + cut * fly, r * (0.85f - t * 0.45f), 0f, Mathf.Tau, 12, rim, 1.6f, true);
-        DrawArc(p - side * open * 0.75f + cut * (fly * 0.45f), r * (0.62f - t * 0.35f), 0f, Mathf.Tau, 10, rim, 1.3f, true);
-
-        if (t < 0.45f)
+        var pivot = new Vector2(0, c.Kind switch
         {
-            float a = (1f - t / 0.45f);
-            DrawLine(p - side * r * 0.9f, p + side * r * 0.9f, new Color(1f, 1f, 1f, a), flash ? 2.6f : 1.3f, true);
+            EnemyKind.Boss => -34, EnemyKind.Brute => -22, EnemyKind.Charger => -12, _ => -9
+        });
+        var center = c.Pos + pivot;
+        float ease = 1f - (1f - t) * (1f - t);
+        if (c.Burned)
+        {
+            DrawSetTransform(center + Vector2.Up * (ease * 10f), 0f, Vector2.One * (1f - t * 0.8f));
+            DrawColoredPolygon(Outline(c.Kind, -pivot, 1f, 1f),
+                new Color(0.16f + 0.63f * t, 0.06f + 0.2f * t, 0.03f, fade));
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+            for (int i = -2; i <= 2; i++)
+            {
+                var drift = new Vector2(i * c.Radius * 0.26f + Mathf.Sin(6f*t+i)*4f, -t*(46f-6f*Mathf.Abs(i)));
+                DrawCircle(center + drift, 2.3f - 1.6f*t, new Color(1f, 0.64f, 0.18f, fade));
+            }
+            return;
         }
 
-        int bits = c.Kind == EnemyKind.Wisp ? 4 : 3;
-        for (int k = 0; k < bits; k++)
+        int axis = Mathf.RoundToInt(c.KnockDir.Angle() * 16f / Mathf.Tau) & 15;
+        var normal = Vector2.FromAngle(axis * Mathf.Tau / 16f);
+        var tangent = new Vector2(-normal.Y, normal.X);
+        var ink = new Color(0.08f, 0.06f, 0.12f, fade);
+        var edge = new Color(c.RimColor.R, c.RimColor.G, c.RimColor.B, fade * 0.8f);
+        for (int i = 0; i < 2; i++)
         {
-            float along = (k + 1f) / (bits + 1f);
-            float lag = Mathf.Clamp((t - along * 0.12f) / 0.88f, 0f, 1f);
-            Vector2 bit = p + side * ((k - bits * 0.5f) * r * 0.45f) + cut * (r * 0.2f + lag * fly * (1.1f + k * 0.15f));
-            bit.Y += lag * lag * 10f;
-            float sz = r * (0.28f - k * 0.03f) * (1f - lag * 0.75f);
-            if (sz > 1.1f)
-                DrawCircle(bit, sz, k == 0 && t < 0.2f ? rim : body);
+            int sign = i == 0 ? 1 : -1;
+            var offset = normal * (ease * weight * sign * 13f) + tangent * (sign * 7f * t);
+            DrawSetTransform(center + offset, sign * t * 0.45f * weight, Vector2.One * (1f - t*t*0.64f));
+            foreach (var poly in Half(c.Kind, (axis + 8*i) & 15, pivot))
+            {
+                DrawColoredPolygon(poly, ink);
+                if (!_world!.LowVfx) DrawPolyline(poly, edge, 1.4f, true);
+            }
+        }
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        if (t < 0.42f)
+        {
+            var line = tangent * c.Radius * (0.8f + t);
+            DrawLine(center - line, center + line, new Color(1f, 0.94f, 0.77f, 1f - t / 0.42f), 2.3f, true);
         }
     }
 
@@ -155,10 +231,12 @@ public partial class InkActorRenderer : Node2D
         bool finisher = kind == 3;
         float amp = heavy ? 1.35f : finisher ? 1.22f : kind == 2 ? 1.08f : kind == 1 ? 0.96f : 0.82f;
 
-        float contact = 0.18f * sign;
-        float follow = (heavy ? 1.7f : finisher ? 1.45f : 1.05f) * amp * sign;
+        // Use the resolved attack, including buffered aim. Turning stays smooth between swings.
+        var arc = swinging ? h.ActiveSwing : null;
+        float facing = arc?.CenterAngle ?? h.FacingAngle;
+        float follow = (arc?.ArcSpan ?? 2f) * 0.5f * sign;
         float chamber = (heavy ? -1.25f : -0.95f) * sign;
-        float split = heavy ? 0.52f : finisher ? 0.44f : 0.34f;
+        float split = arc == null ? 0.4f : Mathf.Clamp(arc.Duration / (2.6f * dur), 0.25f, 0.65f);
         float blade;
         float torque;
         if (!swinging)
@@ -169,20 +247,21 @@ public partial class InkActorRenderer : Node2D
         else if (p < split)
         {
             float u = p / split;
-            blade = Mathf.Lerp(contact, follow, 1f - (1f - u) * (1f - u));
+            blade = arc?.HeadOffset ?? follow;
             torque = Mathf.Lerp(0.62f, 0.2f, u) * sign * amp;
         }
         else
         {
             float u = (p - split) / (1f - split);
-            blade = Mathf.Lerp(follow, chamber, u * u);
+            facing = Mathf.LerpAngle(facing, h.FacingAngle, u * u);
+            blade = Mathf.LerpAngle(follow, chamber * 0.82f, u * u);
             torque = Mathf.Lerp(0.2f, -0.28f, u) * sign * amp;
         }
 
         float bob = Mathf.Sin(h.WalkPhase * 2f) * (h.Vel.Length() > 25f && !swinging ? 2.2f : 0f)
                   + Mathf.Sin(h.BreathPhase) * 0.8f;
         bool hurtFlash = h.HurtFlashTimer > 0f;
-        float faceX = Mathf.Cos(h.FacingAngle) >= 0f ? 1f : -1f;
+        float faceX = Mathf.Cos(facing) >= 0f ? 1f : -1f;
         Color aura = SwordManual.SchoolPrimary(_world!.Manual.Primary(ActionSlot.Light));
         Color robeMain = hurtFlash ? new Color(1f, 0.55f, 0.55f) : new Color(0.95f, 0.96f, 0.98f);
         Color robeShade = hurtFlash ? new Color(0.85f, 0.32f, 0.32f) : new Color(0.62f, 0.7f, 0.82f);
@@ -198,7 +277,7 @@ public partial class InkActorRenderer : Node2D
         DrawTaperedRibbon(h.RibbonB.Points, 3.8f, 0.5f, new Color(0.72f, 0.1f, 0.16f, 0.95f), new Color(0.96f, 0.34f, 0.28f, 0.85f));
 
         float plant = swinging && p < split ? (1f - p / split) : 0f;
-        Vector2 aim = Vector2.FromAngle(h.FacingAngle);
+        Vector2 aim = Vector2.FromAngle(facing);
         Vector2 foot = h.Pos;
         float stride = Mathf.Sin(h.WalkPhase) * (h.Vel.Length() > 40f && !swinging ? 5f : 0f);
         float stance = heavy ? 8f : finisher && swinging ? 7f : 5.5f;
@@ -239,7 +318,7 @@ public partial class InkActorRenderer : Node2D
         DrawArc(head, 8.2f, 0f, Mathf.Tau, 16, ink, 1.5f, true);
         DrawCircle(head + new Vector2(-faceX * 3.6f, -4.8f), 2.8f, new Color(0.92f, 0.18f, 0.24f));
 
-        float swordAngle = h.FacingAngle + blade;
+        float swordAngle = facing + blade;
         float reach = heavy ? 52f : finisher ? 48f : 42f;
         Vector2 hand = shoulder + Vector2.FromAngle(swordAngle) * (11f + plant * 3f) + new Vector2(0f, 2f);
         if (swinging)
@@ -247,8 +326,8 @@ public partial class InkActorRenderer : Node2D
             for (int g = 3; g >= 1; g--)
             {
                 float back = blade - sign * (0.22f + plant * 0.18f) * g;
-                Vector2 ghost = shoulder + Vector2.FromAngle(h.FacingAngle + back) * 12f;
-                DrawLine(ghost, ghost + Vector2.FromAngle(h.FacingAngle + back) * (reach * 0.82f),
+                Vector2 ghost = shoulder + Vector2.FromAngle(facing + back) * 12f;
+                DrawLine(ghost, ghost + Vector2.FromAngle(facing + back) * (reach * 0.82f),
                     new Color(aura.R, aura.G, aura.B, 0.16f * g), 2.2f, true);
             }
         }
@@ -317,16 +396,7 @@ public partial class InkActorRenderer : Node2D
         if (e.Kind == EnemyKind.Wisp)
         {
             float sway = Mathf.Sin(e.WalkPhase * 1.4f) * 4f;
-            Vector2[] body =
-            {
-                p + new Vector2(0f, -24f * sy),
-                p + new Vector2(13f * sx, -13f * sy),
-                p + new Vector2(15f * sx + sway * 0.4f, 3f),
-                p + new Vector2(5f * sx + sway, 7f),
-                p + new Vector2(-4f * sx + sway * 0.7f, 2f),
-                p + new Vector2(-14f * sx + sway * 0.4f, 5f),
-                p + new Vector2(-13f * sx, -13f * sy)
-            };
+            var body = Outline(e.Kind, p, sx, sy, sway);
             DrawColoredPolygon(body, inkFill);
             DrawPolyline(body, rim, 2.0f, true);
             if (!flash)
@@ -337,16 +407,7 @@ public partial class InkActorRenderer : Node2D
         }
         else if (e.Kind == EnemyKind.Charger)
         {
-            Vector2[] body =
-            {
-                p + new Vector2(-13f * sx, 4f),
-                p + new Vector2(-15f * sx, -18f * sy),
-                p + new Vector2(-8f * sx, -30f * sy),
-                p + new Vector2(0f, -24f * sy),
-                p + new Vector2(8f * sx, -30f * sy),
-                p + new Vector2(15f * sx, -18f * sy),
-                p + new Vector2(13f * sx, 4f)
-            };
+            var body = Outline(e.Kind, p, sx, sy);
             DrawColoredPolygon(body, inkFill);
             DrawPolyline(body, rim, 2.2f, true);
             Vector2 spearDir = e.TelegraphTimer > 0f ? (e.TelegraphTarget - e.Pos).Normalized() : new Vector2(e.FacingX, 0.1f).Normalized();
@@ -355,19 +416,7 @@ public partial class InkActorRenderer : Node2D
         }
         else if (e.Kind == EnemyKind.Brute)
         {
-            Vector2[] body =
-            {
-                p + new Vector2(-26f * sx, 6f),
-                p + new Vector2(-31f * sx, -26f * sy),
-                p + new Vector2(-18f * sx, -46f * sy),
-                p + new Vector2(-24f * sx, -56f * sy),
-                p + new Vector2(-8f * sx, -44f * sy),
-                p + new Vector2(8f * sx, -44f * sy),
-                p + new Vector2(24f * sx, -56f * sy),
-                p + new Vector2(18f * sx, -46f * sy),
-                p + new Vector2(31f * sx, -26f * sy),
-                p + new Vector2(26f * sx, 6f)
-            };
+            var body = Outline(e.Kind, p, sx, sy);
             DrawColoredPolygon(body, inkFill);
             DrawPolyline(body, flash ? Colors.White : new Color(0.88f, 0.34f, 0.26f, 0.92f), 2.8f, true);
             if (!flash)
@@ -397,20 +446,7 @@ public partial class InkActorRenderer : Node2D
             DrawColoredPolygon(cloak, flash ? Colors.White : new Color(0.28f, 0.06f, 0.11f, 0.92f));
 
             // Armored towering ink warlord body + horned war crown
-            Vector2[] armor =
-            {
-                p + new Vector2(-34f * sx, 8f),
-                p + new Vector2(-42f * sx, -34f * sy),
-                p + new Vector2(-24f * sx, -64f * sy),
-                p + new Vector2(-36f * sx, -84f * sy),
-                p + new Vector2(-12f * sx, -64f * sy),
-                p + new Vector2(0f, -74f * sy),
-                p + new Vector2(12f * sx, -64f * sy),
-                p + new Vector2(36f * sx, -84f * sy),
-                p + new Vector2(24f * sx, -64f * sy),
-                p + new Vector2(42f * sx, -34f * sy),
-                p + new Vector2(34f * sx, 8f)
-            };
+            var armor = Outline(e.Kind, p, sx, sy);
             DrawColoredPolygon(armor, inkFill);
             DrawPolyline(armor, flash ? Colors.White : (enraged ? new Color(1f, 0.42f, 0.22f) : new Color(0.95f, 0.24f, 0.30f)), 3.5f, true);
 

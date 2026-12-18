@@ -127,6 +127,7 @@ public sealed partial class CombatSimulation
         h.ComboResetTimer = 0f;
         h.AttackCooldown = 0f;
         h.AttackAnimTimer = 0f;
+        h.ActiveSwing = null;
         h.HeavyCooldown = 0f;
         h.DashCooldown = 0f;
         h.DashTimer = 0f;
@@ -656,6 +657,7 @@ public sealed partial class CombatSimulation
             Duration = isFinisher ? 0.30f : 0.20f,
             IsHeavy = isFinisher
         });
+        h.ActiveSwing = World.Slashes[^1];
         for (int sIdx = 1; sIdx < schools.Count; sIdx++)
         {
             World.Slashes.Add(new SlashArcVfx
@@ -780,6 +782,8 @@ public sealed partial class CombatSimulation
             Duration = 0.30f,
             IsHeavy = true
         });
+
+        if (!followThrough) h.ActiveSwing = World.Slashes[^1];
 
         World.ShockRings.Add(new ShockRingVfx
         {
@@ -1205,7 +1209,7 @@ public sealed partial class CombatSimulation
 
         if (e.Hp <= 0f)
         {
-            KillEnemy(e, primary, knockback);
+            KillEnemy(e, primary, tick ? Vector2.Zero : dir, tick);
             return true;
         }
         return false;
@@ -1274,7 +1278,7 @@ public sealed partial class CombatSimulation
         World.DamageNumbers.Add(number);
     }
 
-    private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir)
+    private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir, bool burned)
     {
         if (e.Dead) return;
         e.Dead = true;
@@ -1295,8 +1299,8 @@ public sealed partial class CombatSimulation
             FacingX = e.FacingX,
             Age = 0f,
             Duration = e.Kind == EnemyKind.Boss ? 0.90f : e.Kind == EnemyKind.Brute ? 0.46f : 0.26f,
-            KnockDir = knockDir.LengthSquared() > 1f ? knockDir.Normalized() : Vector2.Right,
-            CutAngle = knockDir.LengthSquared() > 1f ? knockDir.Angle() : 0f,
+            KnockDir = knockDir,
+            Burned = burned,
             RimColor = SwordManual.SchoolPrimary(killerSchool)
         });
         if (e.Kind == EnemyKind.Brute) _presentationHeavyKill = true;
@@ -1322,7 +1326,7 @@ public sealed partial class CombatSimulation
         {
             Pos = e.Pos,
             Radius = e.Radius * (e.Kind == EnemyKind.Brute || e.Kind == EnemyKind.Boss ? 2.2f : 1.65f),
-            Angle = knockDir.LengthSquared() > 1f ? knockDir.Angle() : (float)(_fx.NextDouble() * Math.PI * 2.0),
+            Angle = !burned ? knockDir.Angle() : (float)(_fx.NextDouble() * Math.PI * 2.0),
             Age = 0f,
             MaxAge = 16f,
             Color = new Color(0.04f, 0.03f, 0.06f, 0.72f),
@@ -1332,7 +1336,7 @@ public sealed partial class CombatSimulation
         int crowd = World.Corpses.Count;
         int inkCount = crowd > 28 ? 3 : e.Kind == EnemyKind.Brute ? 10 : 5;
         int sparkCount = crowd > 28 ? 2 : e.Kind == EnemyKind.Brute ? 8 : 4;
-        Vector2 spray = knockDir.LengthSquared() > 1f ? knockDir.Normalized() : Vector2.Right;
+        Vector2 spray = burned ? Vector2.Up : knockDir;
         SpawnBurstParticles(e.Pos, new Color(0.06f, 0.05f, 0.09f, 0.95f), inkCount, 260f, additive: false, spray);
         SpawnBurstParticles(e.Pos, SwordManual.SchoolPrimary(killerSchool), sparkCount, 300f, additive: true, spray);
 

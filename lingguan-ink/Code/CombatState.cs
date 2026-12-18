@@ -226,6 +226,7 @@ public sealed class HeroState
     public Vector2 LungeVel = Vector2.Zero;
     // 0–3 light cadence, 4 heavy. Read by the actor pose only.
     public int SwingKind;
+    public SlashArcVfx? ActiveSwing;
 
     public RibbonChain RibbonA;
     public RibbonChain RibbonB;
@@ -298,7 +299,7 @@ public sealed class DissolvingCorpse
     public float Age;
     public float Duration;
     public Vector2 KnockDir;
-    public float CutAngle;
+    public bool Burned;
     public Color RimColor;
 }
 
@@ -352,6 +353,11 @@ public sealed class SlashArcVfx
     public float Duration;
     public bool IsHeavy;
     public bool IsShadow;
+
+    // Hold the contact pose for the creation tick, including hitstop.
+    public float HeadProgress => Mathf.Lerp(0.5f, 1f,
+        Mathf.Clamp((Age - 1f / 60f) / Duration * 2.6f, 0f, 1f));
+    public float HeadOffset => (HeadProgress - 0.5f) * ArcSpan * SwingSign;
 }
 
 public sealed class WaveProjectile
