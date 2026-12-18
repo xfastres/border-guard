@@ -108,9 +108,57 @@ internal static class InkSmoke
         }
         Check(regular.Meter.Total == reduced.Meter.Total && regular.World.KillCount == reduced.World.KillCount,
             "low VFX changed combat");
+        VerifyBoundaries();
         VerifyTrials();
         CompareBuilds();
         GD.Print("INK SMOKE PASS");
+    }
+
+    private static bool HasEnemy(CombatSimulation sim, int id)
+    {
+        foreach (var enemy in sim.World.Enemies)
+            if (enemy.Id == id) return true;
+        return false;
+    }
+
+    private static void VerifyBoundaries()
+    {
+        var far = new CombatSimulation { AutoSlash = false };
+        far.Reset();
+        var foe = far.World.Enemies[0];
+        foe.Pos = new Vector2(2000f, 0f);
+        int id = foe.Id;
+        int kills = far.World.KillCount;
+        far.Step(Dt, default);
+        Check(HasEnemy(far, id) && far.World.KillCount == kills, "distant foe removed without a kill");
+
+        var dead = new CombatSimulation { AutoSlash = false };
+        dead.Reset();
+        dead.World.GameOver = true;
+        int casts = dead.Meter.Casts[0];
+        dead.Step(Dt, new InputFrame { LightHeld = true, HeavyPressed = true, FlyingPressed = true });
+        Check(dead.Meter.Casts[0] == casts && dead.Meter.Casts[1] == 0 && dead.World.ElapsedTime == 0,
+            "dead hero kept fighting");
+
+        var sixty = new CombatSimulation(true) { Invincible = true, Assist = true };
+        var thirty = new CombatSimulation(true) { Invincible = true, Assist = true };
+        sixty.Reset();
+        thirty.Reset();
+        sixty.ApplyPreset(2);
+        thirty.ApplyPreset(2);
+        sixty.PracticePack(80, 20261218);
+        thirty.PracticePack(80, 20261218);
+        sixty.World.ManualOpen = false;
+        thirty.World.ManualOpen = false;
+        for (int i = 0; i < 180; i++)
+        {
+            sixty.Step(Dt, default);
+            if ((i & 1) == 1) thirty.Step(Dt * 2f, default);
+        }
+        Check(Math.Abs(sixty.Meter.Total - thirty.Meter.Total) < 0.01f
+            && sixty.World.KillCount == thirty.World.KillCount
+            && sixty.World.Hero.Pos.DistanceSquaredTo(thirty.World.Hero.Pos) < 0.01f,
+            $"frame rate diverged sixty={sixty.Meter.Total:F1}/{sixty.World.KillCount} thirty={thirty.Meter.Total:F1}/{thirty.World.KillCount} pos={sixty.World.Hero.Pos.DistanceTo(thirty.World.Hero.Pos):F2}");
     }
 
     private static void VerifyTrials()

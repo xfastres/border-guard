@@ -24,6 +24,8 @@ public sealed partial class CombatSimulation
 
     private readonly List<Action> _delayedActions = new();
     private readonly List<(float delay, Action action)> _scheduled = new();
+    private float _simBacklog;
+    private const float FixedDt = 1f / 60f;
 
     public void Reset()
     {
@@ -109,6 +111,7 @@ public sealed partial class CombatSimulation
         World.SurgePhase = 0f;
         World.GameOver = false;
         World.ManualOpen = false;
+        _simBacklog = 0f;
 
         ResetPractice();
         SpawnRingPack(14, 340f, 520f, includeCharger: false, includeBrute: false);
@@ -142,9 +145,35 @@ public sealed partial class CombatSimulation
 
     public void Step(float rawDt, InputFrame input)
     {
-        if (World.ManualOpen) return;
+        if (World.ManualOpen)
+        {
+            _simBacklog = 0f;
+            return;
+        }
+        if (rawDt <= 0f) return;
         if (Lab && Slow) rawDt *= .25f;
-        float dt = Mathf.Min(rawDt, 0.05f);
+        _simBacklog += rawDt;
+        bool edge = true;
+        int steps = 0;
+        while (_simBacklog >= FixedDt && steps < 3)
+        {
+            _simBacklog -= FixedDt;
+            var tick = edge ? input : new InputFrame
+            {
+                Move = input.Move,
+                AimDir = input.AimDir,
+                LightHeld = input.LightHeld
+            };
+            edge = false;
+            steps++;
+            StepFixed(FixedDt, tick);
+        }
+        if (steps == 3) _simBacklog = 0f;
+    }
+
+    private void StepFixed(float rawDt, InputFrame input)
+    {
+        float dt = rawDt;
         UpdateShake(dt);
 
         if (World.GameOver || World.Victory)
@@ -1590,12 +1619,6 @@ public sealed partial class CombatSimulation
         {
             var e = World.Enemies[i];
             if (e.Dead)
-            {
-                World.Enemies.RemoveAt(i);
-                continue;
-            }
-
-            if (e.Kind != EnemyKind.Boss && e.Pos.DistanceSquaredTo(hero.Pos) > 1650f * 1650f)
             {
                 World.Enemies.RemoveAt(i);
                 continue;
