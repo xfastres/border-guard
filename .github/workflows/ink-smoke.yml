@@ -202,9 +202,18 @@ jobs:
           [IO.File]::WriteAllText((Join-Path $out '试玩说明.txt'), $note)
           $zip = Join-Path $env:RUNNER_TEMP "Lingguan-Ink-Windows-x64-$short.zip"
           if (Test-Path $zip) { Remove-Item $zip }
-          tar -a -cf $zip -C $out .
-          $listed = tar -tf $zip
-          if (-not ($listed | Where-Object { $_ -match 'data_LingguanInk_windows_x86_64[\\/]LingguanInk\.dll' })) { throw 'zip is missing LingguanInk.dll' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip)
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.FullName })
+          } finally {
+            $archive.Dispose()
+          }
+          if (-not ($names | Where-Object { $_ -match 'data_LingguanInk_windows_x86_64[\\/]LingguanInk\.dll' })) {
+            $names | Select-Object -First 20 | ForEach-Object { Write-Host $_ }
+            throw 'zip is missing LingguanInk.dll'
+          }
           $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'SHA256.txt'), "$zh  Lingguan-Ink-Windows-x64-$short.zip`n")
           Copy-Item $zip (Join-Path $env:RUNNER_TEMP 'play.zip') -Force
