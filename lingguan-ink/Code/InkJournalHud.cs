@@ -18,7 +18,7 @@ public partial class InkGame
         _journal?.Begin(_run, seed);
     }
 
-    private static InkRunBuildEvidence CaptureInkBuild(CombatSimulation sim)
+    internal static InkRunBuildEvidence CaptureInkBuild(CombatSimulation sim)
     {
         var m = sim.World.Manual;
         string[] slotKeys = ["light", "heavy", "dash", "flying", "ultimate"];
@@ -94,8 +94,9 @@ public partial class InkHud
         }.Where(x => x.Length > 0));
         if (unlock.Length > 0) unlock = "已解锁：" + unlock;
         string discoveries = string.Join("　", new[] { findings, combinations, unlock }.Where(x => x.Length > 0));
-        string hint = result.PendingEvolutions.FirstOrDefault() is { } clue && ParseCard(clue) is int id
-            ? "下局可试：" + InkCards.EvolutionHint(id) : "";
+        var savedProfile = _journal is { ReadState: InkMetaReadState.New or InkMetaReadState.Ready or InkMetaReadState.Recovered }
+            ? _journal.Profile : null;
+        string hint = JournalNextRunHint(result, savedProfile);
         string build = string.Join("　", result.Build.GroupBy(x => x.Slot).Select(group =>
             InkRunJournal.SlotLabel(group.Key) + "：" + string.Join("、", group.Select(x => $"{JournalCardName(x.Id)}{x.Rank}重"))));
         string save = state is InkMetaWriteState.Saved or InkMetaWriteState.Duplicate
@@ -108,6 +109,46 @@ public partial class InkHud
             $"战斗 {end:mm\\:ss}  ·  受伤 {result.Taken:F0}  ·  单次最强阵法：{best}",
             linkTotals, build, discoveries, hint, save
         }.Where(x => x.Length > 0));
+    }
+
+    internal static string JournalNextRunHint(InkRunResult result, InkMetaProfile? savedProfile)
+    {
+        int bestId = -1, bestSteps = int.MaxValue, bestRankGap = 0;
+        bool bestNeedsPartner = false;
+        foreach (var card in result.Build)
+        {
+            if (ParseCard(card.Id) is not int id || !InkCards.IsCard(id)
+                || card.Rank < 1 || card.Rank > InkCards.MaxRank
+                || !result.PendingEvolutions.Contains(card.Id, StringComparer.Ordinal)) continue;
+
+            int rankGap = InkCards.MaxRank - card.Rank;
+            bool needsPartner = !result.Learned.Contains($"verse-{InkCards.Partner(id)}", StringComparer.Ordinal);
+            int steps = rankGap + (needsPartner ? 1 : 0);
+            if (steps == 0 || steps >= bestSteps) continue;
+            bestId = id;
+            bestSteps = steps;
+            bestRankGap = rankGap;
+            bestNeedsPartner = needsPartner;
+        }
+
+        if (bestId >= 0)
+        {
+            string name = InkCards.Name(bestId), partner = InkCards.Name(InkCards.Partner(bestId));
+            string missing = bestRankGap == 0 ? $"搭档「{partner}」"
+                : $"{bestRankGap} 重" + (bestNeedsPartner ? $"和搭档「{partner}」" : "");
+            return $"本局「{name}」化境还差 {missing}。下局可试：{name}三重＋习得{partner}。";
+        }
+
+        // Only saved progress can make a new opening selectable; the terminal
+        // snapshot may still be awaiting a write or an explicit retry.
+        if (savedProfile == null) return "下局可试：换一种基础剑式（存档解锁状态未确认）。";
+        if (InkMetaContent.VoltUnlocked(savedProfile)) return $"下局可试：{InkMetaContent.VoltName}（开局可选）。";
+
+        string net = $"一次{InkRunJournal.CombinationLabel("net")}命中";
+        string remaining = savedProfile.Wins > 0 ? net
+            : savedProfile.CombinationsSeen.Contains("net", StringComparer.Ordinal) ? "一次通关"
+            : $"一次通关和{net}（可分两局）";
+        return $"下局目标：{InkMetaContent.VoltName}还差{remaining}。";
     }
 
     private static int? ParseCard(string id) =>

@@ -3,7 +3,17 @@
 set -euo pipefail
 : "${GODOT:?set GODOT to official 4.7.2 .NET engine executable}"
 [ "$#" -ge 3 ] && [ "$#" -le 4 ] || { echo 'run.sh REPOSITORY EXACT_R4_COMMIT FRESH_OUTPUT_DIR [--trace-only|--visual]' >&2; exit 2; }
-repo=$(realpath "$1");ref=$(git -C "$repo" rev-parse "$2^{commit}");report=$(realpath -m "$3")
+if ! repo=$(realpath -e -- "$1" 2>/dev/null) ||
+   ! top=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null) ||
+   [[ "$repo" != "$(realpath -e -- "$top")" ]]; then
+  printf 'F2 pinned baseline checkout is missing at %s; raster was not run.\n' "$1" >&2
+  exit 2
+fi
+if ! ref=$(git -C "$repo" rev-parse --verify --quiet --end-of-options "$2^{commit}"); then
+  printf 'F2 pinned baseline commit %s is missing from %s; raster was not run. Checkout the exact R4 ref, not the shallow current branch.\n' "$2" "$repo" >&2
+  exit 2
+fi
+report=$(realpath -m -- "$3")
 profile=${4:---visual}
 scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")";pwd)
 case "$ref" in 94efbb1c1c5ceca768356d64b32813be65f16ddf|86a3530e592ab9ed0e1843df97fb80558b8ecd76) ;; *) echo "only the pinned R4 tree is supported" >&2; exit 2;; esac
@@ -35,11 +45,21 @@ else unset INK_FX_RASTER_LOCK; fi
 export DOTNET_CLI_HOME="$stage/dotnet" XDG_DATA_HOME="$stage/build-data" XDG_CONFIG_HOME="$stage/build-config" XDG_CACHE_HOME="$stage/build-cache"
 "$GODOT" --version > "$report/engine-version.txt"
 grep -Eq '^4\.7\.2[.].*mono' "$report/engine-version.txt"
-"${DOTNET_EXE:-dotnet}" --version > "$report/dotnet-version.txt"
-grep -q '^8\.' "$report/dotnet-version.txt"
+dotnet=$(realpath "$(command -v "${DOTNET_EXE:-dotnet}")")
+"$dotnet" --list-sdks > "$report/dotnet-sdks.txt"
+sdk=$(awk '$1 ~ /^8[.]0[.][0-9]+$/ { print $1 }' "$report/dotnet-sdks.txt" | sort -V | tail -n 1)
+if [[ -z "$sdk" ]]; then
+  echo 'F2 requires a locally installed .NET 8 SDK; raster was not run' >&2
+  cat "$report/dotnet-sdks.txt" >&2
+  exit 2
+fi
+# Select the installed SDK only for this disposable project. CI can default to a newer SDK.
+printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" > "$stage/global.json"
+(cd "$stage"; "$dotnet" --version) > "$report/dotnet-version.txt"
+grep -xF "$sdk" "$report/dotnet-version.txt"
 restore=()
 if [[ -n ${GODOT_FEED:-} ]]; then restore=("-p:RestoreSources=$GODOT_FEED"); fi
-"${DOTNET_EXE:-dotnet}" build "$prj/LingguanInk.csproj" -c Debug --nologo --disable-build-servers -p:NuGetAudit=false "${restore[@]}" > "$report/build.log" 2>&1 || { cat "$report/build.log";exit 1; }
+(cd "$stage"; "$dotnet" build "$prj/LingguanInk.csproj" -c Debug --nologo --disable-build-servers -p:NuGetAudit=false "${restore[@]}") > "$report/build.log" 2>&1 || { cat "$report/build.log";exit 1; }
 timeout 90 "$GODOT" --headless --editor --import --path "$prj" > "$report/import.log" 2>&1
 assembly="$prj/.godot/mono/temp/bin/Debug/LingguanInk.dll"
 export INK_FX_RASTER_ASSEMBLY=$(sha256sum "$assembly"|awk '{print $1}')

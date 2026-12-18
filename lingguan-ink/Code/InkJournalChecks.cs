@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Godot;
 
 namespace LingguanInk;
@@ -7,13 +8,13 @@ namespace LingguanInk;
 /// Pin the interactive combat-to-journal boundary; smoke callers never use the normal save directory.
 internal static class InkJournalChecks
 {
+    private static void Need(bool condition, string detail)
+    {
+        if (!condition) throw new InvalidOperationException("INK JOURNAL " + detail);
+    }
+
     public static void Run()
     {
-        static void Need(bool condition, string detail)
-        {
-            if (!condition) throw new InvalidOperationException("INK JOURNAL " + detail);
-        }
-
         string scratch = Path.Combine(Path.GetTempPath(), "lingguan-ink-journal-check-" + Guid.NewGuid().ToString("N"));
         var store = new InkMetaStore(scratch);
         try
@@ -111,11 +112,65 @@ internal static class InkJournalChecks
                     "pending result or explicit override incorrect");
             }
             Need(journal.CanStartNextRun(false) && store.Load().Profile.Runs == 2, "restart retry lost result");
+            RunRecommendations(Path.Combine(scratch, "recap"), result!);
             GD.Print("INK JOURNAL PASS");
         }
         finally
         {
             if (Directory.Exists(scratch)) Directory.Delete(scratch, true);
         }
+    }
+
+    private static void RunRecommendations(string scratch, InkRunResult paidNetDefeat)
+    {
+        var store = new InkMetaStore(scratch);
+        var s = new CombatSimulation { Assist = false };
+        var journal = new InkRunJournal(scratch, InkGame.CaptureInkBuild);
+        void Start(int seed)
+        {
+            s.BeginGrowthRun(seed);
+            journal.Begin(s, seed, SwordSchool.Thunder);
+            Need(s.ChooseGrowthStarter(SwordSchool.Thunder), "recommendation fixture starter unavailable");
+        }
+
+        Start(42003);
+        var book = s.World.Manual;
+        Need(book.Acquire(0) && book.Acquire(3) && book.Acquire(4), "recommendation fixture acquisition");
+        s.World.ManualOpen = true;
+        Need(s.MoveInkCard(0, null), "recommendation fixture reserve");
+        s.World.ManualOpen = false;
+        s.World.GameOver = true;
+        var partial = journal.Observe(s) ?? throw new InvalidOperationException("INK JOURNAL no partial recap");
+        Need(partial.PendingEvolutions[0] == "verse-0" && partial.Learned.Contains("verse-4")
+            && partial.Build.Any(c => c is { Id: "verse-3", Slot: "light", Rank: 2 })
+            && !partial.Build.Any(c => c.Id == "verse-0"), "wrong recommendation snapshot");
+        string advice = InkHud.JournalNextRunHint(partial, journal.Profile);
+        Need(advice.Contains("引雷") && advice.Contains("还差 1 重") && advice.Contains("追霆") && !advice.Contains("折影"),
+            "next-run advice preferred the low-ID reserve instead of the near-evolved equipped card: " + advice);
+
+        Need(store.TryRecord(paidNetDefeat).State == InkMetaWriteState.Saved, "could not stage the observed Net record");
+        journal = new InkRunJournal(scratch, InkGame.CaptureInkBuild);
+        Need(journal.Profile.Wins == 0 && journal.Profile.CombinationsSeen.Contains("net"), "missing saved Net prerequisite");
+        Start(42004);
+        for (int id = 0; id < InkCards.CardCount; id++)
+            for (int copy = book.RankOf(id); copy < InkCards.MaxRank; copy++)
+                Need(book.Acquire(id), "recommendation fixture full mastery");
+        s.World.Victory = true;
+        using (File.Open(store.SavePath + ".lock", FileMode.Open, System.IO.FileAccess.ReadWrite, FileShare.None))
+        {
+            var mastered = journal.Observe(s) ?? throw new InvalidOperationException("INK JOURNAL no mastery recap");
+            Need(mastered.PendingEvolutions.Count == 0 && mastered.Build.Count == 9 && mastered.Won
+                && journal.LastCommit?.State == InkMetaWriteState.Unavailable, "wrong pending-save mastery snapshot");
+            string notYet = InkHud.JournalNextRunHint(mastered, journal.Profile);
+            Need(notYet.Contains("伏雷剑式") && notYet.Contains("还差一次通关") && !notYet.Contains("开局可选"),
+                "recommendation credited a win that hadn't been saved: " + notYet);
+        }
+        var saved = journal.RetryCommit();
+        string ready = InkHud.JournalNextRunHint(journal.Result!, journal.Profile);
+        Need(saved?.State == InkMetaWriteState.Saved && ready.Contains("伏雷剑式") && ready.Contains("开局可选"),
+            "completed mastery left no actionable saved unlock: " + ready);
+        Need(!InkHud.JournalNextRunHint(journal.Result!, null).Contains("开局可选"),
+            "unreadable profile promised an unlock");
+        GD.Print("INK JOURNAL ADVICE PASS equipped-nearest/authentic-ranks/saved-only/all-evolved");
     }
 }

@@ -173,6 +173,15 @@ jobs:
           path: ${{ runner.temp }}/ward-footprint/
           if-no-files-found: warn
           retention-days: 7
+      - name: Checkout the exact R4 raster source
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-f2-raster-trial]')
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 86a3530e592ab9ed0e1843df97fb80558b8ecd76
+          path: .ci-r4-f2
+          sparse-checkout: lingguan-ink
+          fetch-depth: 1
+          persist-credentials: false
       - name: Screen the isolated low-FX budget on the pinned previous release
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-f2-raster-trial]')
         working-directory: lingguan-ink
@@ -180,7 +189,7 @@ jobs:
           set -euo pipefail
           export GODOT="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
           export GODOT_FEED="$(dirname "$GODOT")/GodotSharp/Tools/nupkgs"
-          bash tools/f2-raster-trial/run.sh "$GITHUB_WORKSPACE" 86a3530e592ab9ed0e1843df97fb80558b8ecd76 "$RUNNER_TEMP/f2-raster-trial" --visual
+          bash tools/f2-raster-trial/run.sh "$GITHUB_WORKSPACE/.ci-r4-f2" 86a3530e592ab9ed0e1843df97fb80558b8ecd76 "$RUNNER_TEMP/f2-raster-trial" --visual
       - name: Archive the isolated F2 screenshots and screening results
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-f2-raster-trial]')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
