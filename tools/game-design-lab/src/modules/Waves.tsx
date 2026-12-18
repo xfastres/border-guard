@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WaveSegment, WaveTimeline } from '../types/domain';
 import { DIRECTION_NAME, PHASE_NAME } from '../types/domain';
 import { HORDE_BASELINE } from '../data/gameBaseline';
@@ -63,6 +63,10 @@ export function WavesModule({ focusId }: { focusId?: string } = {}) {
   const [jitter, setJitter] = useState(DEFAULT_BACKLOG_PARAMS.killRateJitter);
   const [enforceBudget, setEnforceBudget] = useState(true);
 
+  /** 预览游标（秒）。播放时自动推进。 */
+  const [playhead, setPlayhead] = useState(0);
+  const [playing, setPlaying] = useState(false);
+
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     segId: string;
@@ -84,6 +88,22 @@ export function WavesModule({ focusId }: { focusId?: string } = {}) {
 
   const selectedSeg = selected?.segments.find((s) => s.id === selectedSegId) ?? null;
 
+  /** 播放预览：到结尾自动停。 */
+  useEffect(() => {
+    if (!playing || !selected) return;
+    const total = selected.duration;
+    const timer = window.setInterval(() => {
+      setPlayhead((t) => {
+        if (t >= total) {
+          setPlaying(false);
+          return total;
+        }
+        return Math.min(total, t + total / 120);
+      });
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [playing, selected]);
+
   const enemyById = useMemo(() => new Map(config.enemies.map((e) => [e.id, e])), [config.enemies]);
 
   const backlog = useMemo(
@@ -99,6 +119,18 @@ export function WavesModule({ focusId }: { focusId?: string } = {}) {
         : null,
     [selected, killRate, growth, jitter, enforceBudget],
   );
+
+  /** 游标所在时刻的现场快照：这一刻谁在刷、场上多少只、压力多大。 */
+  const snapshot = useMemo(() => {
+    if (!selected || !backlog || backlog.points.length === 0) return null;
+    const t = Math.max(0, Math.min(selected.duration, playhead));
+    const point = backlog.points.reduce((best, p) =>
+      Math.abs(p.time - t) < Math.abs(best.time - t) ? p : best,
+    );
+    const active = selected.segments.filter((s) => t >= s.startTime && t < s.endTime);
+    const events = selected.events.filter((e) => Math.abs(e.time - t) < Math.max(2, selected.duration / 100));
+    return { t, point, active, events };
+  }, [selected, backlog, playhead]);
 
   const update = (patch: Partial<WaveTimeline>) => {
     if (!selected) return;
@@ -381,11 +413,13 @@ export function WavesModule({ focusId }: { focusId?: string } = {}) {
           )}
         </Panel>
 
-        <div style={{ minWidth: 0 }}>
+        {/* 时间轴是主要工作区：基本信息通过 CSS order 排到最后，不改动 JSX 结构。 */}
+        <div className="wave-main">
           {selected ? (
             <>
               <Panel
                 title="基本信息"
+                className="wave-basic"
                 actions={
                   <div className="row">
                     <StatusTag status={selected.status} />
@@ -449,6 +483,81 @@ export function WavesModule({ focusId }: { focusId?: string } = {}) {
                   拖拽片段主体可移动；拖左右边缘可缩放。点击片段选中后在下方编辑。
                 </div>
 
+                {/* 播放控制与时间游标 */}
+                <div className="wave-player">
+                  <button
+                    className="small"
+                    onClick={() => {
+                      if (playhead >= selected.duration) setPlayhead(0);
+                      setPlaying((v) => !v);
+                    }}
+                  >
+                    {playing ? '暂停' : '播放'}
+                  </button>
+                  <button
+                    className="small ghost"
+                    onClick={() => {
+                      setPlaying(false);
+                      setPlayhead(0);
+                    }}
+                  >
+                    回到开头
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={selected.duration}
+                    step={selected.duration / 400}
+                    value={playhead}
+                    onChange={(e) => {
+                      setPlaying(false);
+                      setPlayhead(Number(e.target.value));
+                    }}
+                    className="wave-scrub"
+                    aria-label="时间游标"
+                  />
+                  <span className="wave-clock">
+                    {formatClock(playhead)} / {formatClock(selected.duration)}
+                  </span>
+                </div>
+
+                {/* 游标所在时刻的现场 */}
+                {snapshot && (
+                  <div className="wave-snapshot">
+                    <div className="wave-snap-item wide">
+                      <span className="k">正在出现</span>
+                      <span className="v">
+                        {snapshot.active.length === 0
+                          ? '没有敌人'
+                          : snapshot.active
+                              .map((s) => {
+                                const e = enemyById.get(s.enemyId);
+                                return `${e?.name ?? s.enemyId} ×${s.packSize}（每 ${s.interval} 秒）`;
+                              })
+                              .join('、')}
+                      </span>
+                    </div>
+                    <div className="wave-snap-item">
+                      <span className="k">预估存活</span>
+                      <span className="v">{snapshot.point.alive.toFixed(0)} 只</span>
+                    </div>
+                    <div className="wave-snap-item">
+                      <span className="k">每秒入场</span>
+                      <span className="v">{snapshot.point.arrivalRate.toFixed(2)} 只</span>
+                    </div>
+                    <div className="wave-snap-item">
+                      <span className="k">每秒击杀</span>
+                      <span className="v">{snapshot.point.killRate.toFixed(2)} 只</span>
+                    </div>
+                    {snapshot.events.length > 0 && (
+                      <div className="wave-snap-item">
+                        <span className="k">事件</span>
+                        <span className="v">{snapshot.events.map((e) => e.label).join('、')}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* 阶段背景 */}
                 <div
                   ref={trackRef}
@@ -461,6 +570,12 @@ export function WavesModule({ focusId }: { focusId?: string } = {}) {
                     userSelect: 'none',
                   }}
                 >
+                  {/* 时间游标 */}
+                  <div
+                    className="wave-playhead"
+                    style={{ left: `${(playhead / selected.duration) * 100}%` }}
+                    aria-hidden
+                  />
                   {/* 时间刻度 */}
                   {Array.from({ length: Math.ceil(selected.duration / 60) + 1 }).map((_, i) => {
                     const t = i * 60;

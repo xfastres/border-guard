@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import type { ActionSlot, Build } from '../types/domain';
-import { ACTION_SLOTS, SCHOOL_NAME, SLOT_KEY_HINT, SLOT_NAME } from '../types/domain';
+import { ACTION_SLOTS, ARCHETYPE_NAME, SCHOOL_NAME, SLOT_KEY_HINT, SLOT_NAME } from '../types/domain';
 import { useLab } from '../store/useLab';
 import { analyzeBuild, compareBuilds, generateRandomBuild } from '../lib/buildAnalysis';
+import { readBuild } from '../lib/buildReadout';
 import { deepClone, uid } from '../lib/util';
 import {
   Bar,
@@ -147,10 +148,11 @@ export function BuildLabModule({ focusId }: { focusId?: string } = {}) {
     <div>
       <div className="page-head">
         <div>
-          <h1>构筑实验室</h1>
+          <h1>{tab === 'single' ? '构筑搭配' : '多套构筑对照'}</h1>
           <p className="desc">
-            所有数值都是<strong>理论估算</strong>，计算方式与假设在下方公开。
-            未经真实游戏模拟的内容不会显示 DPS、胜率或清场时间。
+            {tab === 'single'
+              ? '把剑诀装进五个动作槽，看这套剑谱在做什么。'
+              : '并排比较几套构筑的理论能力。'}
           </p>
         </div>
         <div className="actions">
@@ -163,22 +165,6 @@ export function BuildLabModule({ focusId }: { focusId?: string } = {}) {
           <button className="primary" onClick={handleCreate}>
             + 新建构筑
           </button>
-          <button onClick={handleRandom} title="按种子生成一套合法构筑">
-            随机生成 #{randomSeed}
-          </button>
-          <label className="btn" style={{ margin: 0 }}>
-            导入构筑
-            <input
-              type="file"
-              accept=".json"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleImport(f);
-                e.target.value = '';
-              }}
-            />
-          </label>
         </div>
       </div>
 
@@ -333,8 +319,17 @@ function BuildDetail({
   onChange: (patch: Partial<Build>) => void;
   onExport: () => void;
 }) {
-  const [showAssembly, setShowAssembly] = useState(true);
+  const [showAssembly, setShowAssembly] = useState(false);
   const [showAssumptions, setShowAssumptions] = useState(false);
+  /** 专业信息默认折叠：完整触发关系图、强连通分量、原始条件表达式等。 */
+  const [showExpert, setShowExpert] = useState(false);
+
+  const allTechniques = useLab((s) => s.config.techniques);
+
+  const readout = useMemo(
+    () => readBuild(analysis, allTechniques),
+    [analysis, allTechniques],
+  );
 
   const capabilityChart = useMemo(() => {
     const keys = Object.keys(analysis.capability) as (keyof typeof analysis.capability)[];
@@ -399,106 +394,165 @@ function BuildDetail({
 
   return (
     <div>
-      <Panel
-        title="基本信息"
-        actions={
-          <div className="row">
-            <StatusTag status={build.status} />
-            <button className="small" onClick={onExport}>导出</button>
+      {/* ───── 第一眼：我的这套剑谱在做什么 ───── */}
+      <Panel title="我的这套剑谱在做什么">
+        <div className="build-readout">
+          <div className="build-core">
+            <div className="build-core-label">核心打法</div>
+            <div className="build-core-text">{readout.corePlaystyle}</div>
           </div>
-        }
-      >
-        <div className="form-grid">
-          <div className="field">
-            <label>名称</label>
-            <input value={build.name} onChange={(e) => onChange({ name: e.target.value })} />
+
+          {/* 五个动作槽位 */}
+          <div className="slot-cards">
+            {ACTION_SLOTS.map((slot) => {
+              const list = analysis.slotLoadout[slot] ?? [];
+              return (
+                <div key={slot} className={`slot-card${list.length === 0 ? ' empty' : ''}`}>
+                  <div className="slot-card-head">
+                    <span className="slot-name">{SLOT_NAME[slot]}</span>
+                    <span className="slot-key">{SLOT_KEY_HINT[slot]}</span>
+                  </div>
+                  {list.length === 0 ? (
+                    <div className="slot-empty">还没有装配</div>
+                  ) : (
+                    <div className="slot-techs">
+                      {list.map((t, i) => (
+                        <div key={t.id} className="slot-tech">
+                          <span className="slot-tech-name">
+                            {i === 0 && <span className="slot-main">主</span>}
+                            {t.name}
+                          </span>
+                          <span className="slot-tech-arch">{ARCHETYPE_NAME[t.archetype]}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-          <div className="field">
-            <label>ID</label>
-            <input value={build.id} readOnly className="mono" />
-          </div>
-          <div className="field full">
-            <label>一句话核心思路</label>
-            <input value={build.summary} onChange={(e) => onChange({ summary: e.target.value })} />
-          </div>
-          <div className="field full">
-            <label>标签（逗号分隔）</label>
-            <input
-              value={build.tags.join(', ')}
-              onChange={(e) =>
-                onChange({
-                  tags: e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
-                })
-              }
-            />
-          </div>
-          <div className="field full">
-            <label>打法描述</label>
-            <textarea value={build.playstyle} onChange={(e) => onChange({ playstyle: e.target.value })} />
-          </div>
-          <div className="field">
-            <label>关键操作</label>
-            <textarea value={build.keyActions} onChange={(e) => onChange({ keyActions: e.target.value })} />
-          </div>
-          <div className="field">
-            <label>弱点</label>
-            <textarea value={build.weaknesses} onChange={(e) => onChange({ weaknesses: e.target.value })} />
-          </div>
-          <div className="field full">
-            <label>备注</label>
-            <textarea value={build.notes} onChange={(e) => onChange({ notes: e.target.value })} />
+
+          <div className="build-columns">
+            <div className="build-col">
+              <div className="build-col-title">已激活</div>
+              {readout.activated.length === 0 ? (
+                <div className="dim">还没有激活任何组合技或联动。</div>
+              ) : (
+                <ul className="build-list">
+                  {readout.activated.map((a, i) => (
+                    <li key={i}>
+                      {a.kind === 'combo' && <span className="tag ok">组合技</span>}
+                      {a.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="build-col">
+              <div className="build-col-title">当前优势</div>
+              <ul className="build-list">
+                {readout.strengths.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="build-col">
+              <div className="build-col-title">当前弱点</div>
+              <ul className="build-list weak">
+                {readout.weaknesses.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </Panel>
 
+      {/* ───── 未激活的组合技：直接告诉用户还缺什么 ───── */}
+      {readout.missing.length > 0 && (
+        <Panel title={`还差一步就能激活（${readout.missing.length}）`}>
+          {readout.missing.map((m, i) => (
+            <div key={i} className="missing-combo">
+              <div className="missing-name">{m.comboName}</div>
+              <div className="missing-need">
+                还缺少：
+                {m.need.map((n, j) => (
+                  <span className="tag warn" key={j} style={{ marginLeft: 4 }}>
+                    {n}
+                  </span>
+                ))}
+              </div>
+              <button className="small" onClick={() => setShowAssembly(true)}>
+                查看可用剑诀
+              </button>
+            </div>
+          ))}
+        </Panel>
+      )}
+
+      {/* ───── 装配：改剑诀的地方 ───── */}
       <Panel
-        title="动作槽配置"
+        title="装配剑诀"
         actions={
           <button className="small ghost" onClick={() => setShowAssembly((v) => !v)}>
             {showAssembly ? '收起装配面板' : '展开装配面板'}
           </button>
         }
       >
-        <table className="data">
-          <thead>
-            <tr>
-              <th style={{ width: 80 }}>槽位</th>
-              <th style={{ width: 90 }}>按键</th>
-              <th>装配剑诀（第一位为主）</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ACTION_SLOTS.map((slot) => {
-              const list = analysis.slotLoadout[slot];
-              return (
-                <tr key={slot}>
-                  <td>{SLOT_NAME[slot]}</td>
-                  <td className="mono dim">{SLOT_KEY_HINT[slot]}</td>
-                  <td>
-                    {list.length === 0 ? (
-                      <span className="dim">空</span>
-                    ) : (
-                      <span className="tag-list">
-                        {list.map((t, i) => (
-                          <span className="tag" key={t.id}>
-                            {i === 0 && <span className="dim">主</span>}
-                            {t.name}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {showAssembly && (
-          <div style={{ marginTop: 12 }}>
-            <SlotAssembly build={build} />
-          </div>
+        {showAssembly ? (
+          <SlotAssembly build={build} />
+        ) : (
+          <div className="muted">点「展开装配面板」把剑诀装进动作槽。</div>
         )}
       </Panel>
+
+      {/* ───── 基本信息：改名与备注，默认折叠 ───── */}
+      <details className="disclosure">
+        <summary>基本信息与备注（名称、标签、打法描述、弱点）</summary>
+        <div>
+          <div className="form-grid" style={{ marginTop: 10 }}>
+            <div className="field">
+              <label>名称</label>
+              <input value={build.name} onChange={(e) => onChange({ name: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>ID</label>
+              <input value={build.id} readOnly className="mono" />
+            </div>
+            <div className="field full">
+              <label>一句话核心思路</label>
+              <input value={build.summary} onChange={(e) => onChange({ summary: e.target.value })} />
+            </div>
+            <div className="field full">
+              <label>标签（逗号分隔）</label>
+              <input
+                value={build.tags.join(', ')}
+                onChange={(e) =>
+                  onChange({
+                    tags: e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+                  })
+                }
+              />
+            </div>
+            <div className="field full">
+              <label>打法描述</label>
+              <textarea value={build.playstyle} onChange={(e) => onChange({ playstyle: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>关键操作</label>
+              <textarea value={build.keyActions} onChange={(e) => onChange({ keyActions: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>弱点</label>
+              <textarea value={build.weaknesses} onChange={(e) => onChange({ weaknesses: e.target.value })} />
+            </div>
+            <div className="field full">
+              <label>备注</label>
+              <textarea value={build.notes} onChange={(e) => onChange({ notes: e.target.value })} />
+            </div>
+          </div>
+        </div>
+      </details>
 
       {analysis.problems.length > 0 && (
         <Panel title={`构筑潜在问题（${analysis.problems.length}）`}>
@@ -513,6 +567,17 @@ function BuildDetail({
         </Panel>
       )}
 
+      {/* ───── 专业信息：默认折叠 ───── */}
+      <div className="tech-more">
+        <button className="small ghost" onClick={() => setShowExpert((v) => !v)}>
+          {showExpert
+            ? '收起详细分析'
+            : '展开详细分析（理论评分、伤害来源、完整触发关系、覆盖范围）'}
+        </button>
+      </div>
+
+      {showExpert && (
+        <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
         <Panel title="控制 / 生存 / 爆发 / 清场能力（理论评分）">
           <EChart option={capabilityChart} height={220} />
@@ -652,6 +717,8 @@ function BuildDetail({
           </div>
         </div>
       </Panel>
+        </>
+      )}
     </div>
   );
 }

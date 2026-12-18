@@ -655,6 +655,218 @@ button.large {
   line-height: 1.55;
 }
 
+/* ───── 构筑解读 ───── */
+.build-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.build-core-label {
+  font-size: 11px;
+  color: var(--text-4);
+  margin-bottom: 4px;
+}
+.build-core-text {
+  font-size: 14.5px;
+  color: var(--text-1);
+  line-height: 1.65;
+}
+
+.slot-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 1200px) {
+  .slot-cards {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+.slot-card {
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius);
+  padding: 10px;
+  min-height: 84px;
+}
+.slot-card.empty {
+  border-style: dashed;
+  background: none;
+}
+.slot-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.slot-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.slot-key {
+  font-size: 10.5px;
+  color: var(--text-4);
+  font-family: var(--mono);
+}
+.slot-empty {
+  font-size: 11.5px;
+  color: var(--text-4);
+}
+.slot-techs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.slot-tech {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.slot-tech-name {
+  font-size: 12.5px;
+  color: var(--text-1);
+}
+.slot-main {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  padding: 0 3px;
+  margin-right: 4px;
+}
+.slot-tech-arch {
+  font-size: 11px;
+  color: var(--text-4);
+}
+
+.build-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+@media (max-width: 1000px) {
+  .build-columns {
+    grid-template-columns: 1fr;
+  }
+}
+.build-col-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+.build-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.65;
+}
+.build-list.weak {
+  color: var(--text-2);
+}
+.build-list li {
+  margin-bottom: 3px;
+}
+
+.missing-combo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-1);
+}
+.missing-combo:last-child {
+  border-bottom: none;
+}
+.missing-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+  min-width: 120px;
+}
+.missing-need {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* ───── 怪潮：时间轴是主要工作区 ───── */
+.wave-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 基本信息排到最后：时间轴才是主要工作区。 */
+.wave-basic {
+  order: 99;
+}
+
+.wave-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.wave-scrub {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.wave-clock {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.wave-snapshot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--bg-1);
+  border-radius: var(--radius);
+}
+.wave-snap-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wave-snap-item.wide {
+  grid-column: 1 / -1;
+}
+.wave-snap-item .k {
+  font-size: 11px;
+  color: var(--text-4);
+}
+.wave-snap-item .v {
+  font-size: 13px;
+  color: var(--text-1);
+}
+
+.wave-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 5;
+}
+.wave-playhead::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border: 5px solid transparent;
+  border-top-color: var(--accent);
+}
+
 /* ───── 左侧导航 ───── */
 .nav {
   background: var(--bg-1);

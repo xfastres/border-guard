@@ -21,15 +21,18 @@ export function Panel({
   children,
   tight = false,
   defaultOpen = true,
+  className,
 }: {
   title?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
   tight?: boolean;
   defaultOpen?: boolean;
+  /** 附加的 CSS 类名。 */
+  className?: string;
 }) {
   return (
-    <div className="panel">
+    <div className={`panel${className ? ` ${className}` : ''}`}>
       {title !== undefined && (
         <div className="panel-head">
           <span>{title}</span>
