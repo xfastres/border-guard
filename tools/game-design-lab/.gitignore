@@ -1,0 +1,15 @@
+# 仓库根目录的 .gitignore 用 `*.log` 忽略所有日志。
+# 这里只对「已确认真实、且被测试与数据分析中心依赖」的 CI 日志做例外，
+# 不放宽任何其他日志文件。
+
+!data/imported/*.log
+
+# 依赖与构建产物
+node_modules/
+dist/
+.vite/
+*.local
+
+# 工具自身产生的临时文件
+.tmp/
+coverage/
