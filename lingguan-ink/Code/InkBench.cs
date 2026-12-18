@@ -13,7 +13,7 @@ internal static class InkBench
 {
     private const float Dt = 1f / 60f;
     private const int ObserveFrames = 720;
-    private const int Schema = 2;
+    private const int Schema = 3;
     private static readonly int[] Counts = { 50, 100, 200, 400, 600 };
 
     // fixture marks a lab layout, not a new official enemy.
@@ -61,7 +61,9 @@ internal static class InkBench
         public string Id = "", Scene = "", Strategy = "", Aim = "", End = "", Success = "";
         public int Seed, Preset, Frames, Kills, Peak, ProjPeak, FxPeak;
         public int LightCasts, HeavyCasts, FlyingCasts, LightAuto, HeavyAuto, FlyingAuto, Formations, FormationGaps;
-        public float Combat, Hitstop, Damage, Taken, LightDamage, Indirect;
+        public float Combat, Hitstop, Damage, Taken;
+        public readonly float[] Channels = new float[HitSources.Count];
+        public readonly float[] AutoChannels = new float[HitSources.Count];
         public float? LightWhiff, HeavyWhiff, FlyingWhiff, HeavyIdle, FlyingIdle, FirstFormation, FormationGap;
         public bool Fixture, Clear, Death, Timeout;
     }
@@ -227,8 +229,13 @@ internal static class InkBench
         row.Peak = meter.Peak;
         row.Damage = meter.Total;
         row.Taken = meter.Taken;
-        row.LightDamage = meter.Damage[0];
-        row.Indirect = Math.Max(0f, meter.Total - meter.Damage[0]);
+        for (int i = 0; i < HitSources.Count; i++)
+        {
+            row.Channels[i] = meter.Damage[i];
+            row.AutoChannels[i] = meter.AutoDamage[i];
+        }
+        if (Math.Abs(meter.ChannelSum() - meter.Total) > 0.05f)
+            throw new InvalidOperationException($"damage channels {meter.ChannelSum():F2} != total {meter.Total:F2}");
         row.LightCasts = meter.Casts[0];
         row.HeavyCasts = meter.Casts[1];
         row.FlyingCasts = meter.Casts[3];
@@ -511,129 +518,168 @@ internal static class InkBench
     private static void WriteCsv(string path, List<FightRow> rows)
     {
         using var csv = new StreamWriter(path, false, new UTF8Encoding(false));
-        csv.WriteLine("schema,id,seed,preset,scene,fixture,strategy,aim,success,frames,combat_s,hitstop_s,end,kills,peak,damage,taken,light_damage,indirect_damage,light_casts,heavy_casts,flying_casts,light_auto,heavy_auto,flying_auto,light_whiff,heavy_whiff,flying_whiff,heavy_idle_s,flying_idle_s,formation_casts,first_formation_s,formation_gap_s,formation_gaps,proj_peak,fx_peak");
+        csv.WriteLine("schema,id,seed,preset,scene,fixture,strategy,aim,success,frames,combat_s,hitstop_s,end,kills,peak,damage,taken,damage_light,damage_heavy,damage_dash,damage_flying,damage_ult,damage_net,damage_garden,damage_fault,damage_chain,damage_echo,damage_burn,damage_ring,damage_lotus,auto_light,auto_heavy,auto_flying,light_casts,heavy_casts,flying_casts,light_auto,heavy_auto,flying_auto,light_whiff,heavy_whiff,flying_whiff,heavy_idle_s,flying_idle_s,formation_casts,first_formation_s,formation_gap_s,formation_gaps,proj_peak,fx_peak");
         foreach (var row in rows)
         {
             csv.WriteLine(string.Join(",",
                 Schema, Csv(row.Id), row.Seed, row.Preset, row.Scene, row.Fixture ? 1 : 0, row.Strategy, row.Aim, row.Success,
                 row.Frames, F(row.Combat), F(row.Hitstop), row.End, row.Kills, row.Peak, F(row.Damage), F(row.Taken),
-                F(row.LightDamage), F(row.Indirect), row.LightCasts, row.HeavyCasts, row.FlyingCasts, row.LightAuto, row.HeavyAuto, row.FlyingAuto,
+                F(row.Channels[0]), F(row.Channels[1]), F(row.Channels[2]), F(row.Channels[3]), F(row.Channels[4]),
+                F(row.Channels[5]), F(row.Channels[6]), F(row.Channels[7]), F(row.Channels[8]), F(row.Channels[9]),
+                F(row.Channels[10]), F(row.Channels[11]), F(row.Channels[12]),
+                F(row.AutoChannels[0]), F(row.AutoChannels[1]), F(row.AutoChannels[3]),
+                row.LightCasts, row.HeavyCasts, row.FlyingCasts, row.LightAuto, row.HeavyAuto, row.FlyingAuto,
                 Opt(row.LightWhiff), Opt(row.HeavyWhiff), Opt(row.FlyingWhiff), Opt(row.HeavyIdle), Opt(row.FlyingIdle),
                 row.Formations, Opt(row.FirstFormation), Opt(row.FormationGap), row.FormationGaps, row.ProjPeak, row.FxPeak));
         }
     }
 
+    internal static void CheckAggregates()
+    {
+        var rows = new List<FightRow>
+        {
+            SampleRow("clear", "clear", 2f), SampleRow("clear", "clear", 4f), SampleRow("clear", "timeout", 12f),
+            SampleRow("boss", "boss", 5f), SampleRow("boss", "timeout", 12f),
+            SampleRow("survive", "survived", 12f), SampleRow("survive", "death", 3f)
+        };
+        using var doc = System.Text.Json.JsonDocument.Parse(Summarize(rows));
+        var goals = doc.RootElement.GetProperty("goals");
+        var clear = goals.GetProperty("clear").GetProperty("all");
+        var boss = goals.GetProperty("boss").GetProperty("all");
+        var live = goals.GetProperty("survive").GetProperty("all");
+        if (clear.GetProperty("n").GetInt32() != 3 || Math.Abs(clear.GetProperty("clear_rate").GetDouble() - 2.0 / 3.0) > 1e-4)
+            throw new InvalidOperationException("clear rate used the wrong denominator");
+        if (Math.Abs(clear.GetProperty("clear_mean_s").GetDouble() - 3.0) > 1e-3)
+            throw new InvalidOperationException("failed fights entered the clear-time mean");
+        if (boss.GetProperty("n").GetInt32() != 2 || Math.Abs(boss.GetProperty("kill_rate").GetDouble() - 0.5) > 1e-4)
+            throw new InvalidOperationException("boss rate used the wrong denominator");
+        if (live.GetProperty("n").GetInt32() != 2 || Math.Abs(live.GetProperty("survival_rate").GetDouble() - 0.5) > 1e-4)
+            throw new InvalidOperationException("survival rate used the wrong denominator");
+    }
+
+    private static FightRow SampleRow(string success, string end, float combat) => new()
+    {
+        Success = success, End = end, Combat = combat, Damage = 10f, Taken = 1f, Kills = 2, Peak = 4, Id = success + end
+    };
+
     private static string Summarize(List<FightRow> rows)
     {
         var sb = new StringBuilder();
-        sb.Append("{\"schema_version\":").Append(Schema).Append(",\"rows\":").Append(rows.Count).Append(",\"groups\":[");
-        bool first = true;
-        void Group(string name, Predicate<FightRow> match)
-        {
-            var set = new List<FightRow>();
-            foreach (var row in rows)
-                if (match(row)) set.Add(row);
-            if (set.Count == 0) return;
-            if (!first) sb.Append(',');
-            first = false;
-            AppendGroup(sb, name, set);
-        }
-        Group("all", _ => true);
-        for (int preset = 1; preset <= 6; preset++)
-        {
-            int p = preset;
-            Group("preset-" + p, row => row.Preset == p);
-        }
-        foreach (var scene in Scenes)
-            Group("scene-" + scene.Id, row => row.Scene == scene.Id);
-        foreach (var strategy in Strategies)
-            Group("strategy-" + strategy.Id, row => row.Strategy == strategy.Id);
-        sb.Append("]}");
+        sb.Append("{\"schema_version\":").Append(Schema).Append(",\"rows\":").Append(rows.Count).Append(",\"goals\":{");
+        WriteGoal(sb, "clear", rows, "clear");
+        sb.Append(',');
+        WriteGoal(sb, "boss", rows, "boss");
+        sb.Append(',');
+        WriteGoal(sb, "survive", rows, "survive");
+        sb.Append("}}");
         return sb.ToString();
     }
 
-    private static void AppendGroup(StringBuilder sb, string name, List<FightRow> rows)
+    private static void WriteGoal(StringBuilder sb, string name, List<FightRow> rows, string success)
     {
-        int clears = 0, deaths = 0, timeouts = 0, survived = 0, boss = 0;
-        double damage = 0, taken = 0, light = 0, indirect = 0, combat = 0, hitstop = 0;
-        double manual = 0, auto = 0;
-        var clearTimes = new List<float>();
-        var heavyWhiff = new List<float>();
-        var flyingWhiff = new List<float>();
-        var first = new List<float>();
-        var gaps = new List<float>();
+        sb.Append('"').Append(name).Append("\":{");
+        bool first = true;
+        void One(string label, Predicate<FightRow> match)
+        {
+            var set = new List<FightRow>();
+            foreach (var row in rows)
+                if (row.Success == success && match(row)) set.Add(row);
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append('"').Append(label).Append("\":");
+            AppendGoal(sb, label, set, success);
+        }
+        One("all", _ => true);
+        foreach (var strategy in Strategies)
+        {
+            string id = strategy.Id;
+            One(id, row => row.Strategy == id);
+        }
+        sb.Append('}');
+    }
+
+    private static void AppendGoal(StringBuilder sb, string name, List<FightRow> rows, string success)
+    {
+        int n = rows.Count;
+        int clears = 0, deaths = 0, timeouts = 0, survived = 0, bosses = 0;
+        double damage = 0, taken = 0, combat = 0, kills = 0, peak = 0;
+        var successTimes = new List<float>();
+        var channels = new double[HitSources.Count];
         foreach (var row in rows)
         {
-            if (row.End == "clear") { clears++; clearTimes.Add(row.Combat); }
+            if (row.End == "clear") { clears++; if (success == "clear") successTimes.Add(row.Combat); }
             if (row.End == "death") deaths++;
             if (row.End == "timeout") timeouts++;
-            if (row.End == "survived") survived++;
-            if (row.End == "boss") boss++;
-            damage += row.Damage; taken += row.Taken; light += row.LightDamage; indirect += row.Indirect;
-            combat += row.Combat; hitstop += row.Hitstop;
-            manual += (row.HeavyCasts - row.HeavyAuto) + (row.FlyingCasts - row.FlyingAuto);
-            auto += row.LightAuto + row.HeavyAuto + row.FlyingAuto;
-            if (row.HeavyWhiff is float hw) heavyWhiff.Add(hw);
-            if (row.FlyingWhiff is float fw) flyingWhiff.Add(fw);
-            if (row.FirstFormation is float ff) first.Add(ff);
-            if (row.FormationGap is float gap) gaps.Add(gap);
+            if (row.End == "survived") { survived++; if (success == "survive") successTimes.Add(row.Combat); }
+            if (row.End == "boss") { bosses++; if (success == "boss") successTimes.Add(row.Combat); }
+            damage += row.Damage; taken += row.Taken; combat += row.Combat; kills += row.Kills; peak += row.Peak;
+            for (int i = 0; i < HitSources.Count; i++) channels[i] += row.Channels[i];
         }
-        int n = rows.Count;
+        string Rate(int count) => n == 0 ? "null" : Num(count / (double)n);
         sb.Append("{\"name\":\"").Append(name).Append("\",\"n\":").Append(n)
-            .Append(",\"clears\":").Append(clears)
-            .Append(",\"clear_rate\":").Append(Num(clears / (double)n))
-            .Append(",\"deaths\":").Append(deaths)
-            .Append(",\"death_rate\":").Append(Num(deaths / (double)n))
-            .Append(",\"timeouts\":").Append(timeouts)
-            .Append(",\"timeout_rate\":").Append(Num(timeouts / (double)n))
-            .Append(",\"survived\":").Append(survived)
-            .Append(",\"boss_wins\":").Append(boss)
-            .Append(",\"clear_mean_s\":").Append(clearTimes.Count == 0 ? "null" : Num(Mean(clearTimes)))
-            .Append(",\"clear_median_s\":").Append(clearTimes.Count == 0 ? "null" : Num(Percentile(clearTimes, 0.5)))
-            .Append(",\"clear_p90_s\":").Append(clearTimes.Count == 0 ? "null" : Num(Percentile(clearTimes, 0.9)))
-            .Append(",\"clear_p95_s\":").Append(clearTimes.Count == 0 ? "null" : Num(Percentile(clearTimes, 0.95)))
-            .Append(",\"damage_mean\":").Append(Num(damage / n))
-            .Append(",\"taken_mean\":").Append(Num(taken / n))
-            .Append(",\"light_share\":").Append(damage <= 0 ? "null" : Num(light / damage))
-            .Append(",\"indirect_share\":").Append(damage <= 0 ? "null" : Num(indirect / damage))
-            .Append(",\"manual_casts_mean\":").Append(Num(manual / n))
-            .Append(",\"auto_casts_mean\":").Append(Num(auto / n))
-            .Append(",\"heavy_whiff\":").Append(heavyWhiff.Count == 0 ? "null" : Num(Mean(heavyWhiff)))
-            .Append(",\"flying_whiff\":").Append(flyingWhiff.Count == 0 ? "null" : Num(Mean(flyingWhiff)))
-            .Append(",\"heavy_whiff_n\":").Append(heavyWhiff.Count)
-            .Append(",\"flying_whiff_n\":").Append(flyingWhiff.Count)
-            .Append(",\"first_formation_s\":").Append(first.Count == 0 ? "null" : Num(Mean(first)))
-            .Append(",\"formation_gap_s\":").Append(gaps.Count == 0 ? "null" : Num(Mean(gaps)))
-            .Append(",\"combat_s\":").Append(Num(combat / n))
-            .Append(",\"hitstop_s\":").Append(Num(hitstop / n))
-            .Append('}');
+            .Append(",\"deaths\":").Append(deaths).Append(",\"death_rate\":").Append(Rate(deaths))
+            .Append(",\"timeouts\":").Append(timeouts).Append(",\"timeout_rate\":").Append(Rate(timeouts))
+            .Append(",\"damage_mean\":").Append(n == 0 ? "null" : Num(damage / n))
+            .Append(",\"taken_mean\":").Append(n == 0 ? "null" : Num(taken / n));
+        if (success == "clear")
+            sb.Append(",\"clears\":").Append(clears).Append(",\"clear_rate\":").Append(Rate(clears))
+                .Append(",\"clear_mean_s\":").Append(successTimes.Count == 0 ? "null" : Num(Mean(successTimes)))
+                .Append(",\"clear_median_s\":").Append(successTimes.Count == 0 ? "null" : Num(Percentile(successTimes, 0.5)))
+                .Append(",\"clear_p90_s\":").Append(successTimes.Count == 0 ? "null" : Num(Percentile(successTimes, 0.9)))
+                .Append(",\"clear_p95_s\":").Append(successTimes.Count == 0 ? "null" : Num(Percentile(successTimes, 0.95)));
+        if (success == "boss")
+            sb.Append(",\"kills\":").Append(bosses).Append(",\"kill_rate\":").Append(Rate(bosses))
+                .Append(",\"kill_mean_s\":").Append(successTimes.Count == 0 ? "null" : Num(Mean(successTimes)));
+        if (success == "survive")
+        {
+            double seconds = Math.Max(0.001, combat);
+            sb.Append(",\"survived\":").Append(survived).Append(",\"survival_rate\":").Append(Rate(survived))
+                .Append(",\"combat_mean_s\":").Append(successTimes.Count == 0 ? "null" : Num(Mean(successTimes)))
+                .Append(",\"kills_per_s\":").Append(n == 0 ? "null" : Num(kills / seconds))
+                .Append(",\"taken_per_s\":").Append(n == 0 ? "null" : Num(taken / seconds))
+                .Append(",\"peak_mean\":").Append(n == 0 ? "null" : Num(peak / n));
+        }
+        sb.Append(",\"channels\":{");
+        for (int i = 0; i < HitSources.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append('"').Append(HitSources.Names[i]).Append("\":").Append(n == 0 ? "null" : Num(channels[i] / n));
+        }
+        sb.Append("}}");
     }
 
     private static string SummaryText(List<FightRow> rows)
     {
         var sb = new StringBuilder();
         sb.Append("rows=").Append(rows.Count).Append('\n');
-        sb.AppendLine("group,n,clear_rate,death_rate,timeout_rate");
-        void Line(string name, Predicate<FightRow> match)
+        sb.AppendLine("goal,group,n,success_rate,death_rate,timeout_rate");
+        void Line(string goal, string success, string name, Predicate<FightRow> match)
         {
-            int n = 0, clears = 0, deaths = 0, timeouts = 0;
+            int n = 0, ok = 0, deaths = 0, timeouts = 0;
             foreach (var row in rows)
             {
-                if (!match(row)) continue;
+                if (row.Success != success || !match(row)) continue;
                 n++;
-                if (row.End == "clear") clears++;
+                if (row.End == goal) ok++;
                 if (row.End == "death") deaths++;
                 if (row.End == "timeout") timeouts++;
             }
             if (n == 0) return;
-            sb.Append(name).Append(',').Append(n).Append(',')
-                .Append((clears / (double)n).ToString("F3", CultureInfo.InvariantCulture)).Append(',')
+            sb.Append(success).Append(',').Append(name).Append(',').Append(n).Append(',')
+                .Append((ok / (double)n).ToString("F3", CultureInfo.InvariantCulture)).Append(',')
                 .Append((deaths / (double)n).ToString("F3", CultureInfo.InvariantCulture)).Append(',')
                 .Append((timeouts / (double)n).ToString("F3", CultureInfo.InvariantCulture)).AppendLine();
         }
-        Line("all", _ => true);
         foreach (var strategy in Strategies)
-            Line("strategy-" + strategy.Id, row => row.Strategy == strategy.Id);
+        {
+            string id = strategy.Id;
+            Line("clear", "clear", id, row => row.Strategy == id);
+            Line("boss", "boss", id, row => row.Strategy == id);
+            Line("survived", "survive", id, row => row.Strategy == id);
+        }
+        Line("clear", "clear", "all", _ => true);
+        Line("boss", "boss", "all", _ => true);
+        Line("survived", "survive", "all", _ => true);
         return sb.ToString();
     }
 

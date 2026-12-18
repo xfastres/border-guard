@@ -57,7 +57,20 @@ public sealed class Formation
     }
 }
 
-public enum HitSource { Light, Heavy, Step, Flying, Ult, Net, Garden, Fault, Chain }
+public enum HitSource
+{
+    Light, Heavy, Step, Flying, Ult, Net, Garden, Fault, Chain,
+    Echo, Burn, Ring, Lotus
+}
+public static class HitSources
+{
+    public const int Count = 13;
+    public static readonly string[] Names =
+    {
+        "普攻", "重击", "闪避", "飞剑", "绝技", "九霄雷剑", "焚天剑阵", "天雷地火", "雷电传导",
+        "普攻残影", "灼烧", "火圈", "火莲"
+    };
+}
 // A double crescent or an eight-sword fan counts as one completed cast.
 internal sealed class Volley
 {
@@ -75,11 +88,11 @@ internal sealed class Volley
 
 public sealed class BattleMeter
 {
-    public readonly int[] Casts = new int[9], Kills = new int[9];
-    public readonly float[] Damage = new float[9];
+    public readonly int[] Casts = new int[HitSources.Count], Kills = new int[HitSources.Count];
+    public readonly float[] Damage = new float[HitSources.Count], AutoDamage = new float[HitSources.Count];
     public float Taken, Total;
     public int Spawned;
-    public readonly int[] Automatic = new int[9], Finished = new int[9], Misses = new int[9];
+    public readonly int[] Automatic = new int[HitSources.Count], Finished = new int[HitSources.Count], Misses = new int[HitSources.Count];
     public int LightMisses, Peak, Alive;
     public float HeavyReady, FlyingReady, LastFormation = -1, Interval, ClearTime;
     public int FormationGaps;
@@ -131,12 +144,20 @@ public sealed class BattleMeter
             ClearTime = world.ElapsedTime;
     }
 
-    public void Hit(HitSource source, float hp, float damage)
+    public void Hit(HitSource source, float hp, float damage, bool automatic = false)
     {
         float effective = Math.Clamp(damage, 0f, Math.Max(0f, hp));
         Damage[(int)source] += effective;
+        if (automatic) AutoDamage[(int)source] += effective;
         Total += effective;
         if (hp > 0 && damage >= hp) Kills[(int)source]++;
+    }
+
+    public float ChannelSum()
+    {
+        float sum = 0f;
+        foreach (float value in Damage) sum += value;
+        return sum;
     }
 }
 
@@ -269,6 +290,13 @@ public sealed partial class CombatSimulation
                 _ => 260f + (i % 8) * 34f
             };
             if (kind == 6) angle = turn + i * (Mathf.Tau / Math.Max(1, count));
+            Vector2 pos = Vector2.FromAngle(angle) * radius;
+            if (kind == 7)
+            {
+                Vector2 axis = Vector2.FromAngle(turn);
+                Vector2 side = new(-axis.Y, axis.X);
+                pos = axis * (180f + i * 46f) + side * (((i % 3) - 1) * 38f);
+            }
             EnemyKind enemyKind = kind switch
             {
                 2 => EnemyKind.Brute,
@@ -277,7 +305,7 @@ public sealed partial class CombatSimulation
                 _ => i % 8 == 0 ? EnemyKind.Brute : EnemyKind.Wisp
             };
             if (kind == 6 || kind == 7 || kind == 8) enemyKind = EnemyKind.Wisp;
-            var enemy = CreateEnemy(enemyKind, Vector2.FromAngle(angle) * radius);
+            var enemy = CreateEnemy(enemyKind, pos);
             enemy.StandOff = kind == 8;
             World.Enemies.Add(enemy);
         }
@@ -354,7 +382,7 @@ public sealed partial class CombatSimulation
                 {
                     float d = e.Pos.DistanceTo(f.Center);
                     if (e.Dead || d > previous + e.Radius || d < f.NetRadius - e.Radius || !f.Caught.Add(e.Id)) continue;
-                    DamageEnemy(e, 88f * f.Damage, (f.Center - e.Pos).Normalized() * 165f, 0, Pure, false, false, HitSource.Net);
+                    DamageEnemy(e, 88f * f.Damage, (f.Center - e.Pos).Normalized() * 165f, 0, Pure, false, false, HitSource.Net, true);
                 }
             }
         }
@@ -370,7 +398,7 @@ public sealed partial class CombatSimulation
                 {
                     if (e.Dead || e.Pos.DistanceTo(center) > f.Radius + e.Radius) continue;
                     DamageEnemy(e, (garden ? 23f : 86f) * f.Damage, Vector2.Zero, 0,
-                        garden ? Flame : Pure, false, false, garden ? HitSource.Garden : HitSource.Fault);
+                        garden ? Flame : Pure, false, false, garden ? HitSource.Garden : HitSource.Fault, true);
                 }
                 f.Pulse++;
             }

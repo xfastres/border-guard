@@ -10,6 +10,43 @@ internal static class InkAudit
     private static readonly double[] Rates = { 15, 20, 30, 45, 60, 75, 90, 120, 144, 165, 240 };
     private static readonly string[] Actions = { "light", "heavy", "dash", "flying", "ult" };
 
+    public static void RunSoak()
+    {
+        long start = GC.GetTotalMemory(false);
+        long peak = start;
+        var marks = new long[6];
+        var lab = new CombatSimulation(true) { Invincible = true, Assist = true };
+        var run = new CombatSimulation { AutoSlash = true };
+        for (int i = 0; i < 500; i++)
+        {
+            var sim = (i & 1) == 0 ? lab : run;
+            sim.Reset();
+            if (sim.Lab)
+            {
+                sim.ApplyPreset(1 + (i % 6));
+                sim.PracticePack(i % 3 == 0 ? 50 : 20, 20261217 + (i % 20));
+                sim.World.ManualOpen = false;
+            }
+            sim.CaptureEdge(new InputFrame { DashPressed = true, Move = Vector2.Left, AimDir = Vector2.Left });
+            for (int frame = 0; frame < 20; frame++) sim.Step(1f / 60f, default);
+            if (sim.World.Enemies.Count > 80 || sim.PendingTasks > 8 || sim.PendingEdges != 0 && sim.World.GameOver)
+                Fail($"soak residue i={i} enemies={sim.World.Enemies.Count} tasks={sim.PendingTasks}");
+            sim.ClearCombatInput(false);
+            if ((i + 1) % 100 == 0)
+            {
+                long now = GC.GetTotalMemory(false);
+                marks[(i + 1) / 100] = now;
+                if (now > peak) peak = now;
+            }
+        }
+        long end = GC.GetTotalMemory(false);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long settled = GC.GetTotalMemory(true);
+        GD.Print($"SOAK fights=500 start={start} m100={marks[1]} m200={marks[2]} m300={marks[3]} m400={marks[4]} m500={marks[5]} end={end} after_gc={settled} retained={settled - start}");
+    }
+
     public static void RunInput()
     {
         int cases = 0, lost = 0, repeated = 0;
@@ -38,6 +75,10 @@ internal static class InkAudit
         Check(PauseCancels(), "paused input fired after the manual closed");
         Check(DeathAndRestart(), "a dead session's input fired after restart");
         Check(SessionsStayApart(), "run and lab shared an edge");
+        Check(CrossAims(), "heavy and flying shared one aim");
+        Check(HitstopAim(), "hitstop heavy followed the later aim");
+        InkBench.CheckAggregates();
+        RunLayouts();
         GD.Print($"INPUT AUDIT cases={cases} lost={lost} repeated={repeated} blocked=cooldown pause=cancelled hitstop=kept");
     }
 
@@ -47,7 +88,7 @@ internal static class InkAudit
         var circle = Measure("circle", 120, false, false, true);
         var zigzag = Measure("zigzag", 120, false, true, false);
         var sprint = Measure("sprint", 120, false, false, false, sprint: true);
-        var flee = Measure("flee", 120, false, false, false);
+        var flee = Measure("flee", 120, false, false, false, flee: true);
         var slash = Measure("autoslash", 120, true, false, false);
         var boss = Measure("boss", 45, false, false, false, boss: true);
         Require("straight", straight, 15, 4);
@@ -59,6 +100,7 @@ internal static class InkAudit
         if (zigzag.Gap > 5 || zigzag.MeanNear < 30) Fail($"zigzag lost contact gap={zigzag.Gap:F2} near={zigzag.MeanNear:F1}");
         PreserveWounded();
         SettleSameFrame();
+        ViewStaysOutside();
     }
 
     private static void SettleSameFrame()
@@ -118,6 +160,26 @@ internal static class InkAudit
             Fail($"rejoin copied or rewarded copies={copies} hp={(later == null ? -1 : later.Hp):F1} dist={placedDist:F0} kills={sim.World.KillCount} orbs={sim.World.XpOrbs.Count} spawned={sim.Meter.Spawned}");
     }
 
+    private static void ViewStaysOutside()
+    {
+        Vector2[] halves = { new(640, 360), new(683, 384), new(800, 450), new(960, 540), new(1280, 720), new(1280, 540) };
+        foreach (var half in halves)
+        {
+            var sim = new CombatSimulation(true) { Invincible = true, AutoSlash = false };
+            sim.Reset();
+            sim.World.ManualOpen = false;
+            sim.VisibleHalf = half;
+            var enemy = sim.World.Enemies[0];
+            enemy.Pos = new Vector2(5000f, 0f);
+            float before = enemy.Hp;
+            sim.Step(1f / 60f, new InputFrame { Move = Vector2.Right, AimDir = Vector2.Right });
+            float dist = enemy.Pos.DistanceTo(sim.World.Hero.Pos);
+            float need = half.Length() + 80f;
+            if (dist < need || Math.Abs(enemy.Hp - before) > 0.01f)
+                Fail($"rejoin inside view half={half} dist={dist:F0} need={need:F0}");
+        }
+    }
+
     private static int CountId(CombatSimulation sim, int id, out EnemyState? found)
     {
         found = null;
@@ -141,7 +203,7 @@ internal static class InkAudit
         }
     }
 
-    private static HordeSample Measure(string name, int seconds, bool slash, bool zigzag, bool circle, bool sprint = false, bool boss = false)
+    private static HordeSample Measure(string name, int seconds, bool slash, bool zigzag, bool circle, bool sprint = false, bool boss = false, bool flee = false)
     {
         var sim = new CombatSimulation(true) { Invincible = true, AutoSlash = slash, Assist = slash };
         sim.Reset();
@@ -155,6 +217,13 @@ internal static class InkAudit
             Vector2 move = Vector2.Right;
             if (circle) move = Vector2.FromAngle(time * 1.7f);
             else if (zigzag) move = ((int)(time / 1.5f) & 1) == 0 ? Vector2.Right : Vector2.Left;
+            else if (flee)
+            {
+                Vector2 pull = Vector2.Zero;
+                foreach (var enemy in sim.World.Enemies)
+                    if (!enemy.Dead) pull += enemy.Pos - sim.World.Hero.Pos;
+                move = pull.LengthSquared() > 1f ? -pull.Normalized() : Vector2.Left;
+            }
             var input = new InputFrame { Move = move, AimDir = move, DashPressed = sprint && frame % 70 == 0 };
             sim.Step(1f / 60f, input);
             int near = 0, far = 0;
@@ -484,6 +553,147 @@ internal static class InkAudit
         run.ClearCombatInput();
         run.Step(1.0 / 60.0, default);
         return labClean && run.Meter.Casts[3] == 0 && run.PendingEdges == 0;
+    }
+
+    private static bool CrossAims()
+    {
+        var sim = Fresh(false);
+        sim.CaptureEdge(new InputFrame { HeavyPressed = true, AimDir = Vector2.Left, Move = Vector2.Left });
+        sim.CaptureEdge(new InputFrame { FlyingPressed = true, AimDir = Vector2.Right, Move = Vector2.Right });
+        sim.Step(1.0 / 20.0, new InputFrame { AimDir = Vector2.Up, Move = Vector2.Up });
+        bool heavyLeft = sim.World.Waves.Count > 0 && sim.World.Waves[0].Dir.X < -0.5f;
+        bool flyingRight = false;
+        foreach (var sword in sim.World.FlyingSwords)
+            if (sword.Vel.X > 100f) flyingRight = true;
+        if (!heavyLeft || !flyingRight)
+            Fail($"cross aim heavy={sim.World.Waves.Count} flying={sim.World.FlyingSwords.Count}");
+        return true;
+    }
+
+    private static bool HitstopAim()
+    {
+        var sim = Fresh(false);
+        sim.World.HitstopTimer = 0.12f;
+        sim.Step(1f / 60f, new InputFrame { HeavyPressed = true, AimDir = Vector2.Left });
+        for (int i = 0; i < 16; i++) sim.Step(1f / 60f, new InputFrame { AimDir = Vector2.Right, Move = Vector2.Right });
+        bool left = sim.World.Waves.Count > 0 && sim.World.Waves[0].Dir.X < -0.5f;
+        if (sim.Meter.Casts[1] != 1 || !left)
+            Fail($"hitstop aim casts={sim.Meter.Casts[1]} waves={sim.World.Waves.Count}");
+        return true;
+    }
+
+    private static void RunLayouts()
+    {
+        string res = ProjectSettings.GlobalizePath("res://");
+        string root = string.IsNullOrEmpty(res) ? System.IO.Directory.GetCurrentDirectory() : System.IO.Directory.GetParent(res.TrimEnd('\\', '/'))?.FullName ?? ".";
+        string dir = System.IO.Path.Combine(root, "ink-out", "layouts");
+        System.IO.Directory.CreateDirectory(dir);
+        CheckLayout("dense", 0, 40, (enemies, turn) => MaxRadius(enemies) < 320f, false);
+        CheckLayout("spread", 1, 40, (enemies, turn) => MinRadius(enemies) > 480f, true);
+        CheckLayout("tough", 2, 16, (enemies, turn) => CountKind(enemies, EnemyKind.Brute) == enemies.Count, true);
+        CheckLayout("mixed", 3, 30, (enemies, turn) => CountKind(enemies, EnemyKind.Wisp) > 0 && CountKind(enemies, EnemyKind.Charger) > 0, false);
+        CheckLayout("surround", 6, 24, (enemies, turn) => MaxRadius(enemies) - MinRadius(enemies) < 120f, true);
+        CheckLayout("column", 7, 18, ColumnOk, true);
+        CheckLayout("ranged", 8, 16, (enemies, turn) => { foreach (var e in enemies) if (!e.StandOff) return false; return true; }, true);
+        CheckLayout("elite", 9, 20, (enemies, turn) =>
+        {
+            int brutes = CountKind(enemies, EnemyKind.Brute);
+            return brutes > 0 && brutes < enemies.Count / 2;
+        }, false);
+        GD.Print($"LAYOUTS {dir}");
+    }
+
+    private static void CheckLayout(string name, int kind, int count, Func<List<EnemyState>, float, bool> ok, bool separate)
+    {
+        var sim = new CombatSimulation(true);
+        sim.Reset();
+        sim.SpawnLab(kind, count, 20261217);
+        var enemies = sim.World.Enemies;
+        float turn = (20261217 % 997) * 0.006302f;
+        if (!ok(enemies, turn) || (separate && Overlaps(enemies)))
+            Fail($"layout {name} does not match its definition count={enemies.Count} max={MaxRadius(enemies):F0} min={MinRadius(enemies):F0}");
+        SaveLayout(name, enemies);
+    }
+
+    private static bool ColumnOk(List<EnemyState> enemies, float turn)
+    {
+        Vector2 axis = Vector2.FromAngle(turn);
+        Vector2 side = new(-axis.Y, axis.X);
+        float minDepth = float.MaxValue, maxDepth = float.MinValue, maxSide = 0f;
+        foreach (var enemy in enemies)
+        {
+            float depth = enemy.Pos.Dot(axis);
+            float lateral = Math.Abs(enemy.Pos.Dot(side));
+            if (depth < minDepth) minDepth = depth;
+            if (depth > maxDepth) maxDepth = depth;
+            if (lateral > maxSide) maxSide = lateral;
+        }
+        return maxDepth - minDepth > 500f && maxSide <= 40f && minDepth > 100f;
+    }
+
+    private static bool Overlaps(List<EnemyState> enemies)
+    {
+        for (int i = 0; i < enemies.Count; i++)
+        for (int j = i + 1; j < enemies.Count; j++)
+        {
+            float need = enemies[i].Radius + enemies[j].Radius - 1f;
+            if (enemies[i].Pos.DistanceSquaredTo(enemies[j].Pos) < need * need) return true;
+        }
+        return false;
+    }
+
+    private static float MaxRadius(List<EnemyState> enemies)
+    {
+        float m = 0f;
+        foreach (var enemy in enemies) m = Math.Max(m, enemy.Pos.Length());
+        return m;
+    }
+
+    private static float MinRadius(List<EnemyState> enemies)
+    {
+        float m = float.MaxValue;
+        foreach (var enemy in enemies) m = Math.Min(m, enemy.Pos.Length());
+        return m;
+    }
+
+    private static int CountKind(List<EnemyState> enemies, EnemyKind kind)
+    {
+        int n = 0;
+        foreach (var enemy in enemies) if (enemy.Kind == kind) n++;
+        return n;
+    }
+
+    private static void SaveLayout(string name, List<EnemyState> enemies)
+    {
+        var image = Image.CreateEmpty(480, 480, false, Image.Format.Rgba8);
+        image.Fill(new Color(0.06f, 0.07f, 0.1f));
+        Plot(image, 240, 240, 4, new Color(0.95f, 0.9f, 0.7f));
+        foreach (var enemy in enemies)
+        {
+            int x = 240 + (int)(enemy.Pos.X * 0.22f);
+            int y = 240 + (int)(enemy.Pos.Y * 0.22f);
+            var color = enemy.Kind == EnemyKind.Brute ? new Color(0.9f, 0.35f, 0.3f)
+                : enemy.StandOff ? new Color(0.95f, 0.75f, 0.3f)
+                : enemy.Kind == EnemyKind.Boss ? new Color(1f, 0.2f, 0.25f)
+                : new Color(0.75f, 0.82f, 0.9f);
+            Plot(image, x, y, enemy.Kind == EnemyKind.Brute ? 5 : 3, color);
+        }
+        string res = ProjectSettings.GlobalizePath("res://");
+        string root = string.IsNullOrEmpty(res) ? System.IO.Directory.GetCurrentDirectory() : System.IO.Directory.GetParent(res.TrimEnd('\\', '/'))?.FullName ?? ".";
+        string path = System.IO.Path.Combine(root, "ink-out", "layouts", name + ".png");
+        image.SavePng(path);
+    }
+
+    private static void Plot(Image image, int x, int y, int radius, Color color)
+    {
+        for (int dy = -radius; dy <= radius; dy++)
+        for (int dx = -radius; dx <= radius; dx++)
+        {
+            if (dx * dx + dy * dy > radius * radius) continue;
+            int px = x + dx, py = y + dy;
+            if (px < 0 || py < 0 || px >= image.GetWidth() || py >= image.GetHeight()) continue;
+            image.SetPixel(px, py, color);
+        }
     }
 
     private static InputFrame Press(string action, bool down) => action switch

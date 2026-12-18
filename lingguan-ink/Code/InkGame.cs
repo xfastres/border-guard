@@ -32,6 +32,8 @@ public partial class InkGame : Node2D
     private bool _prevB;
     private bool _prevF2;
     private int _previewFrame = -1;
+    private int _shot = -1;
+    private string _shotDir = "";
     private int _renderBench = -1;
     private readonly float[] _renderMs = new float[240];
     public override void _Ready()
@@ -56,6 +58,21 @@ public partial class InkGame : Node2D
         var userArgs = OS.GetCmdlineUserArgs();
         if (System.Array.IndexOf(userArgs, "--ink-benchmark") >= 0)
             RunBatch(() => InkBench.Benchmark());
+        if (System.Array.IndexOf(userArgs, "--ink-soak") >= 0)
+            RunBatch(InkAudit.RunSoak);
+        if (System.Array.IndexOf(userArgs, "--ink-shots") >= 0)
+        {
+            _shotDir = System.IO.Path.Combine(System.IO.Directory.GetParent(ProjectSettings.GlobalizePath("res://").TrimEnd('\\', '/'))?.FullName ?? ".", "ink-out", "shots");
+            System.IO.Directory.CreateDirectory(_shotDir);
+            _lab.Reset();
+            _lab.Invincible = true;
+            _lab.Assist = true;
+            _lab.ApplyPreset(1);
+            _lab.PracticePack(40, 20261217);
+            _lab.World.ManualOpen = false;
+            BindSession(_lab);
+            _shot = 0;
+        }
         if (System.Array.IndexOf(userArgs, "--ink-balance") >= 0)
             RunBatch(() => InkBench.Balance());
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
@@ -155,6 +172,39 @@ public partial class InkGame : Node2D
         Vector2 toMouse = GetGlobalMousePosition() - Sim.World.Hero.Pos;
         if (keyAim && move.LengthSquared() > 0.01f) return move.Normalized();
         return toMouse.LengthSquared() > 4f ? toMouse.Normalized() : Sim.World.Hero.AimDir;
+    }
+
+    private void AdvanceShots()
+    {
+        _shot++;
+        if (_shot == 50) SaveShot("01-combat");
+        if (_shot == 51) _hud.ShowMeter = true;
+        if (_shot == 80) SaveShot("02-meter");
+        if (_shot == 81) { _hud.ShowMeter = false; Sim.World.ManualOpen = true; }
+        if (_shot == 110) SaveShot("03-manual");
+        if (_shot == 111)
+        {
+            Sim.World.ManualOpen = false;
+            Sim.ApplyPreset(4);
+            Sim.PracticePack(60, 20261217);
+            Sim.World.ManualOpen = false;
+            Sim.Invincible = true;
+        }
+        if (_shot == 175) SaveShot("04-net");
+        if (_shot == 176) { Sim.ApplyPreset(5); Sim.PracticePack(60, 20261217); Sim.World.ManualOpen = false; Sim.Invincible = true; }
+        if (_shot == 250) SaveShot("05-garden");
+        if (_shot == 251) { Sim.ApplyPreset(6); Sim.PracticePack(60, 20261217); Sim.World.ManualOpen = false; Sim.Invincible = true; }
+        if (_shot == 330) SaveShot("06-fault");
+        if (_shot == 331) { Sim.PracticePack(30, 20261217); Sim.World.ManualOpen = false; Sim.SummonBossNow(); }
+        if (_shot == 420) SaveShot("07-boss");
+        if (_shot == 421) GetTree().Quit();
+    }
+
+    private void SaveShot(string name)
+    {
+        var image = GetViewport().GetTexture().GetImage();
+        image.SavePng(System.IO.Path.Combine(_shotDir, name + ".png"));
+        GD.Print($"SHOT {name}");
     }
 
     public override void _Process(double delta)
@@ -288,6 +338,8 @@ public partial class InkGame : Node2D
             frame = new InputFrame { AimDir = Vector2.Right };
             _previewFrame++;
         }
+        var view = GetViewport().GetVisibleRect().Size;
+        if (view.X > 2f && view.Y > 2f) Sim.VisibleHalf = view * 0.5f;
         if (_hud.ShowMeter && !Sim.World.ManualOpen && !Sim.World.GameOver && !Sim.World.Victory)
             Sim.Meter.RecordFrame((float)delta * 1000);
         Sim.Step(dt, frame);
@@ -303,6 +355,7 @@ public partial class InkGame : Node2D
         _forms.QueueRedraw();
         _danger.QueueRedraw();
         _hud.Refresh();
+        if (_shot >= 0) AdvanceShots();
         if (_renderBench >= 0)
         {
             if (_renderBench < _renderMs.Length) _renderMs[_renderBench] = (float)delta * 1000f;

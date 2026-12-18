@@ -370,8 +370,8 @@ public partial class InkHud : CanvasLayer
 
     private void BuildMeter()
     {
-        _meterPanel = new PanelContainer { AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -374,
-            OffsetRight = -20, OffsetTop = 122, Visible = false };
+        _meterPanel = new PanelContainer { AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -430,
+            OffsetRight = -12, OffsetTop = 96, Visible = false };
         _meterPanel.AddThemeStyleboxOverride("panel", MakeInkPanelStyle(new Color(.36f,.68f,.72f,.65f)));
         _meterText = MakeLabel("", 14, new Color(.82f,.94f,.96f));
         _meterPanel.AddChild(_meterText);
@@ -394,15 +394,16 @@ public partial class InkHud : CanvasLayer
         sb.AppendLine($"{sim.World.ElapsedTime:F1} 秒    入场 {m.Spawned}    承伤 {m.Taken:F0}");
         sb.AppendLine($"存活 {m.Alive}    峰值 {m.Peak}    {m.Trend()}");
         sb.AppendLine($"有效伤害 {m.Total/sec:F0}/秒    斩妖 {sim.World.KillCount/sec:F1}/秒");
-        sb.AppendLine("来源           手动/自动     伤害     击杀");
-        string[] sources = { "普攻剑影", "重击剑气", "闪避触发", "飞剑直击", "万剑归宗", "九霄雷剑", "焚天剑阵", "天雷地火", "持续连锁" };
-        for (int i = 0; i < sources.Length; ++i)
+        sb.AppendLine("来源        手动/自动    伤害   其中自动   击杀");
+        for (int i = 0; i < HitSources.Count; ++i)
         {
-            string casts = i == 8 ? "—" : $"{m.Casts[i] - m.Automatic[i]}/{m.Automatic[i]}";
-            sb.AppendLine($"{sources[i]}    {casts,8}    {m.Damage[i],7:F0}    {m.Kills[i],4}");
+            if (m.Damage[i] <= 0f && m.Casts[i] == 0) continue;
+            bool castable = i <= (int)HitSource.Fault;
+            string casts = castable ? $"{m.Casts[i] - m.Automatic[i]}/{m.Automatic[i]}" : "—";
+            sb.AppendLine($"{HitSources.Names[i],-6} {casts,7} {m.Damage[i],7:F0} {m.AutoDamage[i],7:F0} {m.Kills[i],3}");
         }
         string Miss(int missed, int total) => total == 0 ? "—" : $"{100f * missed / total:F0}%";
-        sb.AppendLine($"普攻直伤占比 {100f*m.Damage[0]/Math.Max(1f,m.Total):F0}%");
+        sb.AppendLine($"来源合计 {m.ChannelSum():F0}    总有效 {m.Total:F0}");
         sb.AppendLine($"空放   普 {Miss(m.LightMisses,m.Casts[0])}   重 {Miss(m.Misses[1],m.Finished[1])}   飞 {Miss(m.Misses[3],m.Finished[3])}");
         sb.AppendLine($"就绪未用   重击 {m.HeavyReady:F1}s   飞剑 {m.FlyingReady:F1}s");
         if (m.Interval > 0) sb.AppendLine($"最近两次起阵间隔 {m.Interval:F1}s");

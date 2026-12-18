@@ -265,6 +265,7 @@ public sealed class EnemyState
     public int BossPattern; // 0 = Charge, 1 = Slam Ring, 2 = Triple Fan Waves
     public float ChargeTimer;
     public Vector2 ChargeDir;
+    public float RejoinHold;
     public bool Dead;
     // Lab fixture only. Official spawns leave this false.
     public bool StandOff;
@@ -353,6 +354,7 @@ public sealed class WaveProjectile
     public SwordSchool School;
     public bool HasThunder;
     public bool HasLantern;
+    public bool Automatic;
     public float TrailSpawnTimer;
     public HashSet<int> HitIds = new();
 }
@@ -370,6 +372,7 @@ public sealed class FlyingSwordState
     public SwordSchool School;
     public bool HasThunder;
     public bool HasLantern;
+    public bool Automatic;
     public Vector2[] Trail = new Vector2[7];
     public HashSet<int> HitIds = new();
 }
