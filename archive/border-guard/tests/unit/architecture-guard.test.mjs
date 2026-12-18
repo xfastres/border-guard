@@ -97,7 +97,7 @@ test('legacy is retired and contains at most its README', () => {
 
 test('the original v0.60 HTML matches its frozen Git hash and archive, and balance schema is v1', () => {
   const original = 'Border-Guard-v0.60.html';
-  const archived = 'archive/baselines/Border-Guard-v0.60-before-modular.html';
+  const archived = 'baselines/Border-Guard-v0.60-before-modular.html';
   const hashes = execFileSync('git', ['hash-object', original, archived], { cwd: root, encoding: 'utf8' });
   assert.deepEqual(hashes.trim().split(/\r?\n/), [frozenHash, frozenHash]);
   assert.ok(readFileSync(path.join(root, original)).equals(readFileSync(path.join(root, archived))),

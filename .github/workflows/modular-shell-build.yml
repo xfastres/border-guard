@@ -5,28 +5,22 @@ on:
     branches:
       - refactor/modular-v060-phase1
       - feat/v060-gameplay-balance-overhaul
+    paths:
+      - "archive/border-guard/**"
+      - ".github/workflows/modular-shell-build.yml"
   pull_request:
     branches:
       - feat/v060-30wave
     paths:
-      - "Border-Guard-v0.60.html"
-      - "balance/**"
-      - "tests/v060-*.test.cjs"
-      - "tests/unit/**"
-      - "tests/integration/**"
-      - "tests/parity/**"
-      - "tests/helpers/**"
-      - "tests/modular-game-browser.test.cjs"
-      - "index.html"
-      - "package.json"
-      - "package-lock.json"
-      - "vite.config.js"
-      - "src/**"
-      - "scripts/verify-single-file.mjs"
+      - "archive/border-guard/**"
       - ".github/workflows/modular-shell-build.yml"
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: archive/border-guard
 
 jobs:
   baseline-regression:
@@ -59,6 +53,7 @@ jobs:
         with:
           node-version: "22.12.0"
           cache: npm
+          cache-dependency-path: archive/border-guard/package-lock.json
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
@@ -110,7 +105,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: border-guard-interface
-          path: runner-screenshots/*.png
+          path: archive/border-guard/runner-screenshots/*.png
           if-no-files-found: error
           retention-days: 14
 
@@ -118,6 +113,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: border-guard-v060-modular-single-file
-          path: release/Border-Guard-v0.60.html
+          path: archive/border-guard/release/Border-Guard-v0.60.html
           if-no-files-found: error
           retention-days: 14

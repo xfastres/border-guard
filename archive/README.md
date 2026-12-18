@@ -1,15 +1,23 @@
-# Border Guard 历史版本与文档归档目录（`archive/`）
+# 历史归档
 
-为保持仓库根目录整洁清晰，历史版本（v0.16–v0.52）的离线 HTML 与迭代文档均以 `git mv` 完整归档于此目录，**未删除任何历史文件或测试证据**。
+当前开发线在仓库根的 [`lingguan/`](../lingguan/README.md)。本目录只保存历史内容，按产品与类型分类，文件均保留，未删除。
 
-## 目录结构
+## 分类
 
-- **`archive/baselines/`**：v0.60 模块化重构前的只读备份基线（`Border-Guard-v0.60-before-modular.html`，与根目录冻结原版 `Border-Guard-v0.60.html` 字节逐一相同，SHA-1 `46049dcc8ca119f79dcc7e8b6e482a797dd794e2`）。
-- **`archive/versions/`**：历史独立离线试玩版本 `Border-Guard-v0.17.html` … `Border-Guard-v0.52.html` 及 `Border-Guard-v0.52-改动讲解.html`（共 19 份，均可直接双击离线打开）。
-- **`archive/docs/`**：历史版本的更新说明、评审稿、设计草案与路线图（原根目录 `Border-Guard-*.md` 共 29 份），以及子目录 `archive/docs/v018-v030/`（原 `docs/` 根目录下的 v0.18–v0.30 阶段性验收与方案报告 14 份）。
+| 路径 | 内容 |
+|---|---|
+| [`border-guard/`](border-guard/README.md) | 《边境守卫》历史工程 |
+| [`border-guard/src/`](border-guard/src/) · [`balance/`](border-guard/balance/) · [`index.html`](border-guard/index.html) | 网页 v0.60 模块化源码与数值 |
+| [`border-guard/Border-Guard-v0.60.html`](border-guard/Border-Guard-v0.60.html) | 冻结原版 HTML 基线，字节未改 |
+| [`border-guard/baselines/`](border-guard/baselines/) | 模块化前只读备份基线 |
+| [`border-guard/godot/`](border-guard/godot/) | Godot 4.7.2 桌面版工程 |
+| [`border-guard/art_src/`](border-guard/art_src/) · [`ASSET_MANIFEST.json`](border-guard/ASSET_MANIFEST.json) | 桌面版美术源文件与清单 |
+| [`border-guard/html/`](border-guard/html/) | v0.17–v0.52 离线试玩 HTML |
+| [`border-guard/html-docs/`](border-guard/html-docs/) | 上述 HTML 版本的说明与评审 |
+| [`border-guard/docs/`](border-guard/docs/) | 网页重构、Godot 迁移、会话与设计文档 |
+| [`border-guard/tests/`](border-guard/tests/) · [`scripts/`](border-guard/scripts/) | 历史测试、构建与导出脚本 |
+| [`lingguan-prototypes/`](lingguan-prototypes/) | 《失落灵关》旧分支样板与参考，不参与当前构建 |
 
-## 仍在根目录保留的核心文件
+## 如何运行历史工程
 
-- **`Border-Guard-v0.60.html`**：v0.60 冻结原版黄金基线（被 `test:baseline`、`test:arch`、`test:parity` 与 CI 引用，保持原位字节不变）。
-- **模块化源码、Godot 工程与配置**：`godot/`、`src/`、`balance/`、`index.html`、`vite.config.js`、`package.json`、`scripts/`、`tests/`。
-- **入口与活跃文档**：根目录仅保留 `README.md`、`AGENTS.md`；其余项目文档统一归置于 `docs/`（含 `docs/PROJECT_HANDOFF.md`、`docs/godot/`、`docs/architecture/`、`docs/v0.60-review/`、`docs/design/`、`docs/sessions/`）。
+网页与桌面命令在 `archive/border-guard/` 下执行，见 [border-guard/README.md](border-guard/README.md)。

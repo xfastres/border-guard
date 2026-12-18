@@ -6,14 +6,18 @@ Thumbs.db
 
 # 依赖与构建产物（HTML 单文件、桌面端客户端均本地构建，不入 Git）
 node_modules/
+archive/border-guard/node_modules/
+archive/border-guard/dist/
 dist/
 build/
 release/
+archive/border-guard/release/
 
 # Godot 引擎工具、导出模板、编辑器缓存与桌面端二进制
 /.godot-tools/
-godot/.godot/
-godot/build/
+archive/border-guard/godot/.godot/
+archive/border-guard/godot/build/
+lingguan/.godot/
 *.exe
 *.pck
 *.tpz
@@ -26,6 +30,7 @@ godot/build/
 
 # 浏览器临时输出与测试截图产物
 tests/artifacts/
+archive/border-guard/tests/artifacts/
 
 # 工具/Agent 本地产物
 .agents/

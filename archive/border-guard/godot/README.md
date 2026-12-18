@@ -1,10 +1,10 @@
 # 边境守卫 · Godot 开发与交接
 
-Windows 客户端在仓库根目录的 `release/windows/BorderGuard.exe`。分发时使用 `release/BorderGuard-Windows-x64.zip`，解压后保留同目录的 PCK。游戏采用 Godot 4.7.2 Standard、GDScript 和 Compatibility 渲染器。玩家操作和存档位置见 [PLAY.txt](PLAY.txt)。
+Windows 客户端在 `archive/border-guard/release/windows/BorderGuard.exe`。分发时使用 `release/BorderGuard-Windows-x64.zip`，解压后保留同目录的 PCK。游戏采用 Godot 4.7.2 Standard、GDScript 和 Compatibility 渲染器。玩家操作和存档位置见 [PLAY.txt](PLAY.txt)。
 
 ## 试玩、调试与导出
 
-以下命令在仓库根目录执行。便携引擎和对应 x64 模板已经就绪。
+以下命令在 `archive/border-guard/` 执行。便携引擎仍放在仓库根的 `.godot-tools/`。
 
 ```powershell
 .\scripts\godot.cmd --path godot

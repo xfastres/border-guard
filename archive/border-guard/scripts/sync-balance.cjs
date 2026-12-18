@@ -51,7 +51,7 @@ if (customConfig && customHtml) {
 if (!onlyV060) {
   const v52RelHtml = fs.existsSync(path.join(root, 'Border-Guard-v0.52.html'))
     ? 'Border-Guard-v0.52.html'
-    : 'archive/versions/Border-Guard-v0.52.html';
+    : 'html/Border-Guard-v0.52.html';
   const v52 = syncGameHtml('balance/v052-baseline.json', v52RelHtml, isCheck);
   const labPath = path.join(root, 'balance/v052-lab.html');
   const lab = fs.readFileSync(labPath, 'utf8');
