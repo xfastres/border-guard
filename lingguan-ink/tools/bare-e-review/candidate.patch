@@ -1,0 +1,126 @@
+--- a/lingguan-ink/Code/CombatSimulation.cs
++++ b/lingguan-ink/Code/CombatSimulation.cs
+@@ -962,7 +962,9 @@
+         bool hasLantern = World.Manual.Has(ActionSlot.Flying, SwordSchool.Lantern);
+ 
+         h.FlyingCooldown = h.FlyingMaxCooldown * h.CooldownMult;
+-        int count = hasReturn ? 8 : 5;
++        bool narrow = BareFlyingLineTrial && World.Manual.CardsActive &&
++            World.Manual.EquippedCards(ActionSlot.Flying).Count == 0;
++        int count = narrow ? 1 : hasReturn ? 8 : 5;
+         OnInkCast(ActionSlot.Flying, h.AimDir, automatic);
+ 
+         World.EmitAudio("flying");
+@@ -985,13 +987,14 @@
+             var sw = new FlyingSwordState
+             {
+                 Volley = volley,
++                AimLocked = narrow,
+                 Pos = h.Pos + dir * 32f,
+                 Vel = dir * 840f,
+                 Angle = dir.Angle(),
+                 Age = 0f,
+                 Duration = 1.2f,
+                 Damage = (hasReturn ? 28f : 36f) * h.DamageMult,
+-                PiercesLeft = hasReturn ? 4 : 3,
++                PiercesLeft = narrow ? BareFlightPaidBudget : hasReturn ? 4 : 3,
+                 School = primary,
+                 HasThunder = hasThunder,
+                 HasLantern = hasLantern,
+@@ -1663,6 +1666,11 @@
+         for (int i = World.FlyingSwords.Count - 1; i >= 0; i--)
+         {
+             var sw = World.FlyingSwords[i];
++            if (sw.AimLocked)
++            {
++                if (StepBareFlight(sw,dt)) World.FlyingSwords.RemoveAt(i);
++                continue;
++            }
+             sw.Age += dt;
+ 
+             EnemyState? target = null;
+--- a/lingguan-ink/Code/CombatState.cs
++++ b/lingguan-ink/Code/CombatState.cs
+@@ -394,6 +394,7 @@
+ public sealed class FlyingSwordState
+ {
+     internal Volley Volley = null!;
++    internal bool AimLocked;
+     public Vector2 Pos;
+     public Vector2 Vel;
+     public float Angle;
+--- a/lingguan-ink/Code/InkGame.cs
++++ b/lingguan-ink/Code/InkGame.cs
+@@ -51,6 +51,7 @@
+ 
+         _audio = new InkAudio();
+         AddChild(_audio);
++        _run.BareFlyingLineTrial = System.Array.IndexOf(OS.GetCmdlineUserArgs(), CombatSimulation.BareFlightOption) >= 0;
+ 
+         _forms = new InkFormationLayer { ZIndex = -3 };
+         AddChild(_forms);
+--- /dev/null
++++ b/lingguan-ink/Code/InkBareFlight.cs
+@@ -0,0 +1,62 @@
++using System;
++using Godot;
++
++namespace LingguanInk;
++
++public sealed partial class CombatSimulation
++{
++    internal const string BareFlightOption = "--bare-flying-line-trial";
++    internal const int BareFlightPaidBudget=2;
++    private const float BareFlightHalfWidth=12f;
++    internal bool BareFlyingLineTrial { get; set; }
++
++    // One blade for one bare cast. Its attempted IDs dedupe contacts; the two-slot
++    // payment budget counts only actual HP taken, so an invulnerable body costs none.
++    // This is a swept center line, not a scan for homing targets or an AOE proc.
++    private bool StepBareFlight(FlyingSwordState sw,float dt)
++    {
++        sw.Age+=dt;
++        Vector2 from=sw.Pos;
++        float step=sw.Vel.Length()*dt;
++        Vector2 axis=Vector2.FromAngle(sw.Angle);
++        sw.Pos+=sw.Vel*dt;
++        for(int i=sw.Trail.Length-1;i>=1;i--)sw.Trail[i]=sw.Trail[i-1];
++        sw.Trail[0]=sw.Pos;
++        while(sw.PiercesLeft>0)
++        {
++            EnemyState? next=null;
++            float first=float.PositiveInfinity;
++            foreach(var e in World.Enemies)
++            {
++                if(e.Dead || e.Hp<=0 || sw.HitIds.Contains(e.Id))continue;
++                Vector2 offset=e.Pos-from;
++                float along=offset.Dot(axis);
++                float side=offset.Cross(axis);
++                float radius=BareFlightHalfWidth+e.Radius;
++                if(side*side>radius*radius)continue;
++                float pad=MathF.Sqrt(MathF.Max(0f,radius*radius-side*side));
++                float entry=along-pad;
++                if(entry>step || along+pad<0)continue;
++                float t=MathF.Max(0f,entry);
++                if(t<first || t==first && next!=null && e.Id<next.Id)
++                {
++                    next=e;first=t;
++                }
++            }
++            if(next==null)break;
++            sw.HitIds.Add(next.Id);
++            float hp=next.Hp;
++            int oldBudget=sw.PiercesLeft;
++            DamageEnemy(next,sw.Damage,axis*170f,sw.Angle,EdgeCard,grantIntent:true,
++                triggerChain:false,source:HitSource.Flying,automatic:sw.Automatic);
++            if(next.Hp<hp)
++            {
++                sw.PiercesLeft--;
++                if(oldBudget==BareFlightPaidBudget && !_presentationCrit)World.EmitAudio("hit");
++            }
++        }
++        if(sw.PiercesLeft>0 && sw.Age<sw.Duration)return false;
++        sw.Volley.Finish(sw.PiercesLeft<BareFlightPaidBudget,Meter,HitSource.Flying);
++        return true;
++    }
++}

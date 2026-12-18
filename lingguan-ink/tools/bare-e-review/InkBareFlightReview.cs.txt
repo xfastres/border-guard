@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+// Scratch-only actual visual witness. The reference camera and input tape are
+// calculated by a separate unmodified simulation, not assigned to game state.
+public partial class InkGame
+{
+    private CombatSimulation? _bareReviewReference;
+    private readonly HashSet<int> _bareReviewOriginalIds = new();
+    private Vector2 _bareReviewManualAim;
+    private bool _bareReviewManual;
+    private int _bareReviewFrame, _bareReviewFirstJ, _bareReviewFirstJLive, _bareReviewMaxVisibleE;
+    private float _bareReviewPreviousJ, _bareReviewManualRange;
+    private const int BareReviewLight=(int)HitSource.Light, BareReviewFlying=(int)HitSource.Flying;
+
+    private void PrepareBareFlightReview(string[] args)
+    {
+        int seed=GrowthRunSeed();
+        if(seed is not (20261217 or 97))throw new InvalidOperationException("pin --ink-seed=20261217 or 97");
+        _bareReviewManual=Array.IndexOf(args,"--bare-e-raster-manual")>=0;
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        _bareReviewReference=new CombatSimulation();
+        _run.BeginGrowthRun(seed);
+        _bareReviewReference.BeginGrowthRun(seed);
+        if(!_run.ChooseGrowthStarter(SwordSchool.Thunder)||!_bareReviewReference.ChooseGrowthStarter(SwordSchool.Thunder))
+            throw new InvalidOperationException("normal Thunder starter failed");
+        if(_run.World.Manual.EquippedCards(ActionSlot.Flying).Count!=0)
+            throw new InvalidOperationException("normal opening doesn't have a bare E slot");
+        foreach(var enemy in _run.World.Enemies) _bareReviewOriginalIds.Add(enemy.Id);
+        if(_bareReviewOriginalIds.Count!=14 || _run.World.Enemies.Any(e=>e.Kind!=EnemyKind.Wisp))
+            throw new InvalidOperationException("normal 14-Wisp starting cohort not found");
+        if(_bareReviewManual)
+        {
+            _run.AutoSlash=_run.Assist=false;
+            _bareReviewReference.AutoSlash=_bareReviewReference.Assist=false;
+        }
+        BindSession(_run);
+        GD.Print($"BARE REVIEW BEGIN seed={seed} line={_run.BareFlyingLineTrial} manual={_bareReviewManual} autoLight={_run.AutoSlash} lab={_run.Lab} bare=True original=14");
+    }
+
+    private static EnemyState? BareReviewNearest(CombatSimulation sim)
+    {
+        EnemyState? nearest=null;
+        float best=float.PositiveInfinity;
+        foreach(var e in sim.World.Enemies)
+        {
+            var relative=(e.Pos-sim.World.CameraPos).Abs();
+            float d=e.Pos.DistanceSquaredTo(sim.World.Hero.Pos);
+            if(!e.Dead && relative.X<=sim.VisibleHalf.X && relative.Y<=sim.VisibleHalf.Y && d<best)
+            {
+                nearest=e;best=d;
+            }
+        }
+        return nearest;
+    }
+
+    private static void BareReviewSkipDraft(CombatSimulation sim)
+    {
+        if(!sim.World.ManualOpen)return;
+        while(sim.GrowthPending>0)
+            if(!sim.SkipGrowth())throw new InvalidOperationException("normal reward skip failed");
+        sim.World.ManualOpen=false;
+    }
+
+    private InputFrame BareFlightReviewInput(double dt)
+    {
+        var reference=_bareReviewReference!;
+        reference.VisibleHalf=_run.VisibleHalf;
+        BareReviewSkipDraft(reference);
+        BareReviewSkipDraft(_run);
+        _bareReviewFrame++;
+        var target=BareReviewNearest(reference);
+        var source=reference.World.Hero.Pos;
+        var v=target is {} e?e.Pos-source:Vector2.Zero;
+        var aim=v.Normalized();
+        InputFrame frame;
+        if(_bareReviewManual)
+        {
+            if(_bareReviewFrame==1)_bareReviewManualAim=aim;
+            frame=new InputFrame { AimDir=_bareReviewFrame==1?_bareReviewManualAim:_bareReviewManualAim.Orthogonal(), FlyingPressed=_bareReviewFrame==1 };
+        }
+        else
+        {
+            var motion=v.Length()>132?aim:v.Length()<78?(-aim+aim.Orthogonal()*.7f).Normalized():aim.Orthogonal();
+            frame=new InputFrame { AimDir=aim, Move=motion, LightHeld=v.LengthSquared() is >1 and <(172*172) };
+        }
+        reference.Step(dt,frame);
+        reference.World.AudioEvents.Clear();
+        return frame;
+    }
+
+    private void ObserveBareFlightReview()
+    {
+        var reference=_bareReviewReference!;
+        // A/B camera override is purely for this capture. Collision, culling inputs and
+        // aiming still use each live run's own camera/positions.
+        Vector2 camera=reference.World.CameraPos+reference.World.ShakeOffset;
+        _camera.GlobalPosition=camera;
+        _camera.ForceUpdateScroll();
+        var w=_run.World;
+        var ls=_run.Meter;
+        int alive=w.Enemies.Count(e=>!e.Dead && _bareReviewOriginalIds.Contains(e.Id));
+        int visible=w.FlyingSwords.Count(s=>Mathf.Abs(s.Pos.X-camera.X)<_run.VisibleHalf.X && Mathf.Abs(s.Pos.Y-camera.Y)<_run.VisibleHalf.Y);
+        _bareReviewMaxVisibleE=Math.Max(visible,_bareReviewMaxVisibleE);
+        int arcs=w.Slashes.Count(s=>s.IsBasicSlash);
+        if(_bareReviewFirstJ==0&&ls.Damage[BareReviewLight]>_bareReviewPreviousJ)
+        {
+            _bareReviewFirstJ=_bareReviewFrame;
+            _bareReviewFirstJLive=alive;
+            if(arcs==0)GD.PushError("first paid J lacks a real arc state");
+        }
+        _bareReviewPreviousJ=ls.Damage[BareReviewLight];
+        if(_bareReviewManual&&ls.Damage[BareReviewFlying]>0f&&_bareReviewManualRange<=0f)
+            _bareReviewManualRange=w.FlyingSwords.FirstOrDefault() is { } bolt?bolt.Pos.DistanceTo(w.Hero.Pos):0f;
+        if(!_run.BareFlyingLineTrial)
+        {
+            var r=reference.World;
+            if(w.Hero.Pos != r.Hero.Pos || w.KillCount!=r.KillCount ||
+                ls.Damage[BareReviewLight]!=reference.Meter.Damage[BareReviewLight])
+                GD.PushError("reference replay diverged from actual base presentation run");
+        }
+        // f is the game render tick (one-indexed); ffmpeg's first frame is n=0.
+        GD.Print(FormattableString.Invariant(
+            $"BARE REVIEW f={_bareReviewFrame} cameraX={camera.X:F5} cameraY={camera.Y:F5} viewX={_run.VisibleHalf.X:F1} viewY={_run.VisibleHalf.Y:F1} alive={alive} blades={w.FlyingSwords.Count} visible={visible} eCast={ls.Casts[BareReviewFlying]} ePaid={ls.Damage[BareReviewFlying]:F1} lightArcs={arcs} jPaid={ls.Damage[BareReviewLight]:F1}"));
+        int limit=_bareReviewManual?72:120;
+        if(_bareReviewFrame!=limit)return;
+        int bladeCount=_run.BareFlyingLineTrial?1:5;
+        if(_bareReviewMaxVisibleE!=bladeCount || ls.Casts[BareReviewFlying]!=1 ||
+            (!_bareReviewManual&&(_bareReviewFirstJ==0||_bareReviewFirstJLive<=0)) ||
+            (_bareReviewManual&&(_bareReviewManualRange<=260f||ls.Damage[BareReviewFlying]<=0f)))
+        {
+            GD.PushError("missing real launch/paid input visibility witness");
+            GetTree().Quit(8);
+            return;
+        }
+        GD.Print(FormattableString.Invariant(
+            $"BARE REVIEW PASS frames={limit} line={_run.BareFlyingLineTrial} visiblePeak={_bareReviewMaxVisibleE} firstJ={_bareReviewFirstJ} aliveAtJ={_bareReviewFirstJLive} manualBladeRange={_bareReviewManualRange:F1}"));
+    }
+}
