@@ -116,6 +116,12 @@ jobs:
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Ward-Fixed-Step.mp4"
           ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/ward.avi" -vf "select='eq(n,849)'" -frames:v 1 "$RUNNER_TEMP/recap-720.png"
           if [[ "$RECAP_540" == "true" ]]; then
+            # Movie Maker reads the project window defaults before CLI window geometry.
+            # Change only the scratch recorder's window overrides, not its logical viewport.
+            grep -Fxq 'window/size/window_width_override=1280' project.godot
+            grep -Fxq 'window/size/window_height_override=720' project.godot
+            sed -i -e 's|^window/size/window_width_override=1280$|window/size/window_width_override=960|' \              -e 's|^window/size/window_height_override=720$|window/size/window_height_override=540|' project.godot
+            grep -E '^window/size/(viewport|window_)' project.godot
             export XDG_DATA_HOME="$RUNNER_TEMP/ward-movie-540-profile"
             timeout 400 xvfb-run -a -s '-screen 0 960x540x24' "$exe" --path . --rendering-method gl_compatibility --resolution 960x540 --fixed-fps 60 --write-movie "$RUNNER_TEMP/ward-540.avi" --quit-after 900 -- --ink-ward-movie > "$RUNNER_TEMP/ward-540.log" 2>&1 || { tail -50 "$RUNNER_TEMP/ward-540.log"; exit 1; }
             if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/ward-540.log"; then tail -50 "$RUNNER_TEMP/ward-540.log"; exit 1; fi
