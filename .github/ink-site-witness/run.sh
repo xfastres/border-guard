@@ -40,7 +40,7 @@ for size in 1280x720 960x540; do
       INK_SITE_WITNESS_OUT="$capture" INK_SITE_WITNESS_SIZE="$size" \
       XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" \
         timeout 60 xvfb-run -a -s "-screen 0 ${size}x24" "$GODOT_MONO" --path . \
-        --fixed-fps 60 --rendering-method gl_compatibility --resolution "$size" -- \
+        --fixed-fps 60 --audio-driver Dummy --rendering-method gl_compatibility --resolution "$size" -- \
         "--ink-site-witness=$mode" --site-warn-lead=2 "${opt[@]}" >"$capture/game.log" 2>&1 ||
         { echo "engine failed $size/$mode-$state"; tail -85 "$capture/game.log"; exit 5; }
       if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$capture/game.log"; then
