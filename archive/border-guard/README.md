@@ -20,5 +20,6 @@ npm run test:baseline
 - 旧 HTML：`html/Border-Guard-v0.17.html` … `html/Border-Guard-v0.52.html`
 - 文档：`docs/`、`html-docs/`
 - 交接说明：[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)
+- 网页工程约束：[AGENTS.md](AGENTS.md)
 
 构建产物输出到本目录下的 `dist/` 与 `release/`，不入库。旧路径对照见 [archive/README.md](../README.md)。

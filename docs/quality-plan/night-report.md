@@ -1,5 +1,7 @@
 # 雪关十战｜开发验证
 
+这是雪关切片的验证记录，不是 [GAME_VISION.md](../../GAME_VISION.md) 的完成证明。当前状态见 [STATUS.md](../STATUS.md)。
+
 雪关是原战役之外的内部试玩候选，不是发行版。Godot 4.7.2 .NET 与 .NET 8 SDK；私有运行素材单独安装，详见 [项目 README](../../lingguan/README.md)。从仓库根目录启动：`godot --path lingguan -- --snow-campaign`。不加参数仍进入原 30 战。
 
 - WASD 移动，J／左键连斩，K／右键重击，Space 闪步，E 飞剑，F 交互，Enter 歇脚／重开，Esc 查剑谱。绝技随对应动作触发。

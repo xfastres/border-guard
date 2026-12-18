@@ -12,7 +12,7 @@ python3 tools/install_runtime.py /path/to/Lingguan-owner-runtime.zip
 校验通过后再导入 Godot 4.7.2 **.NET**，不要提前用编辑器打开资源未齐的目录。
 
 
-俯视角动作肉鸽。正式入口是 `FrostRoad.tscn`，不是旧 `Main.tscn` 布塔演练。战役目前接有三地三十战、局内构筑和跨局传承。本目录是开发源码，编译和脚本回放不代表画面、手感或发行验收通过。仓库根的《边境守卫》历史工程已归档到 [`archive/border-guard/`](../archive/border-guard/README.md)。
+俯视角动作肉鸽。正式入口是 `FrostRoad.tscn`，它继承旧 `Main.tscn`，再用开关进入剑修战役，不是独立的新场景生命周期。战役目前接有三地三十战、局内构筑和跨局传承。本目录是开发源码，编译和脚本回放不代表画面、手感或发行验收通过。和产品宪章的差距见 [STATUS.md](../docs/STATUS.md)。仓库根的《边境守卫》历史工程已归档到 [`archive/border-guard/`](../archive/border-guard/README.md)。
 
 ## 起局
 
