@@ -9,7 +9,7 @@
 ## 单一配置源
 
 - **改数值只改** `balance/v052-baseline.json`
-- `node scripts/sync-balance.cjs` 将完整 JSON 快照嵌入可离线打开的 `Border-Guard-v0.52.html` 与 `balance/v052-lab.html`
+- `node scripts/sync-balance.cjs` 将完整 JSON 快照嵌入可离线打开的 `html/Border-Guard-v0.52.html` 与 `balance/v052-lab.html`
 - `node scripts/sync-balance.cjs --check` 检查两个快照是否与 JSON 相同
 - `node balance/v052-sim.cjs` 看 20 波理论生命/经验/金币和目标清怪 DPS
 - `node balance/v052-sim.cjs --csv` 或 `--json` 方便导出、筛选或绘制

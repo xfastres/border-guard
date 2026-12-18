@@ -19,5 +19,6 @@ npm run test:baseline
 - 桌面版：`godot/project.godot`，导出脚本 `scripts/export-godot-windows.ps1`
 - 旧 HTML：`html/Border-Guard-v0.17.html` … `html/Border-Guard-v0.52.html`
 - 文档：`docs/`、`html-docs/`
+- 交接说明：[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)
 
-构建产物仍输出到本目录下的 `dist/` 与 `release/`，不入库。
+构建产物输出到本目录下的 `dist/` 与 `release/`，不入库。旧路径对照见 [archive/README.md](../README.md)。

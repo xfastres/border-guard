@@ -8,6 +8,7 @@
 - 旧版雪关的运行方式、固定入页和自动触发绝技不能覆盖产品目标。也不得把目标功能当作已实现。区分源码检查、自动回放、实机性能和真人试玩结果。
 - 运行与资源要求见 [lingguan/README.md](lingguan/README.md)。保护私有素材、用户存档和历史基线。不得借产品定稿擅自删除旧版本或更改未授权内容。
 - 历史《边境守卫》工程已归档到 [archive/](archive/README.md)。查阅或复跑时进入 `archive/border-guard/`，不要把历史入口搬回仓库根目录。
+- GitHub 默认分支是 `main`。`dev` 与 `main` 同步当前开发线。旧路径对照见 [archive/README.md](archive/README.md)。
 
 ---
 

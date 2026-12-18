@@ -11,9 +11,9 @@
 
 ## 相关设计文档
 
-- [游戏立项文档（候选稿）](../../docs/01-project-charter-candidate.md)：当前立项讨论形成的完整候选规则基线，所有内容尚未冻结。
+- [游戏立项文档（候选稿）](../../html-docs/v018-v030/01-project-charter-candidate.md)：当时立项讨论形成的完整候选规则基线，所有内容尚未冻结。
 
-- [v0.29 Cursor 执行计划](../../Border-Guard-v0.29-Cursor-Plan.md)：四阶段开发与验收，含夜战倍速和经济对照。
+- [v0.29 Cursor 执行计划](../../html-docs/Border-Guard-v0.29-Cursor-Plan.md)：四阶段开发与验收，含夜战倍速和经济对照。
 
 ## 归档口径
 

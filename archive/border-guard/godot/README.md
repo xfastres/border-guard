@@ -34,7 +34,7 @@ Windows 客户端在 `archive/border-guard/release/windows/BorderGuard.exe`。�
 
 ## 协作约定
 
-- HTML 参照来自本地 `55ad6f0` 的模块化游戏。入口是 `index.html → src/main.js → bootBrowserGame`。根目录冻结 HTML、历史设计和当前玩法各自保留。修改本分支 Godot 游戏前先阅读仓库根的 AGENTS.md。
+- HTML 参照来自本地 `55ad6f0` 的模块化游戏。入口是 `index.html → src/main.js → bootBrowserGame`。本目录冻结 HTML、历史设计和当时玩法各自保留。修改这份历史 Godot 工程前先阅读仓库根的 AGENTS.md。
 - 共享数据由 `node scripts/export-godot-data.mjs` 生成，阶段练习由 `node scripts/export-godot-practice.mjs` 调用网页的真实预设生成器生成。修改内容源后运行生成器并审阅差异。原生客户端离线运行，不依赖 Node 或浏览器。
 - Campaign 持有跨波资源和选择，Battle 持有本波敌人、位置、生命、冷却和掉落。界面通过 `actions()/act()` 交易。波内用 `take_live_rewards()/collect_live()` 交接增量，结算用 `report()/collect_battle()` 领取尾差。两侧在交接处同步随机流，奖励只发一次。
 - 碰撞与技能规则在物理步推进。渲染只读取战场快照；新增效果不要在绘制函数里发奖、攻击或消耗玩法随机数。高密度压测使用 145 敌同屏。
