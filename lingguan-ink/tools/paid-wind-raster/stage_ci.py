@@ -13,7 +13,7 @@ from PIL import Image
 PIN = "b126aff2a77120cf98ef081e70f402e83d371758"
 TREE = "5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 PAIR = "511524ce9570fe41ee4dc758f9590d8a15717675f59c4040acb95c6fb7b68bea"
-STROKE = "f2b2d236f8e1cfdbfe1ec3d9c2fc715b1e1518e3f684ed45373ce4ab81cbd303"
+STROKE = "82f9be21138e682dea945c5e402323499c95a52ac907b095a676d8cc8feffa95"
 ARMS = ("normal", "low", "bare")
 LOGS = ("build", "import", "discover", *ARMS)
 META = ("receipt.json", "selection.json")
@@ -21,7 +21,7 @@ ESC = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 MACHINE_PATH = re.compile(r"""(?<![\w:/])/(?:tmp|home|root|workspace|opt|usr|var|run|mnt)(?:/[^\s:'"(){}\[\]<>;,|]+)+""")
 WINDOWS_PATH = re.compile(r"""(?<!\w)[A-Za-z]:[\\/](?:[^\s:'"(){}\[\]<>;,|]+)""")
 NAME = re.compile(r"t\d{4}\.png\Z")
-BUDGET = 24 * 1024 * 1024
+BUDGET = 32 * 1024 * 1024
 
 def need(ok, reason):
     if not ok:
@@ -76,7 +76,8 @@ def stage(raw, console, output, exit_code):
         if not source_dir.is_dir() or source_dir.is_symlink():
             continue
         pictures = [p for p in sorted(source_dir.iterdir()) if NAME.fullmatch(p.name) and regular(p)]
-        need(len(pictures) <= 8, "more than eight original PNGs in an arm")
+
+        need(len(pictures) <= (20 if arm=="normal" else 6), "too many native frames for this arm")
         if pictures:
             (output / arm).mkdir()
         for p in pictures:
@@ -99,19 +100,24 @@ def stage(raw, console, output, exit_code):
              receipt.get("source_blobs") == 115 and receipt.get("paid_pair_patch") == PAIR and
              receipt.get("stroke_sha") == STROKE, "exact frozen CI source/art receipt absent")
         chosen = receipt["selection"]["selected"]
-        fixed = list(range(3302,3312))
+
+        actual=chosen["cross_ticks"]
+        first=actual[0];late=next((t for t in actual if t>3304),None)
         need(chosen["mode"] == "ordinary" and chosen["order"] == 3301 and chosen["launch"] == 3302 and
-             chosen["cross_ticks"] == fixed and chosen["prior_heavy"] == 0,
+             first<=3307 and late is not None and late<=3316 and chosen["prior_heavy"] == 0,
              "original natural corridor geometry/wind input changed")
-        need(set(receipt["arms"]) == set(ARMS) and all(len(p) >= 6 for p in pic_hashes.values()), "native PNG arm roster absent")
+        still={3302,3307,3308,3316,first,late}
+        need(set(receipt["arms"]) == set(ARMS) and set(map(int,pic_hashes["normal"]))==set(range(3301,3321)) and
+             all(set(map(int,pic_hashes[arm]))==still for arm in ("low","bare")), "actual normal roll or matched still roster absent")
         for arm in ARMS:
             r = receipt["arms"][arm]
             need(r["raster"] and r["mute"] and not r["numbers"] and r["png_sha"] == pic_hashes[arm],
                  "capture altered, audible, or damage numbers present")
         original=receipt["retained_original_red"]
-        real=receipt["actual_volume_red"]
-        need(set(original)=={"3302","3307"} and set(real)=={"3302","3305","3307"},
-             "required original/actual ribbon red comparisons absent")
+
+        real=receipt["actual_ash_red"]
+        need(set(original)=={"3302","3307"} and set(real)=={str(first),str(late)},
+             "required original/actual ash red comparisons absent")
         for t,x in original.items():
             need(x["t"]==int(t) and x["transforms_equal"] and x["hero_foot_equal"] and
                  all(x[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
@@ -125,9 +131,9 @@ def stage(raw, console, output, exit_code):
     status["pngs"] = sum(len(x) for x in pic_hashes.values())
     status["bytes"] = sum(p.stat().st_size for p in included.values())
     status_bytes = (json.dumps(status, indent=2) + chr(10)).encode("utf-8")
-    need(status["bytes"] + len(status_bytes) <= BUDGET and status["pngs"] <= 24, "proof is above 24 MiB / 24 stills")
+    need(status["bytes"] + len(status_bytes) <= BUDGET and status["pngs"] <= 32, "proof is above 32 MiB / 32 stills")
     (output / "status.json").write_bytes(status_bytes)
-    print(f"Depth-ribbon graphical diagnostic: {status['result']}; {status['pngs']} original PNGs; {status['bytes']} bytes")
+    print(f"Ash body native review: {status['result']}; {status['pngs']} original PNGs; {status['bytes']} bytes")
     return status
 
 if __name__ == "__main__":

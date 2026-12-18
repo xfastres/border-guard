@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk;
+
+// Ground compositing below actors and all hostile warnings. One real K Volley is the
+// sole source of these marks; rendering writes no simulation state or randomness.
+public partial class InkWindAshLayer : Node2D
+{
+    private struct Cloud
+    {
+        internal Vector2 Center, Direction;
+        internal float Phase;
+        internal int Count;
+    }
+    internal readonly record struct AshStamp(Vector2 Pos,float Size,float Rotation,float Depth,
+        float Opacity,byte Kind,int Seed);
+
+    private readonly Dictionary<Volley,Cloud> _clouds=new(4);
+    private readonly List<AshStamp> _pieces=new(38);
+    private readonly Vector2[] _mesh=new Vector2[7];
+    private readonly Color[] _paint=new Color[7];
+    private CombatSimulation? _sim;
+    private Func<WaveProjectile,bool>? _owns;
+    private static readonly Vector2[][] Shapes =
+    {
+        [new(-.92f,-.12f),new(-.52f,-.61f),new(.15f,-.70f),new(.66f,-.49f),new(.91f,-.04f),new(.42f,.49f),new(-.39f,.56f)],
+        [new(-.79f,-.28f),new(-.35f,-.57f),new(.23f,-.65f),new(.82f,-.25f),new(.72f,.27f),new(.19f,.50f),new(-.56f,.41f)],
+        [new(-.88f,-.07f),new(-.37f,-.49f),new(.02f,-.64f),new(.80f,-.32f),new(.71f,.16f),new(.16f,.47f),new(-.55f,.39f)],
+        [new(-.68f,-.16f),new(-.40f,-.55f),new(.19f,-.54f),new(.86f,-.29f),new(.42f,.14f),new(.01f,.41f),new(-.56f,.30f)]
+    };
+
+    public InkWindAshLayer(){ZIndex=-1;}
+    internal void Bind(CombatSimulation sim,Func<WaveProjectile,bool> owned)
+    {
+        _sim=sim;_owns=owned;_clouds.Clear();_pieces.Clear();
+    }
+    internal bool Owns(WaveProjectile w)=>_owns?.Invoke(w)==true;
+    public override void _ExitTree(){_sim=null;_owns=null;_clouds.Clear();}
+
+    // Three lifted strata, irregular matt ash and a low ground skirt. The shared
+    // helix and larger clusters describe one air body rather than scattered sparks.
+    internal static void MakeStamps(Vector2 center,Vector2 fwd,float commonRadius,float phase,bool low,List<AshStamp> output)
+    {
+        output.Clear();
+        if(commonRadius<35f||!center.IsFinite()||!fwd.IsFinite()||fwd.LengthSquared()<.9f||!float.IsFinite(phase))return;
+        Vector2 side=fwd.Orthogonal();
+        float t=Mathf.Clamp(phase,0,1);
+        float emergence=Mathf.SmoothStep(0,.17f,t);
+        float fade=1f-Mathf.SmoothStep(.73f,.995f,t);
+        float extent=Mathf.Min(commonRadius*.21f,26f)*Mathf.Lerp(.74f,1f,emergence);
+        float lift=Mathf.Min(commonRadius*.39f,45f)*Mathf.Lerp(.76f,1f,emergence);
+        int grains=low?7:13;
+        void Put(Vector2 offset,float size,float spin,float depth,float alpha,byte kind,int seed)
+        {
+            float limit=Mathf.Max(0,commonRadius*.69f-size*1.02f);
+            output.Add(new(center+offset.LimitLength(limit),size,spin,depth,alpha*fade,kind,seed));
+        }
+        for(int tier=0;tier<3;tier++)
+        {
+            float rank=tier*.5f;
+            float height=(.11f+rank*.85f)*lift;
+            float radius=extent*Mathf.Lerp(.69f,1.18f,rank);
+            for(int j=0;j<6;j++)
+            {
+                int seed=tier*6+j;
+                float angle=Mathf.Tau*(t*1.34f+j/6f)+rank*1.31f+.16f*Mathf.Sin(seed*2.13f);
+                float away=Mathf.Cos(angle), near=Mathf.Sin(angle);
+                float roll=radius*Mathf.Lerp(.87f,1.11f,(seed*13%17)/16f);
+                float swell=.68f+.32f*Mathf.Sin((j+.5f)*2.09f+rank);
+                Vector2 at=fwd*(away*roll*.79f+extent*(rank-.40f)*.83f)+side*(near*roll)
+                    +Vector2.Up*(height+away*4.2f);
+                float size=Mathf.Min(12.8f,commonRadius*.114f)*(.72f+.45f*swell)*Mathf.Lerp(1.04f,.77f,rank);
+                Put(at,size,fwd.Angle()+angle*.56f+rank*.32f,near*.86f+rank*.10f,
+                    Mathf.Lerp(.48f,.87f,(near+1)*.5f),0,seed);
+            }
+        }
+        for(int i=0;i<grains;i++)
+        {
+            float grain=(i*17%19)/18f;
+            float angle=Mathf.Tau*(t*1.68f+i/13f)+grain*1.8f,depth=Mathf.Sin(angle);
+            float orbit=extent*Mathf.Lerp(.81f,1.32f,grain);
+            Vector2 p=fwd*(Mathf.Cos(angle)*orbit*.83f-extent*.60f+grain*15f)+side*orbit*depth
+                +Vector2.Up*(lift*(.13f+.74f*grain));
+            Put(p,Mathf.Lerp(2.2f,4.8f,grain),angle+fwd.Angle(),depth*.86f,.55f,1,21+i);
+        }
+        // Small ground fragments, without a disc or false warning / hit outline.
+        for(int i=0;i<(low?2:4);i++)
+        {
+            float bank=(i%2==0?1f:-1f);
+            Vector2 p=fwd*(-extent*(.51f+i*.26f))+side*(bank*extent*(.35f+i*.075f))+Vector2.Down*1.5f;
+            Put(p,Mathf.Min(commonRadius*.075f,6.2f-i*.65f),fwd.Angle()+bank*.27f,-1.2f,.38f,2,42+i);
+        }
+    }
+
+    internal static int StampPolygon(in AshStamp stamp,Span<Vector2> into)
+    {
+        var world=Shapes[stamp.Seed%Shapes.Length];
+        for(int i=0;i<world.Length;i++)into[i]=stamp.Pos+(world[i]*stamp.Size).Rotated(stamp.Rotation);
+        return world.Length;
+    }
+
+    private void DrawStamp(in AshStamp s)
+    {
+        StampPolygon(s,_mesh);
+        float near=Mathf.SmoothStep(-.80f,.82f,s.Depth);
+        Color light=s.Kind switch
+        {
+            0=>new(.34f+.53f*near,.385f+.455f*near,.401f+.388f*near,s.Opacity),
+            1=>new(.63f+.24f*near,.635f+.205f*near,.59f+.192f*near,s.Opacity),
+            _=>new(.11f,.16f,.19f,s.Opacity)
+        };
+        for(int i=0;i<_paint.Length;i++)
+        {
+            float exposed=s.Kind==2?.56f:Mathf.Clamp(.57f-(_mesh[i].Y-s.Pos.Y)/s.Size*.48f,.24f,1f);
+            _paint[i]=new(light.R*exposed,light.G*exposed,light.B*exposed,light.A*Mathf.Lerp(.64f,1f,exposed));
+        }
+        DrawPolygon(_mesh,_paint);
+    }
+
+    public override void _Draw()
+    {
+        if(_sim==null||_owns==null)return;
+        var w=_sim.World;_clouds.Clear();
+        foreach(var wave in w.Waves)
+        {
+            if(!Owns(wave)||wave.Volley==null||wave.Duration<=0||wave.Age>=wave.Duration)continue;
+            _clouds.TryGetValue(wave.Volley,out var q);q.Center+=wave.Pos;q.Direction+=wave.Dir;
+            q.Phase+=wave.Age/wave.Duration;q.Count++;_clouds[wave.Volley]=q;
+        }
+        foreach(var (volley,q) in _clouds)
+        {
+            Vector2 center=q.Center/q.Count,forward=q.Direction.Normalized();
+            float common=float.MaxValue;
+            foreach(var wave in w.Waves)
+                if(ReferenceEquals(wave.Volley,volley)&&Owns(wave))
+                    common=Mathf.Min(common,wave.Radius-wave.Pos.DistanceTo(center));
+            if(!float.IsFinite(common)||common==float.MaxValue)continue;
+            MakeStamps(center,forward,common,q.Phase/q.Count,w.LowVfx,_pieces);
+            _pieces.Sort(static (a,b)=>a.Depth.CompareTo(b.Depth));
+            foreach(var s in _pieces)DrawStamp(s);
+        }
+    }
+}

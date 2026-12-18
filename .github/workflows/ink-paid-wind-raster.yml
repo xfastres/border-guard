@@ -1,4 +1,4 @@
-name: Ink · optional grounded depth ribbons
+name: Ink · optional original ash-body frames
 on:
   push:
     branches: [feat/ink-gameplay-growth]
@@ -80,7 +80,7 @@ jobs:
         if: always() && steps.seal.outputs.safe == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: Lingguan-Ink-Depth-Ribbon-Volume-Provisional
+          name: Lingguan-Ink-Ash-Body-Original-Frames
           path: ${{ runner.temp }}/ink-r16-sealed/
           if-no-files-found: error
           retention-days: 3

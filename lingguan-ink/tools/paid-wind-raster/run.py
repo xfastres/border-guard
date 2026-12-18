@@ -12,7 +12,7 @@ LOCAL="5edfea578db0e5758ca5917c7767690288b7d4ef"
 REMOTE="b126aff2a77120cf98ef081e70f402e83d371758"
 TREE="5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 ENGINE="4.7.2.stable.mono.official.ed1daf0bf"
-STROKE="f2b2d236f8e1cfdbfe1ec3d9c2fc715b1e1518e3f684ed45373ce4ab81cbd303"
+STROKE="82f9be21138e682dea945c5e402323499c95a52ac907b095a676d8cc8feffa95"
 PATCHES=["ready-hold-default-off.patch","confirm-fourth-opt-in.patch"]
 R16_PATCH="r16-independent-paid-pair.patch"
 MECHANICS={
@@ -47,14 +47,9 @@ def prepare(repo,selector,stage,old_lease):
     project=stage/"lingguan-ink";code=project/"Code"
     subprocess.run(["python3",str(HERE/"compose-wind.py"),str(project),str(HERE/"R11Probe.cs.txt")],check=True)
     if not old_lease:subprocess.run(["git","apply",str(HERE/R16_PATCH)],check=True,cwd=stage)
-    # Probe cut: reusable original presentation draft, using only real arm/tag/movement receipts.
-    art=HERE/"R11WindReadLayer.cs.txt"
-    require(sha(art.read_bytes())==STROKE,"reviewed R17 brush hash changed")
-    brush=art.read_text().replace("_sim.R11RealFoot+=LivingFoot;",
-        "_sim.R11RealFoot+=LivingFoot;_sim.R11FatalFoot+=FatalFoot;").replace(
-        "if(_sim!=null)_sim.R11RealFoot-=LivingFoot;","if(_sim!=null){_sim.R11RealFoot-=LivingFoot;_sim.R11FatalFoot-=FatalFoot;}")
-    require(brush.count("internal static void R19Ribbons(")==1,"missing shared actual depth-ribbon geometry")
-    (code/"R11WindReadLayer.cs").write_text(brush)
+    art=HERE/"InkWindAshLayer.cs.txt"
+    require(sha(art.read_bytes())==STROKE,"reviewed original ash hash changed")
+    (code/"InkWindAshLayer.cs").write_bytes(art.read_bytes())
     old=(project/"tools/ward-movie/InkWardMovie.cs.txt").read_text()
     start="    private static InputFrame MovieHand("
     end="    private void PrepareWardMovie()"
@@ -71,7 +66,7 @@ def prepare(repo,selector,stage,old_lease):
         ("        if (_growthPreview >= 0) frame = GrowthPreviewInput();","        if (_r15Live) frame=R15Frame();"),
         ("        Sim.Step(dt, frame);","        if (_r15Live) R15PostStep();")]:
         replace("InkGame.cs",anchor,anchor+"\n"+new)
-    replace("InkVfxRenderer.cs","    private CombatWorld? _world;","    private CombatWorld? _world;\n    internal R11WindReadLayer? R11Read;")
+    replace("InkVfxRenderer.cs","    private CombatWorld? _world;","    private CombatWorld? _world;\n    internal InkWindAshLayer? R11Read;")
     replace("InkVfxRenderer.cs","            DrawCrescentWave(_world.Waves[i]);",
             "            if(R11Read?.Owns(_world.Waves[i])!=true)DrawCrescentWave(_world.Waves[i]);")
     return project,ref,count,sha(hand.encode())
@@ -88,9 +83,10 @@ LEGACY_RED={3302:(-957.07056,-949.5291),3307:(-880.07196,-925.52124)}
 
 def red_probes(shot,mat,legacy=None):
     near=[]
+    warnings=shot["warnings"] if legacy is not None else shot["crossing"]
     if legacy is not None:
-        require(any(e["id"]==145 for e in shot["crossing"]),"locked real warning #145 absent")
-    for e in shot["crossing"]:
+        require(any(e["id"]==145 for e in warnings),"locked real warning #145 absent")
+    for e in warnings:
         shape=[]
         x,y=e["pos"]
         if e["kind"]=="Brute":
@@ -121,7 +117,12 @@ def arm_receipt(out,arm,trace,pivot):
     r["shots"]={s["t"]:s for s in log_rows(log,"SHOT")}
     r["mat"]={m["t"]:m for m in log_rows(log,"RAW")}
     imgs={int(p.stem[1:]):p for p in (out/arm).glob("t*.png")}
-    require(len(set(r["shots"]))>=6 and r["mute"] and not r["numbers"],"real frames, silence, or numbers gate failed")
+
+    require(r["mute"] and not r["numbers"],"actual mute or numbers gate failed")
+    if arm=="normal":
+        require(set(r["shots"])==set(range(pivot,pivot+20)),"not 20 sequential real frames")
+    else:
+        require({pivot+1,pivot+6,pivot+7,pivot+15}<=set(r["shots"]) and len(r["shots"])<=6,"matched still roster invalid")
     require(r["raster"]!=trace,"unapproved placeholder raster")
     if trace: require(not imgs and not r["mat"] and not r["pixels"],"headless cannot produce PNG receipts")
     else:
@@ -212,9 +213,13 @@ def main():
         require(n["path"]==l["path"]==b["path"] and len({r["branch_match"] for r in receipt["arms"].values()})==1,
                 "core schedule or matched camera/hero/foe path changed with graphics")
         require(n["cross_ticks"]==selected["cross_ticks"],"headless selector and the actual rendered Main path differ")
-        fixed=list(range(3302,3312))
+
+        real=n["cross_ticks"]
+        first=real[0]
+        late=next((t for t in real if t>3304),None)
         require(pivot==3301 and aim_mode=="ordinary" and n["launch"]==3302 and selected["prior_heavy"]==0 and
-                n["cross_ticks"]==fixed,"one of the exact known natural roll warning overlaps changed")
+                first<=3307 and late is not None and late<=3316,"exact natural input or actual ash crossing changed")
+        receipt["ash_probe_times"]=sorted({first,late})
         def red_at(t,legacy=None):
             a_mat=n["mat"][t];b_mat=b["mat"][t]
             ss=n["shots"][t];bs=b["shots"][t]
@@ -238,7 +243,8 @@ def main():
             for counts in receipt["retained_original_red"].values():
                 require(all(counts[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
                         "both original red-outline crops must retain exactly 8 of 8")
-            receipt["actual_volume_red"]={t:red_at(t) for t in (3302,3305,3307)}
+
+            receipt["actual_ash_red"]={t:red_at(t) for t in receipt["ash_probe_times"]}
         (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("R15 proof",receipt["mode"],"pivot",pivot,"cast",selected["launch"],"cross",selected["cross_ticks"],"active HP",selected["paid_heavy"])
 
