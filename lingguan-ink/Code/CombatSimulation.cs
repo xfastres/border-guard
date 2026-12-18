@@ -647,6 +647,7 @@ public sealed partial class CombatSimulation
         // Primary slash + subtle layered secondary arc if multi-school socketed!
         World.Slashes.Add(new SlashArcVfx
         {
+            IsBasicSlash = true,
             Pos = slashPos,
             CenterAngle = centerAngle,
             ArcSpan = arcSpan,
@@ -663,6 +664,7 @@ public sealed partial class CombatSimulation
         {
             World.Slashes.Add(new SlashArcVfx
             {
+                IsBasicSlash = true,
                 Pos = slashPos,
                 CenterAngle = centerAngle,
                 ArcSpan = arcSpan * 0.92f,
@@ -731,6 +733,7 @@ public sealed partial class CombatSimulation
             {
                 World.Slashes.Add(new SlashArcVfx
                 {
+                    IsBasicSlash = true,
                     Pos = echoPos,
                     CenterAngle = centerAngle,
                     ArcSpan = arcSpan * 0.92f,

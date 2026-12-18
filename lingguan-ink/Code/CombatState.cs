@@ -353,6 +353,7 @@ public sealed class SlashArcVfx
     public float Duration;
     public bool IsHeavy;
     public bool IsShadow;
+    public bool IsBasicSlash;
 
     // Hold the contact pose for the creation tick, including hitstop.
     public float HeadProgress => Mathf.Lerp(0.5f, 1f,

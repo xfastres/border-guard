@@ -146,7 +146,9 @@ public partial class InkVfxRenderer : Node2D
         // The hit is already resolved, so the blade is on the contact arc at age 0
         // and the tail catches up afterward. Hitstop freezes this pose.
         float headT = s.HeadProgress;
-        float tailT = Mathf.Lerp(0.2f, 0.9f, Mathf.Clamp(t * 1.35f, 0f, 1f));
+        float tailT = s.IsBasicSlash
+            ? Mathf.SmoothStep(0.16f, 0.96f, t) * 0.97f
+            : Mathf.Lerp(0.2f, 0.9f, Mathf.Clamp(t * 1.35f, 0f, 1f));
         if (headT <= tailT + 0.03f) return;
 
         float startA = s.CenterAngle - s.ArcSpan * 0.5f * s.SwingSign;
@@ -155,6 +157,11 @@ public partial class InkVfxRenderer : Node2D
 
         Color outer = SwordManual.SchoolPrimary(s.School);
         Color core = SwordManual.SchoolCore(s.School);
+        if (s.IsBasicSlash)
+        {
+            DrawBasicSlash(s, a0, a1, t, alpha, outer, core);
+            return;
+        }
         float reach = s.IsHeavy ? 52f : s.IsShadow ? 40f : 44f;
         float band = s.IsShadow ? 8f : s.IsHeavy ? 18f : s.School == SwordSchool.ReturnEdge ? 9f : 12f;
         if (s.School == SwordSchool.Lantern) band += 3f;
@@ -182,10 +189,54 @@ public partial class InkVfxRenderer : Node2D
         DrawLine(tip, tip + tangent * (s.IsHeavy ? 16f : 9f), new Color(1f, 1f, 1f, alpha * 0.9f), s.IsHeavy ? 2.4f : 1.5f, true);
     }
 
+    // The hand follows the contact angle. The sword energy extends to the attack radius.
+    private void DrawBasicSlash(SlashArcVfx s, float tail, float head, float t, float alpha, Color outer, Color core)
+    {
+        bool simple = _world!.LowVfx;
+        float r = s.Radius;
+        float width = s.Thickness * (s.IsShadow ? .78f : 1f);
+        float strength = alpha * (1f - Mathf.SmoothStep(.50f, .98f, t));
+        if (strength < .025f) return;
+        Color Tint(Color c, float opacity) => new(c.R, c.G, c.B, opacity * strength);
+
+        // A translucent inside sweep, a saturated edge, then a short white-hot cutting line.
+        if (!simple)
+            DrawTaperedArcPolygon(s.Pos, r - width * .38f, width * 1.55f, tail, head, Tint(outer, .31f));
+        DrawTaperedArcPolygon(s.Pos, r, width * .68f, tail, head, Tint(outer, .82f));
+        DrawTaperedArcPolygon(s.Pos, r + 5f, width * .23f, Mathf.Lerp(tail, head, .22f), head, Tint(core, 1f));
+        if (simple || s.IsShadow) return;
+
+        DrawTaperedArcPolygon(s.Pos, r * .76f, width * .12f, Mathf.Lerp(tail, head, .12f),
+            Mathf.Lerp(tail, head, .8f), Tint(outer, .58f));
+        Vector2 dir = Vector2.FromAngle(head);
+        Vector2 tangent = new Vector2(-dir.Y, dir.X) * s.SwingSign;
+        Vector2 tip = s.Pos + dir * (r + 5f);
+        float spark = Mathf.Max(0f, 1f - t / .55f) * (s.IsHeavy ? 24f : 15f);
+        if (spark > 1f)
+        {
+            DrawLine(tip - tangent * spark, tip + tangent * spark, Tint(Colors.White, .96f), 2.5f, true);
+            DrawLine(tip - dir * spark * .7f, tip + dir * spark * .7f, Tint(core, .88f), 1.9f, true);
+        }
+        if (s.School == SwordSchool.Thunder)
+        {
+            Vector2 last = s.Pos + Vector2.FromAngle(tail) * r;
+            for (int i = 1; i <= 12; i++)
+            {
+                float angle = Mathf.Lerp(tail, head, i / 12f);
+                Vector2 point = s.Pos + Vector2.FromAngle(angle) * (r - width * .66f + Mathf.Sin(i * 2.3f) * 8f);
+                DrawLine(last, point, Tint(core, .78f), 1.8f, true);
+                last = point;
+            }
+        }
+    }
+
+    private readonly Vector2[] _wideArc = new Vector2[74];
+    private readonly Vector2[] _shortArc = new Vector2[30];
+
     private void DrawTaperedArcPolygon(Vector2 center, float radius, float maxWidth, float a0, float a1, Color color, float inner = 8f)
     {
-        const int steps = 14;
-        var poly = new Vector2[(steps + 1) * 2];
+        var poly = Mathf.Abs(a1 - a0) > 2f ? _wideArc : _shortArc;
+        int steps = poly.Length / 2 - 1;
         for (int i = 0; i <= steps; i++)
         {
             float u = (float)i / steps;
