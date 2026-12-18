@@ -26,8 +26,42 @@ internal static class InkSmoke
         for (int i = 0; i < frames; i++) sim.Step(Dt, default);
     }
 
+    private static void CheckPoses()
+    {
+        var hero = new HeroState { FacingAngle = 0, AttackAnimDuration = .2f, AttackAnimTimer = .2f,
+            ActiveSwing = new SlashArcVfx { CenterAngle = Mathf.Pi, Duration = .2f,
+                Age = Dt, SwingSign = 1, ArcSpan = 2f, School = SwordSchool.Thunder } };
+        var pose = ActorPoses.Hero(hero, SwordSchool.ReturnEdge);
+        Check(pose.Hand.X < pose.Shoulder.X && pose.School == SwordSchool.Thunder, "reverse strike pose");
+        Check(hero.FacingAngle == 0 && pose == ActorPoses.Hero(hero, SwordSchool.ReturnEdge), "pose changed between draws");
+        hero.AttackAnimTimer = 0;
+        Check(ActorPoses.Hero(hero, SwordSchool.ReturnEdge).Swing == -1, "stale attack");
+
+        var e = new EnemyState { Kind = EnemyKind.Charger, Vel = Vector2.Right*100, WalkPhase = 1,
+            TelegraphTarget = Vector2.Up*80, TelegraphTimer = .15f, TelegraphDuration = .6f };
+        var windup = ActorPoses.Enemy(e, 0);
+        Check(windup.Windup > .5f && windup.Step == Vector2.Zero && windup.AttackDir == Vector2.Up, "windup direction");
+        e.TelegraphTimer = 0;
+        e.ChargeTimer = .2f;
+        e.ChargeDir = Vector2.Left;
+        Check(ActorPoses.Enemy(e, 0).AttackDir == Vector2.Left, "lost charge direction");
+        e.ChargeTimer = 0;
+        e.HitReact = 1;
+        e.HitDir = Vector2.Left;
+        var hit = ActorPoses.Enemy(e, 0);
+        e.Kind = EnemyKind.Boss;
+        Check(hit.Lean < ActorPoses.Enemy(e, 0).Lean && e.Pos == Vector2.Zero, "hit weight or collision drift");
+        e.Kind = EnemyKind.Brute;
+        e.Squash = 1.38f;
+        Check(ActorPoses.Enemy(e, 0).Slam > .99f, "slam recovery");
+        var ash = ActorPoses.Death(new DissolvingCorpse { Burned = true, Age = .1f, Duration = .2f }, false);
+        Check(ash.Burned && ash.Progress == .5f, "death progress");
+        GD.Print("ACTOR POSES PASS");
+    }
+
     public static void Run()
     {
+        CheckPoses();
         var run = new CombatSimulation();
         run.Reset();
         var w = run.World;
