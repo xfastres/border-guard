@@ -13,3 +13,4 @@ dist/
 # 工具自身产生的临时文件
 .tmp/
 coverage/
+*.tsbuildinfo
