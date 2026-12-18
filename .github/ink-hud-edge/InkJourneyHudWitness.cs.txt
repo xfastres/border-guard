@@ -1,0 +1,160 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+namespace LingguanInk;
+
+// Scratch-only engine witness. Uses the same seed/pilot as the native site test.
+public partial class InkGame
+{
+    private bool _hwEnabled, _hwNative, _hwExpectOld;
+    private int _hwFrame;
+    private string _hwDirectory = "", _hwPending = "";
+    private Vector2 _hwSitePosition;
+    private Vector2I _hwPhysical = new(1280,720);
+    private JourneySite _hwSite;
+
+    private static void HwNeed(bool ok, string why)
+    {
+        if (!ok) throw new InvalidOperationException("JOURNEY HUD EDGE " + why);
+    }
+
+    private void PrepareJourneyHudWitness(string[] args)
+    {
+        if (!args.Contains("--ink-journey-hud-witness")) return;
+        _hwEnabled = true;
+        _hwNative = args.Contains("--hud-edge-native");
+        _hwExpectOld = args.Contains("--hud-edge-old");
+        _hwDirectory = System.Environment.GetEnvironmentVariable("INK_HUD_EDGE_OUT") ?? "";
+        HwNeed(Path.IsPathFullyQualified(_hwDirectory) && Directory.Exists(_hwDirectory), "isolated output directory required");
+        string? size = System.Environment.GetEnvironmentVariable("INK_HUD_EDGE_SIZE");
+        HwNeed(size is "1280x720" or "960x540", "run at an agreed physical size");
+        if (size == "960x540") _hwPhysical = new(960,540);
+        if (_hwNative) RenderingServer.FramePostDraw += OnJourneyHudFramebuffer;
+        else GetWindow().ContentScaleAspect = Window.ContentScaleAspectEnum.Keep; // Headless window is not a physical 16:9 raster.
+
+        var s = _run;
+        s.BeginGrowthRun(128);
+        HwNeed(s.ChooseGrowthStarter(SwordSchool.ReturnEdge), "real starter failed");
+        _hwSite = s.Journey!.Site(0, 0);
+        _hwSitePosition = new(_hwSite.X, _hwSite.Y);
+        HwNeed(_hwSite.Kind == JourneySiteKind.Memory && _hwSitePosition == new Vector2(201,197) &&
+            s.World.Hero.Pos == Vector2.Zero, "natural route changed");
+    }
+
+    private InputFrame JourneyHudInput(ref float dt)
+    {
+        if (_hwFrame is >= 4 and <= 33)
+        {
+            var move = _run.World.Hero.Pos.DirectionTo(_hwSitePosition);
+            dt = 1f / 60f;
+            return new InputFrame { Move = move, AimDir = move };
+        }
+        if (_hwFrame == 37)
+        {
+            foreach (bool pressed in new[]{true,false})
+            {
+                using var ev = new InputEventKey { Keycode = Key.F, PhysicalKeycode = Key.F, Pressed = pressed };
+                Input.ParseInputEvent(ev);
+                Input.FlushBufferedEvents();
+                HwNeed(Input.IsKeyPressed(Key.F) == pressed, "real F not delivered");
+            }
+            dt = 1f / 60f;
+        }
+        else dt = 0; // Let Godot's deferred minimum-size layout settle without advancing this proof state.
+        return default;
+    }
+
+    private void ObserveJourneyHudWitness()
+    {
+        if (!_hwEnabled) return;
+        string capture = _hwFrame++ switch { 3=>"short", 36=>"in-reach", 40=>"after-F", _=>"" };
+        if (capture.Length == 0) return;
+        try
+        {
+            if (_hwNative)
+            {
+                HwNeed(_hwPending.Length == 0, "previous framebuffer not presented");
+                _hwPending = capture;
+            }
+            else ReadJourneyHudFrame(capture, null);
+        }
+        catch (Exception e) { GD.PushError(e.ToString()); SetProcess(false); GetTree().Quit(6); }
+    }
+
+    private void OnJourneyHudFramebuffer()
+    {
+        if (_hwPending.Length == 0) return;
+        string capture = _hwPending;
+        _hwPending = "";
+        try
+        {
+            using var img = GetViewport().GetTexture().GetImage();
+            HwNeed(!img.IsEmpty() && img.GetSize() == _hwPhysical && GetWindow().Size == _hwPhysical,
+                $"need genuine framebuffer; image={img.GetSize()} window={GetWindow().Size} expected={_hwPhysical}");
+            ReadJourneyHudFrame(capture, img);
+        }
+        catch (Exception e)
+        {
+            RenderingServer.FramePostDraw -= OnJourneyHudFramebuffer;
+            GD.PushError(e.ToString());
+            SetProcess(false);
+            GetTree().Quit(6);
+        }
+    }
+
+    private static float[] HwRect(Rect2 rect) => [rect.Position.X,rect.Position.Y,rect.End.X,rect.End.Y];
+
+    private void ReadJourneyHudFrame(string key, Image? img)
+    {
+        var w = _run.World;
+        var journey = _run.Journey!;
+        var (panel, status, hint) = _hud.JourneyHudWitnessControls();
+        var canvas = GetViewport().GetVisibleRect().Size;
+        HwNeed(canvas.DistanceTo(new Vector2(1600,900)) < .1f, $"expected real 1600x900 design canvas; got {canvas}");
+        var box = panel.GetGlobalRect();
+        var copy = hint.GetGlobalRect();
+        var headline = status.GetGlobalRect();
+        float minHintWidth = hint.GetCombinedMinimumSize().X;
+        float rightGutter = canvas.X - box.End.X;
+        bool inReach = key == "in-reach";
+        bool after = key == "after-F";
+        HwNeed(journey.Ticks == (inReach ? 30 : after ? 31 : 0), "normal trace ticks changed");
+        bool siteReachable = journey.Nearest(w.Hero.Pos.X,w.Hero.Pos.Y) == _hwSite &&
+            w.Hero.Pos.DistanceSquaredTo(_hwSitePosition) <= InkJourney.SiteReach * InkJourney.SiteReach && !journey.IsClaimed(_hwSite);
+        HwNeed(siteReachable == inReach &&
+             journey.IsClaimed(_hwSite) == after && journey.SitesClaimed == (after ? 1 : 0), "real site interaction changed");
+        bool showsInput = hint.Text.Contains("F 收拢灵魄", StringComparison.Ordinal) &&
+            hint.Text.Contains("Shift+F 灵砂 0/3", StringComparison.Ordinal);
+        HwNeed(showsInput == inReach && headline.End.X == copy.End.X && status.Text == _run.JourneyStatus, "changed actual HUD text");
+        var reward = w.XpOrbs.Select(x => x.Value).ToArray();
+        HwNeed(after ? reward.SequenceEqual(new[]{12f}) : reward.Length == 0, "ordinary F payout changed");
+        GD.Print("JOURNEY_HUD_EDGE " + JsonSerializer.Serialize(new { key, physical=new[]{_hwPhysical.X,_hwPhysical.Y},
+            raster=img!=null, canvas=new[]{canvas.X,canvas.Y}, t=journey.Ticks, panel=HwRect(box), hint=HwRect(copy), status=HwRect(headline),
+            minHintWidth, rightGutter, text=hint.Text, headline=status.Text, reward, claimed=journey.SitesClaimed,
+            hero=new[]{w.Hero.Pos.X,w.Hero.Pos.Y}, kills=w.KillCount, hp=w.Hero.Hp, intent=w.Hero.Intent }));
+        if (img != null) HwNeed(img.SavePng(Path.Combine(_hwDirectory,key+".png")) == Error.Ok, "raw png save failed");
+
+        HwNeed(Math.Abs(box.Size.X - Math.Max(312f, minHintWidth + 28f)) < .1f && copy.Size.X + .1f >= minHintWidth &&
+            Math.Abs(box.End.X - copy.End.X - 14f) < .1f && box.Position.X > 1080f, "width or HUD separation unexpectedly changed");
+        // On Noto, the initial compass row is a single px wider than 312. That
+        // fractional-looking left shift is not clipping; the repro is the long row.
+        float expected = _hwExpectOld ? 20f - Math.Max(0f, box.Size.X - 312f) : 20f;
+        HwNeed(Math.Abs(rightGutter - expected) <= (key == "short" ? 2f : .1f) &&
+            (!_hwExpectOld || !inReach || rightGutter < 0),
+            $"right gutter {rightGutter:0.##} instead of {expected:0.##} logical px at {key}");
+        if (!after) return;
+        if (_hwNative) RenderingServer.FramePostDraw -= OnJourneyHudFramebuffer;
+        SetProcess(false);
+        GD.Print("JOURNEY HUD EDGE PASS");
+        GetTree().Quit();
+    }
+}
+
+public partial class InkHud
+{
+    internal (Control panel, Label status, Label hint) JourneyHudWitnessControls() =>
+        ((Control)_hint.GetParent().GetParent(), _statsLabel, _hint);
+}
