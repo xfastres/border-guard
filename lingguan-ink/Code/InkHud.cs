@@ -123,20 +123,26 @@ public partial class InkHud : CanvasLayer
         hpBg.AddChild(_hpText);
 
         // Q Intent bar
-        var qBg = new ColorRect { CustomMinimumSize = new Vector2(300, 18), Color = new Color(0.05f, 0.05f, 0.08f, 0.88f) };
+        var qBg = new ColorRect { CustomMinimumSize = new Vector2(300, 22), Color = new Color(0.05f, 0.05f, 0.08f, 0.88f) };
         box.AddChild(qBg);
-        _intentFill = new ColorRect { Position = new Vector2(2, 2), Size = new Vector2(120, 14), Color = new Color(0.45f, 0.86f, 0.92f, 1f) };
+        _intentFill = new ColorRect { Position = new Vector2(2, 2), Size = new Vector2(120, 18), Color = new Color(0.45f, 0.86f, 0.92f, 1f) };
         qBg.AddChild(_intentFill);
-        _intentText = MakeLabel("剑意 55%", 12, new Color(0.92f, 0.96f, 1f));
+        _intentText = MakeLabel("剑意 55%", 14, new Color(0.92f, 0.96f, 1f));
         _intentText.Position = new Vector2(10, 0);
         qBg.AddChild(_intentText);
 
         // Spirit XP bar
-        var xpBg = new ColorRect { CustomMinimumSize = new Vector2(300, 16), Color = new Color(0.05f, 0.05f, 0.08f, 0.88f) };
+        var xpBg = new ColorRect { CustomMinimumSize = new Vector2(300, 20), Color = new Color(0.05f, 0.05f, 0.08f, 0.88f) };
         box.AddChild(xpBg);
-        _xpFill = new ColorRect { Position = new Vector2(2, 2), Size = new Vector2(0, 12), Color = new Color(0.42f, 0.94f, 0.80f, 0.95f) };
+        _xpFill = new ColorRect { Position = new Vector2(2, 2), Size = new Vector2(0, 16), Color = new Color(0.42f, 0.94f, 0.80f, 0.95f) };
         xpBg.AddChild(_xpFill);
-        _xpText = MakeLabel("境界 Lv.1  ·  灵魄 0 / 26", 11, new Color(0.88f, 0.98f, 0.94f));
+        _xpText = MakeLabel("境界 Lv.1  ·  灵魄 0 / 26", 13, new Color(0.88f, 0.98f, 0.94f));
+        // Keep labels legible over both the empty track and bright fill.
+        foreach (var label in new[] { _hpText, _intentText, _xpText })
+        {
+            label.AddThemeColorOverride("font_outline_color", new Color(.025f, .035f, .065f, .96f));
+            label.AddThemeConstantOverride("outline_size", 4);
+        }
         _xpText.Position = new Vector2(10, 0);
         xpBg.AddChild(_xpText);
 
@@ -238,7 +244,7 @@ public partial class InkHud : CanvasLayer
             card.AddChild(cd);
             _slotCdOverlays[i] = cd;
 
-            var kLbl = MakeLabel(keys[i], 13, new Color(0.64f, 0.70f, 0.82f));
+            var kLbl = MakeLabel(keys[i], 14, new Color(0.64f, 0.70f, 0.82f));
             kLbl.Position = new Vector2(9, 5);
             if (i == 0) _mode = kLbl;
             card.AddChild(kLbl);
@@ -247,7 +253,7 @@ public partial class InkHud : CanvasLayer
             nLbl.Position = new Vector2(9, 25);
             card.AddChild(nLbl);
 
-            var sLbl = MakeLabel(i < 4 ? "回锋" : "积满释放", 12, new Color(0.75f, 0.95f, 0.95f));
+            var sLbl = MakeLabel(i < 4 ? "回锋" : "积满释放", 14, new Color(0.75f, 0.95f, 0.95f));
             sLbl.Position = new Vector2(52, 26);
             card.AddChild(sLbl);
             _slotSchoolLabels[i] = sLbl;
@@ -297,6 +303,7 @@ public partial class InkHud : CanvasLayer
             {
                 var school = schools[k];
                 var btn = new Button { Text = SwordManual.SchoolName(school), CustomMinimumSize = new Vector2(110, 48) };
+                btn.AddThemeColorOverride("font_disabled_color", new Color(.62f, .68f, .76f));
                 btn.FocusMode = Control.FocusModeEnum.None;
                 btn.TooltipText = SwordManual.EffectHint(slot, school);
                 btn.AddThemeFontOverride("font", _font);
@@ -368,6 +375,7 @@ public partial class InkHud : CanvasLayer
     {
         var button = new Button { Text = text, CustomMinimumSize = new Vector2(120, 38),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None };
+        button.AddThemeColorOverride("font_disabled_color", new Color(.62f, .68f, .76f));
         button.AddThemeFontOverride("font", _font);
         button.AddThemeFontSizeOverride("font_size", 15);
         button.Pressed += () => { action(); Refresh(); };
@@ -460,7 +468,7 @@ public partial class InkHud : CanvasLayer
         }
 
         float intentPct = Mathf.Clamp(h.Intent / h.MaxIntent, 0f, 1f);
-        _intentFill.Size = new Vector2(296f * intentPct, 14f);
+        _intentFill.Size = new Vector2(296f * intentPct, 18f);
         bool ultReady = h.Intent >= h.MaxIntent;
         int intentShown = Mathf.FloorToInt(intentPct * 100f);
         _intentFill.Color = ultReady ? new Color(1.0f, 0.82f, 0.30f, 1f) : SwordManual.SchoolPrimary(w.Manual.Primary(ActionSlot.Light));
@@ -472,7 +480,7 @@ public partial class InkHud : CanvasLayer
         }
 
         float xpPct = Mathf.Clamp(h.Xp / Mathf.Max(1f, h.XpToNext), 0f, 1f);
-        _xpFill.Size = new Vector2(296f * xpPct, 12f);
+        _xpFill.Size = new Vector2(296f * xpPct, 16f);
         int xp = Mathf.FloorToInt(h.Xp);
         int xpNext = Mathf.RoundToInt(h.XpToNext);
         if (h.Level != _shownLevel || xp != _shownXp || xpNext != _shownXpNext)
@@ -501,7 +509,7 @@ public partial class InkHud : CanvasLayer
             _shownNext = nextText;
             _next.Text = nextText;
         }
-        _mode.Text = _sim.AutoSlash ? "自动 · 左键接管" : "左键 / J";
+        _mode.Text = _sim.AutoSlash ? "自动 / 左键" : "左键 / J";
         RefreshMeter(_sim);
         int comboShown = w.ComboKills >= 5 ? w.ComboKills : 0;
         if (comboShown != _shownCombo)
@@ -584,7 +592,8 @@ public partial class InkHud : CanvasLayer
                     bool known = _sim.Learned(slot, schools[k]);
                     btn.Disabled = !known && _sim.Insight == 0;
                     btn.Text = (active ? "◆ " : known ? "○ " : "学  ") + SwordManual.SchoolName(schools[k]);
-                    btn.Modulate = active ? sc : new Color(0.55f, 0.60f, 0.70f, 0.78f);
+                    btn.Modulate = active ? sc : Colors.White;
+
                     if (active)
                         summary += (summary.Length > 0 ? " + " : "") + SwordManual.EffectHint(slot, schools[k]);
                 }

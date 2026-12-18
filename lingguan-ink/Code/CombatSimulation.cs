@@ -1353,7 +1353,8 @@ public sealed partial class CombatSimulation
         {
             World.HitstopTimer = Mathf.Max(World.HitstopTimer, 0.065f);
             AddDirectionalShake(knockDir, 0.45f);
-            AddCallout(e.Pos + new Vector2(0, -36), "斩魔傀", new Color(1f, 0.85f, 0.45f), 1.25f);
+            // The split silhouette and heavy kill cue already identify the kill.
+            // Reserve floating text for abilities, progression and encounter changes.
         }
 
         if (e.BurnTimer > 0f && !World.GameOver)
