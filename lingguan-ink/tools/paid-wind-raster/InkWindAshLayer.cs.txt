@@ -4,8 +4,7 @@ using Godot;
 
 namespace LingguanInk;
 
-// Ground compositing below actors and all hostile warnings. One real K Volley is the
-// sole source of these marks; rendering writes no simulation state or randomness.
+// A single ground-composited, co-moving dust body per true manual K, no combat writes.
 public partial class InkWindAshLayer : Node2D
 {
     private struct Cloud
@@ -14,114 +13,86 @@ public partial class InkWindAshLayer : Node2D
         internal float Phase;
         internal int Count;
     }
-    internal readonly record struct AshStamp(Vector2 Pos,float Size,float Rotation,float Depth,
-        float Opacity,byte Kind,int Seed);
+
+    internal readonly record struct DustFrame(Vector2 Origin,Vector2 Forward,Vector2 Side,
+        float Axial,float Lateral,float Phase,int Motes)
+    {
+        internal Vector2 Point(float x,float y)=>Origin+Forward*(x*Axial)+Side*(y*Lateral);
+        internal Vector2 Relative(Vector2 point)
+        {
+            var d=point-Origin;
+            return new Vector2(d.Dot(Forward)/Axial,d.Dot(Side)/Lateral);
+        }
+    }
 
     private readonly Dictionary<Volley,Cloud> _clouds=new(4);
-    private readonly List<AshStamp> _pieces=new(38);
-    private readonly Vector2[] _mesh=new Vector2[7];
-    private readonly Color[] _paint=new Color[7];
+    private readonly Vector2[] _mesh=new Vector2[4];
+    private readonly Color[] _keys=new Color[4];
+    private readonly Vector2[] _uv=[new(0,0),new(1,0),new(1,1),new(0,1)];
+    private ImageTexture? _white;
     private CombatSimulation? _sim;
     private Func<WaveProjectile,bool>? _owns;
-    private static readonly Vector2[][] Shapes =
-    {
-        [new(-.92f,-.12f),new(-.52f,-.61f),new(.15f,-.70f),new(.66f,-.49f),new(.91f,-.04f),new(.42f,.49f),new(-.39f,.56f)],
-        [new(-.79f,-.28f),new(-.35f,-.57f),new(.23f,-.65f),new(.82f,-.25f),new(.72f,.27f),new(.19f,.50f),new(-.56f,.41f)],
-        [new(-.88f,-.07f),new(-.37f,-.49f),new(.02f,-.64f),new(.80f,-.32f),new(.71f,.16f),new(.16f,.47f),new(-.55f,.39f)],
-        [new(-.68f,-.16f),new(-.40f,-.55f),new(.19f,-.54f),new(.86f,-.29f),new(.42f,.14f),new(.01f,.41f),new(-.56f,.30f)]
-    };
 
     public InkWindAshLayer(){ZIndex=-1;}
+
+    public override void _Ready()
+    {
+        using var blank=Image.CreateEmpty(1,1,false,Image.Format.Rgba8);
+        blank.Fill(Colors.White);
+        _white=ImageTexture.CreateFromImage(blank);
+        var dust=new Shader{Code=DustShader};
+        Material=new ShaderMaterial{Shader=dust};
+    }
+
     internal void Bind(CombatSimulation sim,Func<WaveProjectile,bool> owned)
     {
-        _sim=sim;_owns=owned;_clouds.Clear();_pieces.Clear();
+        _sim=sim;_owns=owned;_clouds.Clear();
     }
-    internal bool Owns(WaveProjectile w)=>_owns?.Invoke(w)==true;
+    internal bool Owns(WaveProjectile wave)=>_owns?.Invoke(wave)==true;
     public override void _ExitTree(){_sim=null;_owns=null;_clouds.Clear();}
 
-    // Three lifted strata, irregular matt ash and a low ground skirt. The shared
-    // helix and larger clusters describe one air body rather than scattered sparks.
-    internal static void MakeStamps(Vector2 center,Vector2 fwd,float commonRadius,float phase,bool low,List<AshStamp> output)
+    internal static DustFrame MakeDust(Vector2 center,Vector2 forward,float commonRadius,float phase,bool low)
     {
-        output.Clear();
-        if(commonRadius<35f||!center.IsFinite()||!fwd.IsFinite()||fwd.LengthSquared()<.9f||!float.IsFinite(phase))return;
-        Vector2 side=fwd.Orthogonal();
         float t=Mathf.Clamp(phase,0,1);
-        float emergence=Mathf.SmoothStep(0,.17f,t);
-        float fade=1f-Mathf.SmoothStep(.73f,.995f,t);
-        float extent=Mathf.Min(commonRadius*.21f,26f)*Mathf.Lerp(.74f,1f,emergence);
-        float lift=Mathf.Min(commonRadius*.39f,45f)*Mathf.Lerp(.76f,1f,emergence);
-        int grains=low?7:13;
-        void Put(Vector2 offset,float size,float spin,float depth,float alpha,byte kind,int seed)
-        {
-            float limit=Mathf.Max(0,commonRadius*.69f-size*1.02f);
-            output.Add(new(center+offset.LimitLength(limit),size,spin,depth,alpha*fade,kind,seed));
-        }
-        for(int tier=0;tier<3;tier++)
-        {
-            float rank=tier*.5f;
-            float height=(.11f+rank*.85f)*lift;
-            float radius=extent*Mathf.Lerp(.69f,1.18f,rank);
-            for(int j=0;j<6;j++)
-            {
-                int seed=tier*6+j;
-                float angle=Mathf.Tau*(t*1.34f+j/6f)+rank*1.31f+.16f*Mathf.Sin(seed*2.13f);
-                float away=Mathf.Cos(angle), near=Mathf.Sin(angle);
-                float roll=radius*Mathf.Lerp(.87f,1.11f,(seed*13%17)/16f);
-                float swell=.68f+.32f*Mathf.Sin((j+.5f)*2.09f+rank);
-                Vector2 at=fwd*(away*roll*.79f+extent*(rank-.40f)*.83f)+side*(near*roll)
-                    +Vector2.Up*(height+away*4.2f);
-                float size=Mathf.Min(12.8f,commonRadius*.114f)*(.72f+.45f*swell)*Mathf.Lerp(1.04f,.77f,rank);
-                Put(at,size,fwd.Angle()+angle*.56f+rank*.32f,near*.86f+rank*.10f,
-                    Mathf.Lerp(.48f,.87f,(near+1)*.5f),0,seed);
-            }
-        }
-        for(int i=0;i<grains;i++)
-        {
-            float grain=(i*17%19)/18f;
-            float angle=Mathf.Tau*(t*1.68f+i/13f)+grain*1.8f,depth=Mathf.Sin(angle);
-            float orbit=extent*Mathf.Lerp(.81f,1.32f,grain);
-            Vector2 p=fwd*(Mathf.Cos(angle)*orbit*.83f-extent*.60f+grain*15f)+side*orbit*depth
-                +Vector2.Up*(lift*(.13f+.74f*grain));
-            Put(p,Mathf.Lerp(2.2f,4.8f,grain),angle+fwd.Angle(),depth*.86f,.55f,1,21+i);
-        }
-        // Small ground fragments, without a disc or false warning / hit outline.
-        for(int i=0;i<(low?2:4);i++)
-        {
-            float bank=(i%2==0?1f:-1f);
-            Vector2 p=fwd*(-extent*(.51f+i*.26f))+side*(bank*extent*(.35f+i*.075f))+Vector2.Down*1.5f;
-            Put(p,Mathf.Min(commonRadius*.075f,6.2f-i*.65f),fwd.Angle()+bank*.27f,-1.2f,.38f,2,42+i);
-        }
+        float rise=Mathf.SmoothStep(0,.18f,t);
+        float axial=Mathf.Min(commonRadius*.56f,40f)*Mathf.Lerp(.86f,1f,rise);
+        float across=Mathf.Min(commonRadius*.44f,34f)*Mathf.Lerp(.89f,1f,rise);
+        float lift=Mathf.Min(commonRadius*.108f,12f)*Mathf.Lerp(.76f,1f,rise);
+        float clamp=Mathf.Min(1,commonRadius*.687f/(new Vector2(axial,across).Length()+lift));
+        // Even the native polygon corners fit inside the old safe visual fraction.
+        return new DustFrame(center+Vector2.Up*(lift*clamp),forward,forward.Orthogonal(),
+            axial*clamp,across*clamp,t,low?2:4);
     }
 
-    internal static int StampPolygon(in AshStamp stamp,Span<Vector2> into)
+    // Exact mathematical base alpha for verification of red intersections.
+    // The shader's internal highlights may only dim this base by a bounded factor.
+    internal static float MaskAlpha(Vector2 q,float t)
     {
-        var world=Shapes[stamp.Seed%Shapes.Length];
-        for(int i=0;i<world.Length;i++)into[i]=stamp.Pos+(world[i]*stamp.Size).Rotated(stamp.Rotation);
-        return world.Length;
+        float twist=5.3f*q.X-11f*t;
+        float swept=q.Y-(.12f*Mathf.Sin(twist)+.045f*Mathf.Sin(2f*twist+1f))*(.94f-.3f*q.X);
+        float a=1f-new Vector2((q.X-.02f)/.84f,(swept+.01f)/.66f).Length();
+        float b=1f-new Vector2((q.X-.35f)/.55f,(swept-.05f)/.73f).Length();
+        float c=1f-new Vector2((q.X+.52f)/.435f,(swept+.09f)/.315f).Length();
+        float field=Mathf.Max(a,Mathf.Max(b,c));
+        float froth=.075f*Mathf.Sin(12.7f*q.X+9.1f*q.Y+17f*t)*Mathf.Sin(8.6f*q.Y-11f*t)
+                   +.045f*Mathf.Sin(24.9f*q.X-15.3f*q.Y+10f*t);
+        float edge=1f-Mathf.SmoothStep(.89f,1f,Mathf.Max(Mathf.Abs(q.X),Mathf.Abs(q.Y)));
+        return Mathf.SmoothStep(-.045f,.36f,field+froth)*(.50f+.19f*Mathf.Clamp(field,0,1))
+            *(1f-Mathf.SmoothStep(.76f,.997f,t))*edge;
     }
 
-    private void DrawStamp(in AshStamp s)
+    private void DrawDust(DustFrame plume)
     {
-        StampPolygon(s,_mesh);
-        float near=Mathf.SmoothStep(-.80f,.82f,s.Depth);
-        Color light=s.Kind switch
-        {
-            0=>new(.34f+.53f*near,.385f+.455f*near,.401f+.388f*near,s.Opacity),
-            1=>new(.63f+.24f*near,.635f+.205f*near,.59f+.192f*near,s.Opacity),
-            _=>new(.11f,.16f,.19f,s.Opacity)
-        };
-        for(int i=0;i<_paint.Length;i++)
-        {
-            float exposed=s.Kind==2?.56f:Mathf.Clamp(.57f-(_mesh[i].Y-s.Pos.Y)/s.Size*.48f,.24f,1f);
-            _paint[i]=new(light.R*exposed,light.G*exposed,light.B*exposed,light.A*Mathf.Lerp(.64f,1f,exposed));
-        }
-        DrawPolygon(_mesh,_paint);
+        _mesh[0]=plume.Point(-1,-1);_mesh[1]=plume.Point(1,-1);
+        _mesh[2]=plume.Point(1,1);_mesh[3]=plume.Point(-1,1);
+        var key=new Color(plume.Phase,plume.Motes==4?1f:0f,0,1);
+        Array.Fill(_keys,key);
+        DrawPolygon(_mesh,_keys,_uv,_white);
     }
 
     public override void _Draw()
     {
-        if(_sim==null||_owns==null)return;
+        if(_sim==null||_owns==null||_white==null)return;
         var w=_sim.World;_clouds.Clear();
         foreach(var wave in w.Waves)
         {
@@ -136,10 +107,50 @@ public partial class InkWindAshLayer : Node2D
             foreach(var wave in w.Waves)
                 if(ReferenceEquals(wave.Volley,volley)&&Owns(wave))
                     common=Mathf.Min(common,wave.Radius-wave.Pos.DistanceTo(center));
-            if(!float.IsFinite(common)||common==float.MaxValue)continue;
-            MakeStamps(center,forward,common,q.Phase/q.Count,w.LowVfx,_pieces);
-            _pieces.Sort(static (a,b)=>a.Depth.CompareTo(b.Depth));
-            foreach(var s in _pieces)DrawStamp(s);
+            if(!center.IsFinite()||!forward.IsFinite()||forward.LengthSquared()<.9f||
+                common<35f||!float.IsFinite(common)||common==float.MaxValue)continue;
+            DrawDust(MakeDust(center,forward,common,q.Phase/q.Count,w.LowVfx));
         }
     }
+
+    // Native CanvasItem shader on one tiny translucent polygon. UV drives owned, continuously
+    // advected internal folds: no per-frame images, halo, strokes, external sprite or screen bloom.
+    private const string DustShader="""
+        shader_type canvas_item;
+        render_mode unshaded, blend_mix;
+        varying vec2 dust_params;
+        void vertex(){ dust_params=COLOR.rg; }
+        void fragment(){
+            float t=dust_params.x;
+            vec2 p=UV*2.0-1.0;
+            float twist=5.3*p.x-11.0*t;
+            float swept=p.y-(.12*sin(twist)+.045*sin(2.0*twist+1.0))*(.94-.3*p.x);
+            float a=1.0-length(vec2((p.x-.02)/.84,(swept+.01)/.66));
+            float b=1.0-length(vec2((p.x-.35)/.55,(swept-.05)/.73));
+            float c=1.0-length(vec2((p.x+.52)/.435,(swept+.09)/.315));
+            float field=max(a,max(b,c));
+            float froth=.075*sin(12.7*p.x+9.1*p.y+17.0*t)*sin(8.6*p.y-11.0*t)
+                        +.045*sin(24.9*p.x-15.3*p.y+10.0*t);
+            float edge=1.0-smoothstep(.89,1.0,max(abs(p.x),abs(p.y)));
+            float fade=1.0-smoothstep(.76,.997,t);
+            float mask=smoothstep(-.045,.36,field+froth)*(.50+.19*clamp(field,0.,1.))*fade*edge;
+            float shear=6.8*swept+4.3*p.x-13.0*t+.66*sin(8.2*p.x+5.1*t);
+            float rib=.57*sin(shear)+.24*sin(1.58*shear-5.8*p.x)+.12*sin(19.0*swept-11.0*p.x);
+            float veil=smoothstep(-.47,.70,rib);
+            float filament=smoothstep(.52,.91,rib+.24*froth)*(1.0-smoothstep(.38,.82,abs(swept)));
+            vec3 stain=mix(vec3(.305,.368,.389),vec3(.775,.807,.790),veil);
+            stain=mix(stain,vec3(.865,.875,.823),filament*.56);
+            float grit=0.0;
+            for(int i=0;i<4;i++){
+                if(i>=2 && dust_params.y<.5){break;}
+                float j=float(i);
+                float orbit=12.4*t+j*1.77;
+                vec2 mote=vec2(.20-.18*j+.26*cos(orbit),.53*sin(orbit));
+                vec2 d=(p-mote)*vec2(.93,1.20);
+                float grain=abs(d.x+.20*d.y)+abs(d.y-.15*d.x);
+                grit=max(grit,(1.0-smoothstep(.023,.055,grain))*fade*edge);
+            }
+            COLOR=vec4(mix(stain,vec3(.792,.759,.655),grit*.41),max(mask*(.72+.28*veil),grit*.48));
+        }
+        """;
 }

@@ -12,7 +12,7 @@ LOCAL="5edfea578db0e5758ca5917c7767690288b7d4ef"
 REMOTE="b126aff2a77120cf98ef081e70f402e83d371758"
 TREE="5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 ENGINE="4.7.2.stable.mono.official.ed1daf0bf"
-STROKE="82f9be21138e682dea945c5e402323499c95a52ac907b095a676d8cc8feffa95"
+STROKE="5d3253f7a0fbdb9a3d74da768a3a863710b3dbf97f1dced5137f457d3cbbe206"
 PATCHES=["ready-hold-default-off.patch","confirm-fourth-opt-in.patch"]
 R16_PATCH="r16-independent-paid-pair.patch"
 MECHANICS={
@@ -218,7 +218,7 @@ def main():
         first=real[0]
         late=next((t for t in real if t>3304),None)
         require(pivot==3301 and aim_mode=="ordinary" and n["launch"]==3302 and selected["prior_heavy"]==0 and
-                first<=3307 and late is not None and late<=3316,"exact natural input or actual ash crossing changed")
+                first<=3307 and late is not None and late<=3316,"exact natural input or actual dust crossing changed")
         receipt["ash_probe_times"]=sorted({first,late})
         def red_at(t,legacy=None):
             a_mat=n["mat"][t];b_mat=b["mat"][t]
@@ -245,6 +245,9 @@ def main():
                         "both original red-outline crops must retain exactly 8 of 8")
 
             receipt["actual_ash_red"]={t:red_at(t) for t in receipt["ash_probe_times"]}
+            for counts in receipt["actual_ash_red"].values():
+                require(all(counts[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
+                        "actual connected dust-over-red must retain 8 of 8")
         (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("R15 proof",receipt["mode"],"pivot",pivot,"cast",selected["launch"],"cross",selected["cross_ticks"],"active HP",selected["paid_heavy"])
 

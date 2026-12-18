@@ -189,21 +189,25 @@ public partial class InkGame
             var forward=active.Aggregate(Vector2.Zero,(acc,p)=>acc+p.Dir).Normalized();
             float phase=active.Average(p=>p.Age/p.Duration);
             float common=active.Min(p=>p.Radius-p.Pos.DistanceTo(c));
-            var ash=new List<InkWindAshLayer.AshStamp>(38);
-            InkWindAshLayer.MakeStamps(c,forward,common,phase,false,ash);
             var actual=new List<(R15Red,Vector2)>();
-            var verts=new Vector2[7];
-            foreach(var warning in red)
+            if(common>=35f&&forward.LengthSquared()>.9f)
             {
-                bool found=false;
-                foreach(var stamp in ash)
+                var plume=InkWindAshLayer.MakeDust(c,forward,common,phase,false);
+                foreach(var warning in red)
                 {
-                    if(stamp.Kind!=0||stamp.Opacity<.1f)continue; // the actually painted main body in both normal/Low
-                    int points=InkWindAshLayer.StampPolygon(stamp,verts);
-                    for(int i=0;i<points;i++)
-                        if(warning.StrokeCross(verts[i],verts[(i+1)%points],out var at)&&R15InView(w,at,25))
-                            {actual.Add((warning,at));found=true;break;}
-                    if(found)break;
+                    Vector2 pick=default;
+                    float best=.15f; // in the measured body, not merely inside the native polygon bounds
+                    for(int row=-4;row<=4;row++)
+                    for(int axis=0;axis<2;axis++)
+                    {
+                        float u=row*.20f;
+                        var a=axis==0?plume.Point(-1,u):plume.Point(u,-1);
+                        var b=axis==0?plume.Point(1,u):plume.Point(u,1);
+                        if(!warning.StrokeCross(a,b,out var at)||!R15InView(w,at,25))continue;
+                        float alpha=InkWindAshLayer.MaskAlpha(plume.Relative(at),phase);
+                        if(alpha>best){best=alpha;pick=at;}
+                    }
+                    if(pick.IsFinite()&&best>.15f)actual.Add((warning,pick));
                 }
             }
             cross=actual.ToArray();
@@ -244,46 +248,67 @@ public partial class InkGame
         pivot>=R15CorridorStart&&t.CrossTicks.Count>0&&t.Feet&&t.Samples>=5&&t.Travel>=50&&
         t.Forward>=t.Travel*.9f&&t.NewDamage(s)>0;
 
-    private static void R20CheckAsh()
+    private static void R21CheckDust()
     {
-        var normal=new List<InkWindAshLayer.AshStamp>();var low=new List<InkWindAshLayer.AshStamp>();
-        var points=new Vector2[7];
-        int cases=0;
+        int cases=0,leastFilled=int.MaxValue;
         float maxFraction=0,minWidth=float.MaxValue,minHeight=float.MaxValue;
+        const int side=35; const float threshold=.15f;
         foreach(float age in new[]{.02976f,.17857f,.20833f,.44643f,.75f})
         foreach(float reach in new[]{54f,100f,145f})
         for(int axis=0;axis<8;axis++)
         {
             Vector2 forward=Vector2.FromAngle(Mathf.Tau*axis/8);
-            InkWindAshLayer.MakeStamps(Vector2.Zero,forward,reach,age,false,normal);
-            InkWindAshLayer.MakeStamps(Vector2.Zero,forward,reach,age,true,low);
-            var core=normal.Where(p=>p.Kind==0).ToArray();
-            R15Need(core.Length==18&&core.SequenceEqual(low.Where(p=>p.Kind==0))&&
-                normal.Count>low.Count&&core.Max(p=>p.Depth)-core.Min(p=>p.Depth)>1.20f,
-                "ash main body/near-far identity must persist in Low FX");
-            var all=new List<Vector2>();
-            foreach(var stamp in normal)
+            var normal=InkWindAshLayer.MakeDust(Vector2.Zero,forward,reach,age,false);
+            var low=InkWindAshLayer.MakeDust(Vector2.Zero,forward,reach,age,true);
+            R15Need(normal.Motes==4&&low.Motes==2&&normal==low with{ Motes=4 },
+                "Low loses connected plume/core, or hard motes exceed their bound");
+            foreach(float x in new[]{-1f,1f})
+            foreach(float y in new[]{-1f,1f})
             {
-                int n=InkWindAshLayer.StampPolygon(stamp,points);
-                for(int i=0;i<n;i++)
-                {
-                    R15Need(points[i].IsFinite(),"invalid ash point");
-                    maxFraction=Mathf.Max(maxFraction,points[i].Length()/reach);
-                    if(stamp.Kind==0)all.Add(points[i]);
-                }
+                var corner=normal.Point(x,y);
+                R15Need(corner.IsFinite(),"invalid native dust corner");
+                maxFraction=Mathf.Max(maxFraction,corner.Length()/reach);
+                R15Need(InkWindAshLayer.MaskAlpha(new Vector2(x,y),age)==0,"hard edge at native polygon");
             }
+            bool[,] lit=new bool[side,side],seen=new bool[side,side];
+            var all=new List<Vector2>();(int X,int Y) root=(-1,-1);float strongest=0;
+            for(int iy=0;iy<side;iy++)for(int ix=0;ix<side;ix++)
+            {
+                var q=new Vector2(ix*2f/(side-1)-1f,iy*2f/(side-1)-1f);
+                float alpha=InkWindAshLayer.MaskAlpha(q,age);
+                if(alpha<=threshold)continue;
+                lit[ix,iy]=true;
+                all.Add(normal.Point(q.X,q.Y));
+                if(alpha>strongest){strongest=alpha;root=(ix,iy);}
+            }
+            R15Need(root.X>=0,"dust alpha has no legible connected core");
+            var flood=new Queue<(int X,int Y)>(); int joined=0;
+            void Visit(int x,int y)
+            {
+                if(x<0||x>=side||y<0||y>=side||!lit[x,y]||seen[x,y])return;
+                seen[x,y]=true;flood.Enqueue((x,y));
+            }
+            Visit(root.X,root.Y);
+            while(flood.TryDequeue(out var cell))
+            {
+                joined++;
+                Visit(cell.X-1,cell.Y);Visit(cell.X+1,cell.Y);Visit(cell.X,cell.Y-1);Visit(cell.X,cell.Y+1);
+            }
+            R15Need(joined==all.Count,"soft body separated into independent puffs");
+            leastFilled=Math.Min(leastFilled,joined);
             minWidth=Mathf.Min(minWidth,all.Max(x=>x.X)-all.Min(x=>x.X));
             minHeight=Mathf.Min(minHeight,all.Max(x=>x.Y)-all.Min(x=>x.Y));
             cases++;
         }
-        R15Need(maxFraction<=.693f&&minWidth>18&&minHeight>19,"ash collapsed or left the safe compact footprint");
-        R15Log("ASH",new{cases,maxFraction,minWidth,minHeight,lowCoreIdentical=true});
+        R15Need(maxFraction<=.693f&&minWidth>18&&minHeight>19,"dust collapsed or left the safe compact footprint");
+        R15Log("ASH",new{representation="connected soft dust",cases,maxFraction,minWidth,minHeight,leastFilled,
+            normalMotes=4,lowMotes=2,lowCoreIdentical=true,minimumCrossBaseAlpha=.15f});
     }
 
     // Every branch replays ordinary input from t0. No entity, clock or HP edits.
     private void R15Discover()
     {
-        R20CheckAsh();
+        R21CheckDust();
         R15Expired();
         var s=new CombatSimulation();
         R15Init(s);

@@ -13,7 +13,7 @@ from PIL import Image
 PIN = "b126aff2a77120cf98ef081e70f402e83d371758"
 TREE = "5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 PAIR = "511524ce9570fe41ee4dc758f9590d8a15717675f59c4040acb95c6fb7b68bea"
-STROKE = "82f9be21138e682dea945c5e402323499c95a52ac907b095a676d8cc8feffa95"
+STROKE = "5d3253f7a0fbdb9a3d74da768a3a863710b3dbf97f1dced5137f457d3cbbe206"
 ARMS = ("normal", "low", "bare")
 LOGS = ("build", "import", "discover", *ARMS)
 META = ("receipt.json", "selection.json")
@@ -117,15 +117,15 @@ def stage(raw, console, output, exit_code):
 
         real=receipt["actual_ash_red"]
         need(set(original)=={"3302","3307"} and set(real)=={str(first),str(late)},
-             "required original/actual ash red comparisons absent")
+             "required original/actual soft dust red comparisons absent")
         for t,x in original.items():
             need(x["t"]==int(t) and x["transforms_equal"] and x["hero_foot_equal"] and
                  all(x[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
                  "both original warning crops must retain exactly 8 of 8")
         for t,x in real.items():
             need(x["t"]==int(t) and x["transforms_equal"] and x["hero_foot_equal"] and
-                 min(x["normal"],x["bare"],x["low"],x["matched"]) >= 2 and 4*x["matched"] >= 3*x["bare"],
-                 "the actual volume crossing did not pass the unchanged red gate")
+                 all(x[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
+                 "actual connected dust crossing must retain exactly 8 of 8")
         status["result"] = "native_machine_checks_passed_human_review_pending"
 
     status["pngs"] = sum(len(x) for x in pic_hashes.values())
@@ -133,7 +133,7 @@ def stage(raw, console, output, exit_code):
     status_bytes = (json.dumps(status, indent=2) + chr(10)).encode("utf-8")
     need(status["bytes"] + len(status_bytes) <= BUDGET and status["pngs"] <= 32, "proof is above 32 MiB / 32 stills")
     (output / "status.json").write_bytes(status_bytes)
-    print(f"Ash body native review: {status['result']}; {status['pngs']} original PNGs; {status['bytes']} bytes")
+    print(f"Soft dust native review: {status['result']}; {status['pngs']} original PNGs; {status['bytes']} bytes")
     return status
 
 if __name__ == "__main__":
