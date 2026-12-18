@@ -145,6 +145,13 @@ internal static class InkSmoke
         lab.Select(ActionSlot.Light, SwordSchool.Lantern);
         Check(w.ManualOpen && w.Manual.Has(ActionSlot.Light, SwordSchool.Lantern) &&
               w.Enemies.Count == 50, "lab edit lost pack or selection");
+        var sustained = new CombatSimulation(true) { Reinforcements = false, Invincible = true };
+        sustained.Reset();
+        sustained.ApplyPreset(1);
+        Dummy(sustained);
+        Simulate(sustained, 210);
+        Check(sustained.Meter.Automatic[1] > 0 && sustained.Meter.Automatic[3] > 0, "assist inactive");
+
         var other = new CombatSimulation(true) { AutoSlash = false, Assist = false };
         other.Reset();
         other.PracticePack(50);
@@ -158,6 +165,7 @@ internal static class InkSmoke
     private static void CompareBuilds()
     {
         // Same 100 enemies and seed. No movement, upgrades, dash or ultimate.
+        for (int seed = 20261217; seed <= 20261221; seed++)
         for (int preset = 1; preset <= 6; preset++)
         {
             for (int mode = 0; mode < 3; mode++)
@@ -165,10 +173,11 @@ internal static class InkSmoke
                 var sim = new CombatSimulation(true) { Assist = mode == 1, Invincible = true };
                 sim.Reset();
                 sim.ApplyPreset(preset);
-                sim.PracticePack(100);
+                sim.PracticePack(100, seed);
                 var w = sim.World;
                 w.ManualOpen = false;
-                for (int frame = 0; frame < 1200 && sim.Meter.ClearTime == 0; frame++)
+                int frame = 0;
+                for (; frame < 1200 && sim.Meter.ClearTime == 0; frame++)
                 {
                     bool manual = mode == 2 && w.HitstopTimer <= 0 && w.Enemies.Count > 0;
                     sim.Step(Dt, new InputFrame {
@@ -182,10 +191,10 @@ internal static class InkSmoke
                 Check(m.Spawned == 100 && m.Total > 0 && m.Alive + w.KillCount == 100,
                     $"trial accounting {preset}/{mode}");
                 if (mode == 0) Check(m.Casts[1] + m.Casts[3] == 0, "assists leaked");
-                if (mode == 1) Check(m.Automatic[1] + m.Automatic[3] > 0, "assist inactive");
+                if (mode == 1) Check(m.Automatic[1] == m.Casts[1] && m.Automatic[3] == m.Casts[3], "phantom manual casts");
                 if (mode == 2) Check(m.Casts[1] > 0 && m.Casts[3] > 0 &&
                     m.Automatic[1] + m.Automatic[3] == 0, "scripted input mislabeled");
-                GD.Print($"INK TRIAL preset={preset} mode={mode} kills={w.KillCount} seconds={w.ElapsedTime:F2} clear={m.ClearTime:F2} damage={m.Total:F0} light={m.Damage[0]:F0} heavy={m.Casts[1]} flying={m.Casts[3]}");
+                GD.Print($"INK TRIAL seed={seed} ticks={frame} preset={preset} mode={mode} kills={w.KillCount} seconds={w.ElapsedTime:F2} clear={m.ClearTime:F2} damage={m.Total:F0} light={m.Damage[0]:F0} heavy={m.Casts[1]} flying={m.Casts[3]}");
             }
         }
     }

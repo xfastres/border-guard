@@ -136,6 +136,7 @@ public sealed partial class CombatSimulation
     public void SummonBossNow()
     {
         if (!Lab || World.BossSpawned || World.GameOver || World.Victory) return;
+        Meter.PackSize = 0;
         SpawnBoss();
     }
 

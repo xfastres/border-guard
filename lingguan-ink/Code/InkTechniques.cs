@@ -148,11 +148,12 @@ public sealed partial class CombatSimulation
     public int Insight { get; private set; }
     private int _cycle;
     private int? _pack;
+    private int _trialSeed = 20261217;
     private void RestartTrial()
     {
         bool open = World.ManualOpen;
         bool waves = Reinforcements;
-        PracticePack(_pack ?? -1);
+        PracticePack(_pack ?? -1, _trialSeed);
         Reinforcements = waves;
         if (waves) Meter.PackSize = 0;
         World.ManualOpen = open;
@@ -165,6 +166,7 @@ public sealed partial class CombatSimulation
 
     private void ResetPractice()
     {
+        _trialSeed = 20261217;
         _pack = null;
         _fx = new Random(71);
         World.Rng = new Random(20261217);
@@ -214,7 +216,7 @@ public sealed partial class CombatSimulation
         World.EmitAudio("chime");
     }
 
-    public void PracticePack(int count)
+    public void PracticePack(int count, int seed = 20261217)
     {
         if (!Lab) return;
         // Keep the loadout but reset projectiles, timers, enemies, seed, and counters together.
@@ -228,6 +230,8 @@ public sealed partial class CombatSimulation
             for (int j = 1; j < slots[i].Length; j++) World.Manual.AddSchool((ActionSlot)i, slots[i][j]);
         }
         if (count < 0) return; // Reuse the standard starting ring for a live trial.
+        _trialSeed = seed;
+        World.Rng = new Random(seed);
         _pack = count;
         Meter.PackSize = count;
         Reinforcements = false;
