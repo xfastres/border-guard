@@ -41,7 +41,7 @@ jobs:
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
           grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
       - name: Prepare the fixed-step video recorder
-        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]') || contains(github.event.head_commit.message, '[ink-memory-movie]'))
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]') || contains(github.event.head_commit.message, '[ink-memory-movie]') || contains(github.event.head_commit.message, '[ink-lossless-contact]'))
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
@@ -139,6 +139,22 @@ jobs:
             ${{ runner.temp }}/ink-memory/movie.log
             ${{ runner.temp }}/ink-memory/frames.tsv
           if-no-files-found: error
+          retention-days: 7
+      - name: Isolate contact relief in same-build lossless frames
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-lossless-contact]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          export GODOT="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export GODOT_FEED="$(dirname "$GODOT")/GodotSharp/Tools/nupkgs"
+          bash tools/ward-lossless-ab/run.sh "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/ward-lossless"
+      - name: Archive the paired lossless frames and exact diagnostics
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-lossless-contact]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Ward-Lossless-AB
+          path: ${{ runner.temp }}/ward-lossless/
+          if-no-files-found: warn
           retention-days: 7
   balance:
     if: >-

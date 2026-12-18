@@ -22,23 +22,41 @@ internal static class InkBookKeyChecks
         }
 
         Need(s.ChooseGrowthStarter(SwordSchool.Thunder), "starter");
-        Need(b.Acquire(0) && b.Acquire(2), "ordinary ownership and slots");
+        var detail = (Label)hud.FindChild("SwordBookDetail", true, false);
+        var formula = (Label)hud.FindChild("SwordBookFormula", true, false);
+        w.ManualOpen = true;
+        hud.Refresh();
+        Need(formula.Text.Contains("剑谱装有两派") && !formula.Text.Contains("飞剑装入两派"),
+            "growth book still teaches the old flying-only restriction");
+        w.ManualOpen = false;
+        Need(InkHud.SlotEffectForBook(3,ActionSlot.Light).Contains("独敌")
+            && !InkHud.SlotEffectForBook(4,ActionSlot.Light).Contains("独敌")
+            && !InkHud.SlotEffectForBook(5,ActionSlot.Light).Contains("独敌")
+            && InkHud.SlotEffectForBook(3,ActionSlot.Flying).Contains("向邻敌传雷")
+            && !InkHud.SlotEffectForBook(0,ActionSlot.Ultimate).Contains("落剑区"),
+            "tooltip states an effect from a different verse or action");
+        Need(b.Acquire(0) && b.Acquire(2) && s.Next==Technique.Net, "school link or ordinary ownership");
         hud.Refresh();
         Tap(Key.Backspace);
         Need(b.EquippedSlot(0) == ActionSlot.Light, "off-menu event changed equipment");
         w.ManualOpen = true;
         hud.Refresh();
+        Tap(Key.Up); Tap(Key.Up); // Known starter 引雷 → 留锋 → 折影.
+        Need(detail.Text.StartsWith("折影", StringComparison.Ordinal), "could not focus the intended card");
         Tap(Key.Down);
         Tap(Key.Backspace);
         Need(b.EquippedSlot(2) == null && b.EquippedSlot(0) == ActionSlot.Light, "arrow focus did not skip unlearned cards");
         Need(s.MoveInkCard(2, ActionSlot.Heavy), "manual setup for reorder");
         Tap(Key.Up);
         Tap(Key.Right);
+        Need(detail.Text.Contains("重击（未确认）") && detail.Text.Contains("槽内：留锋")
+            && detail.Text.Contains("重斩分出两道剑气") && b.EquippedSlot(0)==ActionSlot.Light,
+            "preview must show the new action and target-slot contents before moving");
         Tap(Key.Right, echo: true);
         Tap(Key.Enter, echo: true);
         Need(b.EquippedSlot(0) == ActionSlot.Light, "repeated key committed");
         Tap(Key.Tab); Tap(Key.Enter);
-        Need(b.EquippedSlot(0) == ActionSlot.Light, "Tab preview survived");
+        Need(b.EquippedSlot(0) == ActionSlot.Light && !detail.Text.Contains("未确认"), "Tab preview survived");
         Tap(Key.Right); Tap(Key.Escape); Tap(Key.Enter);
         Need(b.EquippedSlot(0) == ActionSlot.Light, "Esc preview survived");
         Tap(Key.Right); Tap(Key.Enter);

@@ -596,7 +596,26 @@ public sealed class CombatWorld
 
     public void EmitAudio(string cue)
     {
-        if (AudioEvents.Count < 28)
-            AudioEvents.Enqueue(cue);
+        const int capacity = 28;
+        if (AudioEvents.Count < capacity) { AudioEvents.Enqueue(cue); return; }
+        if (cue != "kill_heavy" || AudioEvents.Contains(cue)) return;
+
+        // Preserve one crowd-finisher beat. Only a duplicate thunder/XP cue already
+        // in this drain may yield; keep the first sound and all other cues in order.
+        int seen = 0, replace = -1, index = 0;
+        foreach (string queued in AudioEvents)
+        {
+            int bit = queued == "thunder" ? 1 : queued == "xp" ? 2 : 0;
+            if ((seen & bit) != 0) replace = index;
+            seen |= bit;
+            index++;
+        }
+        if (replace < 0) return;
+        for (int i = 0; i < capacity; i++)
+        {
+            string queued = AudioEvents.Dequeue();
+            if (i != replace) AudioEvents.Enqueue(queued);
+        }
+        AudioEvents.Enqueue(cue);
     }
 }

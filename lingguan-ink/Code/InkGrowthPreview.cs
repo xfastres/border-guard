@@ -80,9 +80,9 @@ public partial class InkGame
                 }
                 break;
 
-            case GrowthPreviewBeat.Book when beatAge >= 48 && _run.GrowthPending == 0:
+            case GrowthPreviewBeat.Book when beatAge >= 10 && _run.GrowthPending == 0:
                 int card = InkCards.Starter(SwordSchool.Thunder);
-                if (beatAge is 48 or 52 or 56 or 60)
+                if (beatAge is 10 or 14 or 18 or 60)
                 {
                     using var tap = new InputEventKey { Keycode = beatAge==60 ? Key.Enter : Key.Right, Pressed = true };
                     _hud._Input(tap);

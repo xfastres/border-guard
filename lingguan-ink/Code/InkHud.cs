@@ -338,6 +338,7 @@ public partial class InkHud : CanvasLayer
         }
 
         _formula = MakeLabel("", 16, new Color(.72f,.95f,.91f));
+        _formula.Name = "SwordBookFormula";
         _manualTools.AddChild(_formula);
         _training = Row(_manualTools);
         string[] perks = { "淬锋  ·  伤害 +18%", "展弧  ·  范围 +12%", "养元  ·  上限 +15，回 40 血" };
@@ -519,7 +520,7 @@ public partial class InkHud : CanvasLayer
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
         string nextText = _sim.Next is Technique next
             ? $"第四斩 · {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
-            : "飞剑装入两派剑诀，第四斩起阵";
+            : w.Manual.CardsActive ? "剑谱装有两派，第四斩可引阵" : "飞剑装入两派剑诀，第四斩起阵";
         _next.Visible = _sim.Next != null && !w.ManualOpen;
         if (nextText != _shownNext)
         {
@@ -594,10 +595,9 @@ public partial class InkHud : CanvasLayer
                 _manualHint.Text = "点已获得的剑诀可以免费装卸。未习得的剑诀在升级时获得。";
             }
             _manualTitle.Text += _sim.AutoSlash ? "     T  自动连斩已开" : "     T  自动连斩已关";
-            _formula.Text = (w.Manual.CardsActive
-                ? "跨槽组合：装入不同门派，第四斩在敌群引阵"
-                : "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发")
-                + "\n" + _next.Text + $"    ·    伤害 ×{h.DamageMult:F2}    范围 ×{h.RangeMult:F2}";
+            _formula.Text = (w.Manual.CardsActive ? "" :
+                "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发\n")
+                + _next.Text + $"    ·    伤害 ×{h.DamageMult:F2}    范围 ×{h.RangeMult:F2}";
             RefreshAutoSwitches(_sim);
             _slow.Text = _sim.Slow ? "慢放  ×0.25" : "正常  ×1";
             _immune.Text = _sim.Invincible ? "无敌  开" : "无敌  关";

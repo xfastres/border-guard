@@ -49,8 +49,9 @@ public partial class InkGroundRenderer
             }
         }
         foreach(var entry in sim.JourneyMarch) {
-            if(entry.Due-j.Ticks<9 || (entry.Position-entry.Seam).LengthSquared()>55*55)continue;
-            DrawArc(entry.Seam,16,.22f,Mathf.Pi-.22f,10,new Color(.72f,.52f,.35f,.48f),1.6f,true);
+            if(!InkArrivalEdgeCue.HasDelayedMark(entry,j.Ticks))continue;
+            DrawArc(entry.Seam,InkArrivalEdgeCue.DelayedRadius,InkArrivalEdgeCue.DelayedStart,Mathf.Pi-InkArrivalEdgeCue.DelayedStart,
+                InkArrivalEdgeCue.DelayedPoints,new Color(.72f,.52f,.35f,.48f),1.6f,true);
         }
         if(sim.JourneyGate is Vector2 g)
         {
@@ -63,10 +64,11 @@ public partial class InkGroundRenderer
         if(sim.HasJourneyArrival) for(int lane=0;lane<sim.JourneyLaneCount;lane++)
         {
             var at=sim.JourneyLane(lane);bool boss=sim.IsJourneyBossArrival;
-            float radius=boss?62:27, progress=sim.ArrivalProgress;
+            float radius=boss?62:InkArrivalEdgeCue.LaneRadius, progress=sim.ArrivalProgress;
             var c=boss?new Color(.93f,.41f,.36f):new Color(.76f,.53f,.37f);
-            DrawArc(at,radius,0,Mathf.Tau,24,new Color(c,.4f),2,true);
-            if(progress>.01f)DrawArc(at,radius,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*progress,24,c,boss?5:3,true);
+            DrawArc(at,radius,0,Mathf.Tau,InkArrivalEdgeCue.LanePoints,new Color(c,.4f),2,true);
+            if(progress>.01f)DrawArc(at,radius,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*progress,InkArrivalEdgeCue.LanePoints,c,boss?5:3,true);
         }
+        DrawArrivalEdgeCue(sim);
     }
 }

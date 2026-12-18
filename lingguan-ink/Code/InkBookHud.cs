@@ -28,6 +28,7 @@ public partial class InkHud
         _book = new VBoxContainer { Visible = false };
         parent.AddChild(_book);
         _bookDetail = MakeLabel("", 15, Colors.White);
+        _bookDetail.Name = "SwordBookDetail";
         _bookSlots = MakeLabel("", 14, new Color(.76f, .88f, .95f));
         _book.AddChild(_bookSlots);
         for (int school = 0; school < 3; school++)
@@ -90,22 +91,82 @@ public partial class InkHud
             bool focused = _bookKeyboard.Target == slot;
             _bookDestinations[i].Disabled = _chosenCard < 0 || old == slot || full;
             _bookDestinations[i].Text = (focused ? "▶ " : "") + SwordManual.SlotName(slot);
-            _bookDestinations[i].TooltipText = _chosenCard < 0 ? "" : InkCards.SlotHint(_chosenCard, slot);
+            _bookDestinations[i].TooltipText = _chosenCard < 0 ? "" : SlotEffectForBook(_chosenCard, slot);
         }
         _bookReserve.Disabled = !old.HasValue;
-        if (_chosenCard >= 0)
-        {
-            string position = old is ActionSlot current ? "已装于 " + SwordManual.SlotName(current) + " "
-                + (m.EquippedCards(current).TakeWhile(id => id != _chosenCard).Count() + 1) + "/" + m.EquippedCards(current).Count
-                : "未装入";
-            string pending = _bookKeyboard.Target is ActionSlot next
-                ? " · 待装 " + SwordManual.SlotName(next)
-                  + (old==next ? "（已装）" : m.EquippedCards(next).Count>=InkCards.Capacity ? "（已满）" : "")
-                : "";
-            _bookDetail.Text = position + pending + " · " + InkCards.ShortText(_chosenCard)
-                + "\n" + InkCards.EvolutionHint(_chosenCard);
-        }
-        else _bookDetail.Text = "选一张已习得的剑诀，再选动作槽。";
+        var pending = _bookKeyboard.Target;
+        _bookDetail.Text = _chosenCard >= 0
+            ? BookFocusDetail(m, _chosenCard, old, null)
+            : "选一张已习得的剑诀，再选动作槽。";
         UpdateLanternTrialControls(sim);
+        if (_chosenCard >= 0 && pending is ActionSlot next)
+            _bookDetail.Text = BookFocusDetail(m, _chosenCard, old, next);
+    }
+
+    private static string BookSlotContents(SwordManual book, ActionSlot slot)
+    {
+        var cards = book.EquippedCards(slot);
+        return cards.Count == 0 ? "无诀（基础动作）" : string.Join("、", cards.Select(InkCards.Name));
+    }
+
+    private static string BookFocusDetail(SwordManual book, int id, ActionSlot? current, ActionSlot? pending)
+    {
+        string name = InkCards.Name(id);
+        string position = current is ActionSlot source
+            ? SwordManual.SlotName(source) + " " + (book.EquippedCards(source)
+                .TakeWhile(card => card != id).Count() + 1) + "/" + book.EquippedCards(source).Count
+            : "未装入";
+        if (pending is ActionSlot target)
+        {
+            string status = current == target ? "（本槽）"
+                : book.EquippedCards(target).Count >= InkCards.Capacity ? "（已满）" : "（未确认）";
+            return name + " · " + position + " → " + SwordManual.SlotName(target) + status
+                + " · 槽内：" + BookSlotContents(book, target) + "\n" + SlotEffectForBook(id, target);
+        }
+
+        string evolve = book.IsEvolved(id) ? "已化境" : "化境：三重＋" + InkCards.Name(InkCards.Partner(id));
+        return current is ActionSlot slot
+            ? name + " · 已装于 " + position + " · 槽内：" + BookSlotContents(book, slot)
+                + "\n" + SlotEffectForBook(id, slot) + " · " + evolve
+            : name + " · 未装入 · 选槽预览效果\n" + evolve;
+    }
+
+    // Use the real school action and the verse's own extra, not a benefit from a different verse.
+    internal static string SlotEffectForBook(int id, ActionSlot slot)
+    {
+        if (!InkCards.IsCard(id) || (uint)slot >= InkCards.SlotCount) return "";
+        var school = InkCards.School(id);
+        int verse = id % 3;
+        if (school == SwordSchool.ReturnEdge && slot == ActionSlot.Ultimate)
+            return verse switch
+            {
+                1 => "开大时以剑影追斩，倾向先追伤敌",
+                2 => "开大时在目标附近留守剑",
+                _ => "开大时另有剑影追斩近敌"
+            };
+
+        string effect = (school, slot) switch
+        {
+            (SwordSchool.ReturnEdge, ActionSlot.Light) => "普攻带延后的剑影补斩",
+            (SwordSchool.ReturnEdge, ActionSlot.Heavy) => "重斩分出两道剑气",
+            (SwordSchool.ReturnEdge, ActionSlot.Dash) => "闪避起步处附近留下追斩的剑影",
+            (SwordSchool.Thunder, ActionSlot.Light) => id == InkCards.Starter(SwordSchool.Thunder)
+                ? "普攻命中向邻敌传雷；连斩同一独敌三次可引雷"
+                : "普攻命中向邻敌传雷",
+            (SwordSchool.Thunder, ActionSlot.Heavy) => "剑气命中向邻敌传雷",
+            _ => InkCards.SlotHint(InkCards.Starter(school), slot)
+        };
+        string extra = verse switch
+        {
+            1 => "；余招偏向追袭伤敌",
+            2 => school switch
+            {
+                SwordSchool.ReturnEdge => "；另可在目标附近留守剑",
+                SwordSchool.Thunder => "；另可在目标处种雷印",
+                _ => "；另可在目标处留养息灯"
+            },
+            _ => ""
+        };
+        return effect + extra;
     }
 }
