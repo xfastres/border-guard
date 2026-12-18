@@ -31,13 +31,16 @@ public partial class InkHud : CanvasLayer
     private readonly Button[,] _manualButtons = new Button[4, 3];
     private readonly Label[] _manualDescLabels = new Label[4];
 
-    // Level-up 3-choice card overlay
-    private PanelContainer _levelUpPanel = null!;
-    private readonly Button[] _upgradeCards = new Button[3];
-    private readonly Label[] _upgradeTitles = new Label[3];
-    private readonly Label[] _upgradeSubs = new Label[3];
-    private readonly Label[] _upgradeDescs = new Label[3];
-    private readonly ColorRect[] _upgradeStripes = new ColorRect[3];
+    public bool ShowMeter;
+    private Label _manualTitle = null!, _manualHint = null!, _formula = null!, _next = null!;
+    private PanelContainer _meterPanel = null!;
+    private Label _meterText = null!;
+    private VBoxContainer _labTools = null!;
+    private HBoxContainer _training = null!;
+    private Label _hint = null!, _mode = null!;
+    private readonly Button[] _perks = new Button[3];
+    private Button _assist = null!, _slow = null!, _immune = null!, _waves = null!;
+    private ulong _lastSample;
 
     private PanelContainer _endBanner = null!;
     private Label _endLabel = null!;
@@ -59,7 +62,7 @@ public partial class InkHud : CanvasLayer
         BuildTopRightStats();
         BuildBottomActionBar();
         BuildManualOverlay();
-        BuildLevelUpOverlay();
+        BuildMeter();
         BuildEndBanner();
     }
 
@@ -185,9 +188,12 @@ public partial class InkHud : CanvasLayer
         _statsLabel.HorizontalAlignment = HorizontalAlignment.Right;
         vb.AddChild(_statsLabel);
 
-        var hint = MakeLabel("Tab 剑谱叠诀  |  1-4 套路  |  B 立即召首领  |  R 重来", 12, new Color(0.68f, 0.74f, 0.85f));
-        hint.HorizontalAlignment = HorizontalAlignment.Right;
-        vb.AddChild(hint);
+        _hint = MakeLabel("", 12, new Color(0.68f, 0.74f, 0.85f));
+        _hint.HorizontalAlignment = HorizontalAlignment.Right;
+        vb.AddChild(_hint);
+        _next = MakeLabel("", 14, new Color(.6f,.93f,.89f));
+        _next.HorizontalAlignment = HorizontalAlignment.Right;
+        vb.AddChild(_next);
     }
 
     private void BuildBottomActionBar()
@@ -206,7 +212,7 @@ public partial class InkHud : CanvasLayer
         hbox.AddThemeConstantOverride("separation", 12);
         AddChild(hbox);
 
-        string[] keys = { "左键 / J", "右键 / K", "Space", "E", "Q" };
+        string[] keys = { "左键 / J", "第四斩 / 右键 K", "Space", "协攻 / E", "Q" };
         string[] names = { "四连斩", "破阵重击", "御风闪步", "灵剑齐发", "万剑归宗" };
 
         for (int i = 0; i < 5; i++)
@@ -227,6 +233,7 @@ public partial class InkHud : CanvasLayer
 
             var kLbl = MakeLabel(keys[i], 11, new Color(0.64f, 0.70f, 0.82f));
             kLbl.Position = new Vector2(9, 7);
+            if (i == 0) _mode = kLbl;
             card.AddChild(kLbl);
 
             var nLbl = MakeLabel(names[i], 15, new Color(0.95f, 0.96f, 0.99f));
@@ -248,10 +255,10 @@ public partial class InkHud : CanvasLayer
             AnchorRight = 0.5f,
             AnchorTop = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = -395,
-            OffsetRight = 395,
-            OffsetTop = -235,
-            OffsetBottom = 235,
+            OffsetLeft = -480,
+            OffsetRight = 480,
+            OffsetTop = -310,
+            OffsetBottom = 310,
             Visible = false
         };
         _manualPanel.AddThemeStyleboxOverride("panel", MakeInkPanelStyle(new Color(0.88f, 0.25f, 0.28f, 0.88f), 10f));
@@ -261,8 +268,10 @@ public partial class InkHud : CanvasLayer
         root.AddThemeConstantOverride("separation", 13);
         _manualPanel.AddChild(root);
 
-        root.AddChild(MakeLabel("自由剑谱 · 单槽多诀跨派叠装（点击流派可多选叠加）", 20, new Color(0.97f, 0.96f, 0.94f)));
-        root.AddChild(MakeLabel("同一动作槽可同时点亮多派剑诀！例如「闪避同时点亮 鸣雷 + 回锋」= 沿路布雷 + 残影自动斩爆雷阵：", 13, new Color(0.76f, 0.82f, 0.92f)));
+        _manualTitle = MakeLabel("", 25, new Color(1f,.86f,.60f));
+        _manualHint = MakeLabel("", 15, new Color(.81f,.88f,.95f));
+        root.AddChild(_manualTitle);
+        root.AddChild(_manualHint);
 
         SwordSchool[] schools = { SwordSchool.ReturnEdge, SwordSchool.Thunder, SwordSchool.Lantern };
         for (int s = 0; s < 4; s++)
@@ -280,21 +289,22 @@ public partial class InkHud : CanvasLayer
             for (int k = 0; k < 3; k++)
             {
                 var school = schools[k];
-                var btn = new Button { Text = SwordManual.SchoolName(school), CustomMinimumSize = new Vector2(82, 38) };
+                var btn = new Button { Text = SwordManual.SchoolName(school), CustomMinimumSize = new Vector2(110, 48) };
+                btn.FocusMode = Control.FocusModeEnum.None;
+                btn.TooltipText = SwordManual.EffectHint(slot, school);
                 btn.AddThemeFontOverride("font", _font);
                 btn.AddThemeFontSizeOverride("font_size", 14);
                 btn.Pressed += () =>
                 {
                     if (_sim == null) return;
-                    _sim.World.Manual.ToggleSchool(slot, school);
-                    _sim.World.EmitAudio("chime");
+                    _sim.Select(slot, school);
                     Refresh();
                 };
                 row.AddChild(btn);
                 _manualButtons[s, k] = btn;
             }
 
-            var desc = MakeLabel("", 12, new Color(0.84f, 0.88f, 0.94f));
+            var desc = MakeLabel("", 14, new Color(0.84f, 0.88f, 0.94f));
             desc.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             desc.VerticalAlignment = VerticalAlignment.Center;
@@ -302,119 +312,89 @@ public partial class InkHud : CanvasLayer
             _manualDescLabels[s] = desc;
         }
 
-        var presetRow = new HBoxContainer();
-        presetRow.AddThemeConstantOverride("separation", 10);
-        root.AddChild(presetRow);
-
-        string[] presetLabels = { "[1] 全回锋", "[2] 全鸣雷", "[3] 全燃灯", "[4] 雷影双诀连锁" };
-        for (int i = 0; i < 4; i++)
+        _formula = MakeLabel("", 16, new Color(.72f,.95f,.91f));
+        root.AddChild(_formula);
+        _training = Row(root);
+        string[] perks = { "淬锋  ·  伤害 +18%", "展弧  ·  范围 +12%", "养元  ·  上限 +15，回 40 血" };
+        for (int i = 0; i < perks.Length; i++)
         {
-            int idx = i + 1;
-            var pBtn = new Button { Text = presetLabels[i], CustomMinimumSize = new Vector2(138, 38) };
-            pBtn.AddThemeFontOverride("font", _font);
-            pBtn.AddThemeFontSizeOverride("font_size", 13);
-            pBtn.Pressed += () =>
-            {
-                _sim?.ApplyPreset(idx);
-                Refresh();
-            };
-            presetRow.AddChild(pBtn);
+            int k = i;
+            _perks[i] = Tool(_training, perks[i], () => _sim?.Cultivate(k));
         }
-
-        var closeBtn = new Button { Text = "合上剑谱 (Tab)", CustomMinimumSize = new Vector2(140, 38) };
-        closeBtn.AddThemeFontOverride("font", _font);
-        closeBtn.AddThemeFontSizeOverride("font_size", 14);
-        closeBtn.Pressed += () =>
+        _labTools = new VBoxContainer();
+        _labTools.AddThemeConstantOverride("separation", 9);
+        root.AddChild(_labTools);
+        var presets = Row(_labTools);
+        string[] names = { "回锋", "鸣雷", "燃灯", "九霄雷剑", "焚天剑阵", "天雷地火" };
+        for (int i = 0; i < names.Length; ++i)
         {
-            if (_sim != null) _sim.World.ManualOpen = false;
-            Refresh();
-        };
-        presetRow.AddChild(closeBtn);
+            int index = i + 1;
+            Tool(presets, $"{index}   {names[i]}", () => _sim?.ApplyPreset(index));
+        }
+        var controls = Row(_labTools);
+        _assist = Tool(controls, "", () => { if (_sim != null) _sim.Assist = !_sim.Assist; });
+        _slow = Tool(controls, "", () => { if (_sim != null) _sim.Slow = !_sim.Slow; });
+        _immune = Tool(controls, "", () => { if (_sim != null) _sim.Invincible = !_sim.Invincible; });
+        _waves = Tool(controls, "", () => { if (_sim != null) _sim.Reinforcements = !_sim.Reinforcements; });
+        var packs = Row(_labTools);
+        foreach (int count in new[] { 0, 50, 100, 200 })
+            Tool(packs, count == 0 ? "清场重置" : $"重置  ·  {count} 只", () => _sim?.PracticePack(count));
+        Tool(packs, "B   召首领", () => _sim?.SummonBossNow());
+        Tool(root, "合上剑谱    /    Tab", () => { if (_sim != null) _sim.World.ManualOpen = false; });
     }
 
-    private void BuildLevelUpOverlay()
+    private static HBoxContainer Row(VBoxContainer parent)
     {
-        _levelUpPanel = new PanelContainer
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        parent.AddChild(row);
+        return row;
+    }
+
+    private Button Tool(Container row, string text, Action action)
+    {
+        var button = new Button { Text = text, CustomMinimumSize = new Vector2(120, 38),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None };
+        button.AddThemeFontOverride("font", _font);
+        button.AddThemeFontSizeOverride("font_size", 15);
+        button.Pressed += () => { action(); Refresh(); };
+        row.AddChild(button);
+        return button;
+    }
+
+    private void BuildMeter()
+    {
+        _meterPanel = new PanelContainer { AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -342,
+            OffsetRight = -20, OffsetTop = 122, Visible = false };
+        _meterPanel.AddThemeStyleboxOverride("panel", MakeInkPanelStyle(new Color(.36f,.68f,.72f,.65f)));
+        _meterText = MakeLabel("", 14, new Color(.82f,.94f,.96f));
+        _meterPanel.AddChild(_meterText);
+        AddChild(_meterPanel);
+    }
+
+    private void RefreshMeter(CombatSimulation sim)
+    {
+        _meterPanel.Visible = ShowMeter && !sim.World.ManualOpen;
+        if (!_meterPanel.Visible) return;
+        ulong now = Time.GetTicksMsec();
+        if (now - _lastSample < 180) return;
+        _lastSample = now;
+        var m = sim.Meter;
+        float sec = Mathf.Max(.01f, sim.World.ElapsedTime);
+        var fps = Engine.GetFramesPerSecond();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"战斗记录    {fps:0} FPS    {1000.0 / Math.Max(1.0, fps):F1} ms / 帧");
+        sb.AppendLine($"{sec:F1} 秒    入场 {m.Spawned}    承伤 {m.Taken:F0}");
+        sb.AppendLine($"均伤 {m.Total/sec:F0} / 秒    斩妖 {sim.World.KillCount/sec:F1} / 秒");
+        sb.AppendLine("剑式            次数     有效伤害      击杀");
+        string[] sources = { "普攻剑影", "重击剑气", "闪避雷印", "飞剑直击", "万剑归宗", "九霄雷剑", "焚天剑阵", "天雷地火", "持续连锁" };
+        for (int i = 0; i < sources.Length; ++i)
         {
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -430,
-            OffsetRight = 430,
-            OffsetTop = -195,
-            OffsetBottom = 195,
-            Visible = false
-        };
-        _levelUpPanel.AddThemeStyleboxOverride("panel", MakeInkPanelStyle(new Color(0.98f, 0.80f, 0.36f, 0.92f), 10f));
-        AddChild(_levelUpPanel);
-
-        var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 14);
-        _levelUpPanel.AddChild(root);
-
-        var title = MakeLabel("破境悟诀 · 择一领悟（点击或按 1 / 2 / 3）", 22, new Color(1.0f, 0.92f, 0.68f));
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        root.AddChild(title);
-
-        var cardsRow = new HBoxContainer();
-        cardsRow.AddThemeConstantOverride("separation", 16);
-        cardsRow.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
-        root.AddChild(cardsRow);
-
-        for (int i = 0; i < 3; i++)
-        {
-            int idx = i;
-            var btn = new Button
-            {
-                CustomMinimumSize = new Vector2(260, 290),
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
-            };
-            btn.AddThemeStyleboxOverride("normal", MakeInkPanelStyle(new Color(0.32f, 0.36f, 0.48f, 0.85f), 8f));
-            btn.AddThemeStyleboxOverride("hover", MakeInkPanelStyle(new Color(1.0f, 0.82f, 0.38f, 0.95f), 8f));
-            btn.Pressed += () =>
-            {
-                _sim?.ChooseUpgrade(idx);
-                Refresh();
-            };
-            cardsRow.AddChild(btn);
-            _upgradeCards[i] = btn;
-
-            var inner = new VBoxContainer
-            {
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Position = new Vector2(14, 14),
-                Size = new Vector2(232, 260)
-            };
-            inner.AddThemeConstantOverride("separation", 10);
-            btn.AddChild(inner);
-
-            var stripe = new ColorRect { CustomMinimumSize = new Vector2(232, 5), Color = Colors.White, MouseFilter = Control.MouseFilterEnum.Ignore };
-            inner.AddChild(stripe);
-            _upgradeStripes[i] = stripe;
-
-            var keyHint = MakeLabel($"按 [{i + 1}] 选择", 12, new Color(0.68f, 0.74f, 0.86f));
-            keyHint.MouseFilter = Control.MouseFilterEnum.Ignore;
-            inner.AddChild(keyHint);
-
-            var tLbl = MakeLabel("", 20, Colors.White);
-            tLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            tLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
-            inner.AddChild(tLbl);
-            _upgradeTitles[i] = tLbl;
-
-            var sLbl = MakeLabel("", 13, new Color(0.78f, 0.84f, 0.92f));
-            sLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            sLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
-            inner.AddChild(sLbl);
-            _upgradeSubs[i] = sLbl;
-
-            var dLbl = MakeLabel("", 15, new Color(0.95f, 0.96f, 0.98f));
-            dLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            dLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
-            inner.AddChild(dLbl);
-            _upgradeDescs[i] = dLbl;
+            string casts = i == 8 ? "—" : m.Casts[i].ToString();
+            sb.AppendLine($"{sources[i]}    {casts,5}    {m.Damage[i],8:F0}    {m.Kills[i],5}");
         }
+        sb.Append("持续连锁含灼烧、火圈、火莲和传导");
+        _meterText.Text = sb.ToString();
     }
 
     private void BuildEndBanner()
@@ -463,6 +443,15 @@ public partial class InkHud : CanvasLayer
         string bossHint = w.ActiveBoss != null
             ? "首领激战中！"
             : (w.BossSpawned ? "已破关" : $"距首领 {Math.Max(0, w.KillsToBoss - w.KillCount)} 斩");
+        if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
+        _hint.Text = _sim.Lab ? "Tab 演武设置   /   1–6 换谱   /   B 首领   /   F3 监控"
+            : "Tab 剑谱   /   F2 低特效   /   F3 监控   /   F4 演武场   /   R 重来";
+        _next.Text = _sim.Next is Technique next
+            ? $"第四斩  ·  {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
+            : "飞剑叠两派，第四斩起阵";
+        if (!_sim.Lab && _sim.Insight > 0) _next.Text += $"     Tab  悟道 ×{_sim.Insight}";
+        _mode.Text = _sim.AutoSlash ? "T  自动  /  左键接管" : "T  手动  /  左键 J";
+        RefreshMeter(_sim);
         _statsLabel.Text = $"斩妖 {w.KillCount}  ·  场上 {w.Enemies.Count}  ·  {bossHint}" + (w.LowVfx ? " [低特效]" : "");
         _comboLabel.Text = w.ComboKills >= 5 ? $"{w.ComboKills} 连斩！" : "";
 
@@ -504,9 +493,22 @@ public partial class InkHud : CanvasLayer
         }
 
         // Sword manual overlay
-        _manualPanel.Visible = w.ManualOpen && !w.LevelUpOpen;
+        _manualPanel.Visible = w.ManualOpen;
         if (_manualPanel.Visible)
         {
+            _labTools.Visible = _sim.Lab;
+            _training.Visible = !_sim.Lab;
+            _manualTitle.Text = _sim.Lab ? "演武场    /    六套剑谱自由试招" : $"剑谱    /    悟道  {_sim.Insight}";
+            _manualHint.Text = _sim.Lab ? "重置敌群会保留剑谱、清零战斗记录并停刷。F4 返回原对局。"
+                : "一点悟道习得一诀，已学免费装卸。每槽保留一诀。下方修炼也消耗一点悟道。";
+            _manualTitle.Text += _sim.AutoSlash ? "     T  自动连斩已开" : "     T  自动连斩已关";
+            _formula.Text = "飞剑双诀    回锋 × 鸣雷  收网    /    回锋 × 燃灯  驻阵    /    鸣雷 × 燃灯  直线爆发"
+                + "\n" + _next.Text + $"    ·    伤害 ×{h.DamageMult:F2}    范围 ×{h.RangeMult:F2}";
+            _assist.Text = _sim.Assist ? "自动协攻  开" : "自动协攻  关";
+            _slow.Text = _sim.Slow ? "慢放  ×0.25" : "正常  ×1";
+            _immune.Text = _sim.Invincible ? "无敌  开" : "无敌  关";
+            _waves.Text = _sim.Reinforcements ? "刷怪  开" : "刷怪  关";
+            for (int i = 0; i < 3; i++) _perks[i].Disabled = _sim.Insight == 0 || (i == 1 && h.RangeMult >= 1.6f);
             SwordSchool[] schools = { SwordSchool.ReturnEdge, SwordSchool.Thunder, SwordSchool.Lantern };
             for (int s = 0; s < 4; s++)
             {
@@ -517,35 +519,14 @@ public partial class InkHud : CanvasLayer
                     bool active = w.Manual.Has(slot, schools[k]);
                     Color sc = SwordManual.SchoolPrimary(schools[k]);
                     var btn = _manualButtons[s, k];
-                    btn.Text = (active ? "✓ " : "") + SwordManual.SchoolName(schools[k]);
+                    bool known = _sim.Learned(slot, schools[k]);
+                    btn.Disabled = !known && _sim.Insight == 0;
+                    btn.Text = (active ? "◆ " : known ? "○ " : "学  ") + SwordManual.SchoolName(schools[k]);
                     btn.Modulate = active ? sc : new Color(0.55f, 0.60f, 0.70f, 0.78f);
                     if (active)
                         summary += (summary.Length > 0 ? " + " : "") + SwordManual.EffectHint(slot, schools[k]);
                 }
                 _manualDescLabels[s].Text = summary;
-            }
-        }
-
-        // Level-up 3-choice cards
-        _levelUpPanel.Visible = w.LevelUpOpen;
-        if (w.LevelUpOpen)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                if (i < w.PendingUpgrades.Count)
-                {
-                    var opt = w.PendingUpgrades[i];
-                    _upgradeCards[i].Visible = true;
-                    _upgradeStripes[i].Color = opt.Accent;
-                    _upgradeTitles[i].Text = opt.Title;
-                    _upgradeTitles[i].AddThemeColorOverride("font_color", opt.Accent);
-                    _upgradeSubs[i].Text = opt.Subtitle;
-                    _upgradeDescs[i].Text = opt.Description;
-                }
-                else
-                {
-                    _upgradeCards[i].Visible = false;
-                }
             }
         }
 

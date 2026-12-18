@@ -16,8 +16,9 @@ public readonly struct InputFrame
     public bool UltPressed { get; init; }
 }
 
-public sealed class CombatSimulation
+public sealed partial class CombatSimulation
 {
+    public bool AutoSlash = true;
     public CombatWorld World { get; } = new();
 
     private readonly List<Action> _delayedActions = new();
@@ -44,8 +45,8 @@ public sealed class CombatSimulation
         World.Stains.Clear();
         World.ShockRings.Clear();
         World.Callouts.Clear();
-        World.PendingUpgrades.Clear();
         _scheduled.Clear();
+        _delayedActions.Clear();
 
         var h = World.Hero;
         h.Pos = Vector2.Zero;
@@ -105,118 +106,49 @@ public sealed class CombatSimulation
         World.GameOver = false;
         World.ManualOpen = false;
 
+        ResetPractice();
         SpawnRingPack(14, 340f, 520f, includeCharger: false, includeBrute: false);
     }
 
     public void ApplyPreset(int presetIndex)
     {
+        if (!Lab || presetIndex < 1 || presetIndex > 6) return;
         var m = World.Manual;
-        switch (presetIndex)
+        SwordSchool first = presetIndex switch
         {
-            case 1:
-                m.SetSingle(ActionSlot.Light, SwordSchool.ReturnEdge);
-                m.SetSingle(ActionSlot.Heavy, SwordSchool.ReturnEdge);
-                m.SetSingle(ActionSlot.Dash, SwordSchool.ReturnEdge);
-                m.SetSingle(ActionSlot.Flying, SwordSchool.ReturnEdge);
-                AddCallout(World.Hero.Pos + new Vector2(0, -68), "换谱 · 回锋剑影", SwordManual.SchoolPrimary(SwordSchool.ReturnEdge), 1.15f);
-                break;
-            case 2:
-                m.SetSingle(ActionSlot.Light, SwordSchool.Thunder);
-                m.SetSingle(ActionSlot.Heavy, SwordSchool.Thunder);
-                m.SetSingle(ActionSlot.Dash, SwordSchool.Thunder);
-                m.SetSingle(ActionSlot.Flying, SwordSchool.Thunder);
-                AddCallout(World.Hero.Pos + new Vector2(0, -68), "换谱 · 鸣雷贯电", SwordManual.SchoolPrimary(SwordSchool.Thunder), 1.15f);
-                break;
-            case 3:
-                m.SetSingle(ActionSlot.Light, SwordSchool.Lantern);
-                m.SetSingle(ActionSlot.Heavy, SwordSchool.Lantern);
-                m.SetSingle(ActionSlot.Dash, SwordSchool.Lantern);
-                m.SetSingle(ActionSlot.Flying, SwordSchool.Lantern);
-                AddCallout(World.Hero.Pos + new Vector2(0, -68), "换谱 · 燃灯焚莲", SwordManual.SchoolPrimary(SwordSchool.Lantern), 1.15f);
-                break;
-            default: // Showcase multi-art-per-slot cross-school combo!
-                m.SetSingle(ActionSlot.Light, SwordSchool.ReturnEdge);
-                m.AddSchool(ActionSlot.Light, SwordSchool.Thunder);
-                m.SetSingle(ActionSlot.Heavy, SwordSchool.Lantern);
-                m.SetSingle(ActionSlot.Dash, SwordSchool.Thunder);
-                m.AddSchool(ActionSlot.Dash, SwordSchool.ReturnEdge); // 闪避同时布雷 + 残影重走雷路！
-                m.SetSingle(ActionSlot.Flying, SwordSchool.Thunder);
-                AddCallout(World.Hero.Pos + new Vector2(0, -68), "换谱 · 雷影双诀连锁", new Color(1f, 0.86f, 0.45f), 1.25f);
-                break;
+            2 or 6 => SwordSchool.Thunder, 3 => SwordSchool.Lantern, _ => SwordSchool.ReturnEdge
+        };
+        for (int s = 0; s < 4; s++) m.SetSingle((ActionSlot)s, first);
+        if (presetIndex >= 4)
+        {
+            SwordSchool second = presetIndex == 4 ? SwordSchool.Thunder : SwordSchool.Lantern;
+            m.SetSingle(ActionSlot.Dash, second);
+            m.AddSchool(ActionSlot.Flying, second);
         }
+        _cooldown = 0;
+        World.Form = null;
         World.EmitAudio("chime");
     }
 
     public void SummonBossNow()
     {
-        if (World.BossSpawned || World.GameOver || World.Victory) return;
+        if (!Lab || World.BossSpawned || World.GameOver || World.Victory) return;
         SpawnBoss();
-    }
-
-    public void ChooseUpgrade(int index)
-    {
-        if (index < 0 || index >= World.PendingUpgrades.Count) return;
-        var opt = World.PendingUpgrades[index];
-        var h = World.Hero;
-
-        if (opt.TargetSlot.HasValue && opt.TargetSchool.HasValue)
-        {
-            World.Manual.AddSchool(opt.TargetSlot.Value, opt.TargetSchool.Value);
-        }
-        else
-        {
-            switch (opt.StatKey)
-            {
-                case "dmg":
-                    h.DamageMult += 0.24f;
-                    h.CritChance = Mathf.Min(0.65f, h.CritChance + 0.06f);
-                    break;
-                case "range":
-                    h.RangeMult += 0.18f;
-                    break;
-                case "cd":
-                    h.CooldownMult = Mathf.Max(0.55f, h.CooldownMult * 0.84f);
-                    break;
-                case "hp":
-                    h.MaxHp += 30f;
-                    h.Hp = Mathf.Min(h.MaxHp, h.Hp + 55f);
-                    break;
-                case "speed":
-                    h.MoveSpeedMult += 0.12f;
-                    h.DamageMult += 0.12f;
-                    break;
-            }
-        }
-
-        AddCallout(h.Pos + new Vector2(0, -76), $"习得 · {opt.Title}", opt.Accent, 1.25f);
-        World.ShockRings.Add(new ShockRingVfx
-        {
-            Pos = h.Pos,
-            StartRadius = 18f,
-            EndRadius = 180f,
-            Age = 0f,
-            Duration = 0.34f,
-            Color = opt.Accent,
-            Width = 5f
-        });
-        World.PendingUpgrades.Clear();
-        World.EmitAudio("levelup");
     }
 
     public void Step(float rawDt, InputFrame input)
     {
+        if (World.ManualOpen) return;
+        if (Lab && Slow) rawDt *= .25f;
         float dt = Mathf.Min(rawDt, 0.05f);
         UpdateShake(dt);
 
-        if (World.GameOver || World.Victory || World.LevelUpOpen)
+        if (World.GameOver || World.Victory)
         {
-            UpdateVfxOnly(dt * (World.LevelUpOpen ? 0.15f : 0.65f));
+            UpdateVfxOnly(dt * 0.65f);
             UpdateCamera(rawDt);
             return;
         }
-
-        if (World.ManualOpen)
-            dt *= 0.06f;
 
         if (World.HitstopTimer > 0f)
         {
@@ -248,8 +180,9 @@ public sealed class CombatSimulation
 
         UpdateScheduled(dt);
         UpdateHero(dt, input);
+        UpdateFormation(dt);
         UpdateUltimate(dt);
-        UpdateHordeDirector(dt);
+        if (!Lab || Reinforcements) UpdateHordeDirector(dt);
         UpdateEnemies(dt);
         UpdateEnemyShots(dt);
         UpdateWaves(dt);
@@ -290,7 +223,8 @@ public sealed class CombatSimulation
 
     private void UpdateCamera(float dt)
     {
-        Vector2 lookAhead = World.Hero.AimDir * 58f + World.Hero.Vel * 0.12f;
+        // Automatic targeting must not pull the camera from side to side.
+        Vector2 lookAhead = World.Hero.AimDir * (AutoSlash ? 0f : 58f) + World.Hero.Vel * 0.12f;
         Vector2 target = World.Hero.Pos + lookAhead;
         float t = 1f - Mathf.Exp(-8.0f * dt);
         World.CameraPos = World.CameraPos.Lerp(target, t);
@@ -336,9 +270,15 @@ public sealed class CombatSimulation
         h.ComboResetTimer = Mathf.Max(0f, h.ComboResetTimer - dt);
         if (h.ComboResetTimer <= 0f) h.ComboStep = 0;
 
-        if (input.AimDir.LengthSquared() > 0.01f)
+        bool manualAim = input.LightHeld || World.LightBufferTimer > 0 || World.HeavyBufferTimer > 0 ||
+            World.FlyingBufferTimer > 0 || World.DashBufferTimer > 0;
+        bool autoReady = AutoSlash && !manualAim && h.AttackCooldown <= 0 && h.DashTimer <= 0;
+        var nearby = autoReady ? FindTarget(152f * h.RangeMult + 12f, true) : null;
+        if (nearby != null && nearby.Pos.DistanceSquaredTo(h.Pos) > .01f)
+            h.AimDir = (nearby.Pos - h.Pos).Normalized();
+        else if ((manualAim || !AutoSlash) && input.AimDir.LengthSquared() > 0.01f)
             h.AimDir = input.AimDir.Normalized();
-        else if (input.Move.LengthSquared() > 0.01f)
+        else if (h.AttackAnimTimer <= 0 && input.Move.LengthSquared() > 0.01f)
             h.AimDir = input.Move.Normalized();
 
         h.FacingAngle = Mathf.LerpAngle(h.FacingAngle, h.AimDir.Angle(), 1f - Mathf.Exp(-20f * dt));
@@ -356,7 +296,8 @@ public sealed class CombatSimulation
                 World.DashBufferTimer = 0f;
                 ExecuteDash(input.Move);
             }
-            if (World.FlyingBufferTimer > 0f && h.FlyingCooldown <= 0f)
+            if (h.FlyingCooldown <= 0f && (World.FlyingBufferTimer > 0f ||
+                (Assist && (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
             {
                 World.FlyingBufferTimer = 0f;
                 ExecuteFlyingSwords();
@@ -366,10 +307,10 @@ public sealed class CombatSimulation
                 World.HeavyBufferTimer = 0f;
                 ExecuteHeavySlash();
             }
-            if ((World.LightBufferTimer > 0f || input.LightHeld) && h.AttackCooldown <= 0f && h.DashTimer <= 0f)
+            if ((World.LightBufferTimer > 0f || input.LightHeld || nearby != null) && h.AttackCooldown <= 0f && h.DashTimer <= 0f)
             {
                 World.LightBufferTimer = 0f;
-                ExecuteLightSlash();
+                ExecuteLightSlash(nearby != null);
             }
         }
 
@@ -448,8 +389,9 @@ public sealed class CombatSimulation
         h.RibbonB.Update(headAnchor + new Vector2(3f, -1f), baseWind * 1.12f + new Vector2(-sway2 * 0.4f, sway2), dt);
     }
 
-    private void ExecuteLightSlash()
+    private void ExecuteLightSlash(bool automatic)
     {
+        Meter.Casts[(int)HitSource.Light]++;
         var h = World.Hero;
         var schools = World.Manual.GetAll(ActionSlot.Light);
         var primary = World.Manual.Primary(ActionSlot.Light);
@@ -469,8 +411,11 @@ public sealed class CombatSimulation
         h.Squash = isFinisher ? 1.30f : (step == 2 ? 1.18f : 1.12f);
 
         // Crisp body lunge forward into the swing
-        h.LungeTimer = isFinisher ? 0.11f : 0.075f;
-        h.LungeVel = h.AimDir * (isFinisher ? 390f : (step == 2 ? 270f : 210f));
+        if (!automatic)
+        {
+            h.LungeTimer = isFinisher ? 0.11f : 0.075f;
+            h.LungeVel = h.AimDir * (isFinisher ? 390f : (step == 2 ? 270f : 210f));
+        }
 
         float centerAngle = h.AimDir.Angle();
         float baseRadius = step switch { 0 => 144f, 1 => 154f, 2 => 162f, _ => 196f };
@@ -515,6 +460,7 @@ public sealed class CombatSimulation
 
         World.EmitAudio(isFinisher ? "slash_heavy" : "slash");
 
+        if (isFinisher) FinishCombo();
         int hits = ApplyArcDamage(
             h.Pos + h.AimDir * 14f,
             centerAngle,
@@ -573,8 +519,9 @@ public sealed class CombatSimulation
         }
     }
 
-    private void ExecuteHeavySlash()
+    private void ExecuteHeavySlash(bool followThrough = false)
     {
+        Meter.Casts[(int)HitSource.Heavy]++;
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Heavy);
         bool hasReturn = World.Manual.Has(ActionSlot.Heavy, SwordSchool.ReturnEdge);
@@ -582,13 +529,16 @@ public sealed class CombatSimulation
         bool hasLantern = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Lantern);
 
         h.HeavyCooldown = h.HeavyMaxCooldown * h.CooldownMult;
-        h.AttackCooldown = 0.24f;
-        h.AttackAnimDuration = 0.28f;
-        h.AttackAnimTimer = 0.28f;
-        h.LastSwingSign = -h.LastSwingSign;
-        h.Squash = 1.30f;
-        h.LungeTimer = 0.11f;
-        h.LungeVel = h.AimDir * 360f;
+        if (!followThrough)
+        {
+            h.AttackCooldown = 0.24f;
+            h.AttackAnimDuration = 0.28f;
+            h.AttackAnimTimer = 0.28f;
+            h.LastSwingSign = -h.LastSwingSign;
+            h.Squash = 1.30f;
+            h.LungeTimer = 0.11f;
+            h.LungeVel = h.AimDir * 360f;
+        }
 
         float angle = h.AimDir.Angle();
         World.Slashes.Add(new SlashArcVfx
@@ -653,6 +603,7 @@ public sealed class CombatSimulation
 
     private void ExecuteDash(Vector2 moveInput)
     {
+        Meter.Casts[(int)HitSource.Step]++;
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Dash);
         bool hasReturn = World.Manual.Has(ActionSlot.Dash, SwordSchool.ReturnEdge);
@@ -732,6 +683,7 @@ public sealed class CombatSimulation
 
     private void ExecuteFlyingSwords()
     {
+        Meter.Casts[(int)HitSource.Flying]++;
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Flying);
         bool hasReturn = World.Manual.Has(ActionSlot.Flying, SwordSchool.ReturnEdge);
@@ -777,6 +729,7 @@ public sealed class CombatSimulation
 
     private void ExecuteUltimate()
     {
+        Meter.Casts[(int)HitSource.Ult]++;
         var h = World.Hero;
         h.Intent = 0f;
         h.UltActiveTimer = 2.05f;
@@ -866,7 +819,7 @@ public sealed class CombatSimulation
                     if (e.Pos.DistanceSquaredTo(drop.TargetPos) <= (120f + e.Radius) * (120f + e.Radius))
                     {
                         Vector2 push = (e.Pos - drop.TargetPos).Normalized();
-                        DamageEnemy(e, 68f * h.DamageMult, push * 320f, Mathf.Pi * 0.5f, singleSchool, grantIntent: false, triggerChain: true);
+                        DamageEnemy(e, 68f * h.DamageMult, push * 320f, Mathf.Pi * 0.5f, singleSchool, grantIntent: false, triggerChain: true, source: HitSource.Ult);
                     }
                 }
             }
@@ -885,7 +838,7 @@ public sealed class CombatSimulation
         float knockback,
         IReadOnlyList<SwordSchool> schools,
         out int kills,
-        bool triggerChain = true)
+        bool triggerChain = true, HitSource source = HitSource.Light)
     {
         int hits = 0;
         kills = 0;
@@ -911,7 +864,7 @@ public sealed class CombatSimulation
             if (dist > 36f && angleDiff > halfArc) continue;
 
             Vector2 kbDir = dist > 0.01f ? toEnemy / dist : Vector2.FromAngle(centerAngle);
-            bool killed = DamageEnemy(e, damage, kbDir * knockback, centerAngle, schools, grantIntent: true, triggerChain: triggerChain);
+            bool killed = DamageEnemy(e, damage, kbDir * knockback, centerAngle, schools, grantIntent: true, triggerChain: triggerChain, source: source);
             hits++;
             if (killed) kills++;
         }
@@ -926,14 +879,15 @@ public sealed class CombatSimulation
         float impactAngle,
         IReadOnlyList<SwordSchool> schools,
         bool grantIntent,
-        bool triggerChain)
+        bool triggerChain, HitSource source = HitSource.Chain)
     {
-        if (e.Dead) return false;
+        if (e.Dead || e.Hp <= 0f) return false;
 
         bool isCrit = World.Rng.NextDouble() < World.Hero.CritChance;
         float finalDmg = isCrit ? damage * 1.55f : damage;
         SwordSchool primary = schools.Count > 0 ? schools[0] : SwordSchool.ReturnEdge;
 
+        Meter.Hit(source, e.Hp, finalDmg);
         e.Hp -= finalDmg;
         e.HitFlashTimer = 0.095f;
         e.Squash = 0.70f;
@@ -1124,100 +1078,19 @@ public sealed class CombatSimulation
                 h.Xp += orb.Value;
                 World.XpOrbs.RemoveAt(i);
                 World.EmitAudio("xp");
-                if (h.Xp >= h.XpToNext && !World.LevelUpOpen)
+                while (h.Xp >= h.XpToNext)
                 {
                     h.Xp -= h.XpToNext;
                     h.Level++;
                     h.XpToNext = Mathf.Round(h.XpToNext * 1.32f + 14f);
-                    GenerateUpgradeChoices();
-                    World.EmitAudio("levelup");
-                }
-            }
-        }
-    }
-
-    private void GenerateUpgradeChoices()
-    {
-        World.PendingUpgrades.Clear();
-        var pool = new List<UpgradeOption>();
-
-        // Gather all un-socketed (slot, school) cross-school combinations first!
-        SwordSchool[] schools = { SwordSchool.ReturnEdge, SwordSchool.Thunder, SwordSchool.Lantern };
-        for (int s = 0; s < 4; s++)
-        {
-            var slot = (ActionSlot)s;
-            for (int k = 0; k < 3; k++)
-            {
-                var sc = schools[k];
-                if (!World.Manual.Has(slot, sc))
-                {
-                    pool.Add(new UpgradeOption
+                    if (!Lab)
                     {
-                        Title = $"{SwordManual.SlotName(slot)}叠诀 · {SwordManual.SchoolName(sc)}",
-                        Subtitle = $"叠装到【{SwordManual.SlotName(slot)}】槽（不覆盖原有剑诀）",
-                        Description = SwordManual.EffectHint(slot, sc),
-                        Accent = SwordManual.SchoolPrimary(sc),
-                        TargetSlot = slot,
-                        TargetSchool = sc
-                    });
+                        Insight++;
+                        World.EmitAudio("levelup");
+                        AddCallout(h.Pos + Vector2.Up * 64, "悟道 +1   ·   Tab 参悟", new Color(.6f, 1f, .8f));
+                    }
                 }
             }
-        }
-
-        // Always include strong qualitative stat/feel relics in the pool
-        pool.Add(new UpgradeOption
-        {
-            Title = "剑魄淬锋",
-            Subtitle = "剑气强化",
-            Description = "全部剑招伤害 +24%，暴击率 +6%",
-            Accent = new Color(1.0f, 0.84f, 0.36f),
-            StatKey = "dmg"
-        });
-        pool.Add(new UpgradeOption
-        {
-            Title = "长风展弧",
-            Subtitle = "割草范围",
-            Description = "挥剑弧宽、剑波、火莲与雷印范围 +18%",
-            Accent = new Color(0.55f, 0.95f, 0.92f),
-            StatKey = "range"
-        });
-        pool.Add(new UpgradeOption
-        {
-            Title = "行云流水",
-            Subtitle = "流转提速",
-            Description = "重击、闪步与飞剑冷却缩短 16%",
-            Accent = new Color(0.72f, 0.62f, 1.0f),
-            StatKey = "cd"
-        });
-        pool.Add(new UpgradeOption
-        {
-            Title = "青莲养元",
-            Subtitle = "气血续航",
-            Description = "最大气血 +30，立即恢复 55 点气血",
-            Accent = new Color(1.0f, 0.45f, 0.32f),
-            StatKey = "hp"
-        });
-
-        // Pick 3 distinct options, prioritizing at least 2 multi-school socket cards when available
-        var slotCards = pool.FindAll(o => o.TargetSlot.HasValue);
-        var statCards = pool.FindAll(o => !o.TargetSlot.HasValue);
-        Shuffle(slotCards);
-        Shuffle(statCards);
-
-        for (int i = 0; i < slotCards.Count && World.PendingUpgrades.Count < 2; i++)
-            World.PendingUpgrades.Add(slotCards[i]);
-        for (int i = 0; i < statCards.Count && World.PendingUpgrades.Count < 3; i++)
-            World.PendingUpgrades.Add(statCards[i]);
-        for (int i = 2; i < slotCards.Count && World.PendingUpgrades.Count < 3; i++)
-            World.PendingUpgrades.Add(slotCards[i]);
-    }
-
-    private void Shuffle<T>(List<T> list)
-    {
-        for (int i = list.Count - 1; i > 0; i--)
-        {
-            int j = World.Rng.Next(i + 1);
-            (list[i], list[j]) = (list[j], list[i]);
         }
     }
 
@@ -1307,7 +1180,7 @@ public sealed class CombatSimulation
             if (e.Pos.DistanceSquaredTo(mine.Pos) <= (mine.Radius + e.Radius) * (mine.Radius + e.Radius))
             {
                 Vector2 dir = (e.Pos - mine.Pos).Normalized();
-                DamageEnemy(e, mine.Damage, dir * 280f, dir.Angle(), thunderOnly, grantIntent: true, triggerChain: false);
+                DamageEnemy(e, mine.Damage, dir * 280f, dir.Angle(), thunderOnly, grantIntent: true, triggerChain: false, source: HitSource.Step);
             }
         }
 
@@ -1400,7 +1273,7 @@ public sealed class CombatSimulation
                 if (e.Pos.DistanceSquaredTo(w.Pos) <= (w.Radius * 0.72f + e.Radius) * (w.Radius * 0.72f + e.Radius))
                 {
                     w.HitIds.Add(e.Id);
-                    DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), list, grantIntent: true, triggerChain: true);
+                    DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), list, grantIntent: true, triggerChain: true, source: HitSource.Heavy);
                 }
             }
 
@@ -1454,7 +1327,7 @@ public sealed class CombatSimulation
                 {
                     sw.HitIds.Add(e.Id);
                     sw.PiercesLeft--;
-                    DamageEnemy(e, sw.Damage, sw.Vel.Normalized() * 170f, sw.Angle, list, grantIntent: true, triggerChain: sw.HasThunder);
+                    DamageEnemy(e, sw.Damage, sw.Vel.Normalized() * 170f, sw.Angle, list, grantIntent: true, triggerChain: sw.HasThunder, source: HitSource.Flying);
                     if (sw.HasLantern)
                         TriggerLotusExplosion(e.Pos, 88f * World.Hero.RangeMult, 24f * World.Hero.DamageMult);
                     World.EmitAudio("hit");
@@ -1544,7 +1417,7 @@ public sealed class CombatSimulation
                 var list = new List<SwordSchool> { SwordSchool.ReturnEdge };
                 if (echo.HasThunder) list.Add(SwordSchool.Thunder);
                 if (echo.HasLantern) list.Add(SwordSchool.Lantern);
-                ApplyArcDamage(echo.Pos, echo.FacingAngle, Mathf.DegToRad(280f), rad + 12f, 44f * World.Hero.DamageMult, 240f, list, out _, triggerChain: echo.HasThunder);
+                ApplyArcDamage(echo.Pos, echo.FacingAngle, Mathf.DegToRad(280f), rad + 12f, 44f * World.Hero.DamageMult, 240f, list, out _, triggerChain: echo.HasThunder, source: HitSource.Step);
             }
             if (echo.Age >= echo.Duration) World.ShadowEchoes.RemoveAt(i);
         }
@@ -1553,7 +1426,7 @@ public sealed class CombatSimulation
     private void UpdateHordeDirector(float dt)
     {
         // Trigger Boss at KillsToBoss!
-        if (!World.BossSpawned && World.KillCount >= World.KillsToBoss)
+        if (!Lab && !World.BossSpawned && World.KillCount >= World.KillsToBoss)
             SpawnBoss();
 
         World.SurgePhase += dt;
@@ -1590,6 +1463,7 @@ public sealed class CombatSimulation
             Speed = 142f,
             AttackCooldown = 1.6f
         };
+        Meter.Spawned++;
         World.Enemies.Add(boss);
         World.ActiveBoss = boss;
         World.ShockRings.Add(new ShockRingVfx
@@ -1628,6 +1502,7 @@ public sealed class CombatSimulation
             if (includeBrute && i == 0) kind = EnemyKind.Brute;
             else if (includeCharger && i % 4 == 1) kind = EnemyKind.Charger;
 
+            Meter.Spawned++;
             World.Enemies.Add(CreateEnemy(kind, pos));
         }
     }
@@ -1903,6 +1778,8 @@ public sealed class CombatSimulation
         var h = World.Hero;
         if (h.InvulnTimer > 0f || World.GameOver || World.Victory) return;
 
+        if (Lab && Invincible) return;
+        Meter.Taken += Mathf.Min(h.Hp, amount);
         h.Hp = Mathf.Max(0f, h.Hp - amount);
         h.InvulnTimer = 0.55f;
         h.HurtFlashTimer = 0.20f;
@@ -1988,15 +1865,15 @@ public sealed class CombatSimulation
 
         for (int i = 0; i < count; i++)
         {
-            float a = (float)(World.Rng.NextDouble() * Math.PI * 2.0);
-            float spd = speed * (0.4f + (float)World.Rng.NextDouble() * 0.85f);
+            float a = (float)(_fx.NextDouble() * Math.PI * 2.0);
+            float spd = speed * (0.4f + (float)_fx.NextDouble() * 0.85f);
             World.Particles.Add(new InkParticle
             {
                 Pos = pos,
                 Vel = Vector2.FromAngle(a) * spd,
-                Size = additive ? (3.5f + (float)World.Rng.NextDouble() * 4.5f) : (4.5f + (float)World.Rng.NextDouble() * 6.5f),
+                Size = additive ? (3.5f + (float)_fx.NextDouble() * 4.5f) : (4.5f + (float)_fx.NextDouble() * 6.5f),
                 Age = 0f,
-                Duration = 0.22f + (float)World.Rng.NextDouble() * 0.24f,
+                Duration = 0.22f + (float)_fx.NextDouble() * 0.24f,
                 Color = color,
                 Additive = additive,
                 Elongated = additive

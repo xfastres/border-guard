@@ -35,6 +35,10 @@ public partial class InkAudio : Node
         _streams["step"] = BuildFootstep(0.055f);
         _streams["xp"] = BuildChime(0.10f, 1180f, 1560f);
         _streams["levelup"] = BuildLevelUpGong(0.55f);
+        _streams["array"] = BuildChime(.42f, 740f, 1108f);
+        _streams["net"] = BuildThunder(.44f);
+        _streams["garden"] = BuildWhoosh(.62f, 620f, 92f, .74f);
+        _streams["fault"] = BuildHeavyBoom(.24f);
         _streams["boss"] = BuildBossHorn(0.85f);
     }
 

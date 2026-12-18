@@ -130,22 +130,11 @@ public sealed class SwordManual
         (ActionSlot.Dash, SwordSchool.ReturnEdge) => "留白衣残影延迟挥斩（可引爆雷印！）",
         (ActionSlot.Dash, SwordSchool.Thunder) => "闪步沿途布下三枚鸣雷雷印",
         (ActionSlot.Dash, SwordSchool.Lantern) => "破围留赤焰火圈，焚敌并缓回气血",
-        (ActionSlot.Flying, SwordSchool.ReturnEdge) => "飞剑翻倍化作八道青虹穿刺",
+        (ActionSlot.Flying, SwordSchool.ReturnEdge) => "八道青虹穿刺",
         (ActionSlot.Flying, SwordSchool.Thunder) => "飞剑命中触发链式落雷传导",
         (ActionSlot.Flying, SwordSchool.Lantern) => "飞剑爆裂为赤焰火莲范围清怪",
         _ => ""
     };
-}
-
-public sealed class UpgradeOption
-{
-    public string Title = "";
-    public string Subtitle = "";
-    public string Description = "";
-    public Color Accent = Colors.White;
-    public ActionSlot? TargetSlot;
-    public SwordSchool? TargetSchool;
-    public string StatKey = ""; // "dmg", "range", "cd", "hp", "speed"
 }
 
 public sealed class RibbonChain
@@ -514,9 +503,7 @@ public sealed class CombatWorld
     public List<ShockRingVfx> ShockRings { get; } = new(48);
     public List<FloatingCallout> Callouts { get; } = new(64);
 
-    // Level-up choices
-    public List<UpgradeOption> PendingUpgrades { get; } = new(3);
-    public bool LevelUpOpen => PendingUpgrades.Count > 0;
+    public Formation? Form;
 
     // Boss tracking
     public EnemyState? ActiveBoss;
@@ -539,7 +526,7 @@ public sealed class CombatWorld
     public bool ManualOpen;
     public bool LowVfx;
     public bool GameOver;
-    public Random Rng { get; } = new(20261217);
+    public Random Rng { get; internal set; } = new(20261217);
 
     // Input buffer flags
     public float LightBufferTimer;
