@@ -186,6 +186,7 @@ public partial class InkHud : CanvasLayer
         {
             AnchorLeft = 1f,
             AnchorRight = 1f,
+            GrowHorizontal = Control.GrowDirection.Begin, // Dynamic hints grow inward, preserving the edge gutter.
             OffsetLeft = -332,
             OffsetRight = -20,
             OffsetTop = 18,
