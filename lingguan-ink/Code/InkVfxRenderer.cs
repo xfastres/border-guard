@@ -252,6 +252,26 @@ public partial class InkVfxRenderer : Node2D
 
     private void DrawCrescentWave(WaveProjectile w)
     {
+        if (w.Cyclone)
+        {
+            float spin = w.Age * 12f + w.Dir.Angle();
+            float opacity = Mathf.Clamp((w.Duration - w.Age) * 7f, 0f, 1f);
+            Color ink = SwordManual.SchoolPrimary(w.School);
+            for (int layer = 0; layer < (_world.LowVfx ? 2 : 4); layer++)
+            {
+                float r = w.RotorRadius * (1f - .19f * layer);
+                float start = spin - layer * 1.12f;
+                var center = w.Pos + Vector2.FromAngle(start) * (r * .075f);
+                for (int arm = 0; arm < 2; arm++, start += Mathf.Pi)
+                {
+                    DrawTaperedArcPolygon(center, r, 18f, start, start + 2.65f,
+                        new Color(ink.R, ink.G, ink.B, opacity * .48f), r * .76f);
+                    DrawArc(center, r, start + 1.05f, start + 2.6f, 24,
+                        new Color(.88f, 1f, 1f, opacity * .85f), 2.6f, true);
+                }
+            }
+            return;
+        }
         float life = 1f - w.Age / w.Duration;
         float angle = w.Dir.Angle();
         Color outer = SwordManual.SchoolPrimary(w.School);

@@ -22,6 +22,22 @@ internal static class InkAutoChecks
     private static bool Left(Vector2 p) => p.X<0;
     private static void AttackChoices()
     {
+        var melee=Room(); melee.AutoSlash=true; melee.AutoHeavy=false;
+        var close=Foe(melee,Vector2.Right*100);
+        Foe(melee,Vector2.Right*380);
+        melee.Step(Dt,default);
+        Check(Cast(melee,HitSource.Light)==1 && Cast(melee,HitSource.Flying)==0,"opening slash stolen");
+        Ticks(melee,22);
+        Check(Cast(melee,HitSource.Flying)==1,"no flank cover after light");
+        var wind=Room(); wind.Assist=false;
+        var small=Foe(wind,Vector2.Right*92);
+        wind.World.Hero.ComboStep=2; wind.World.Hero.ComboResetTimer=.8f;
+        wind.Step(Dt,new InputFrame { HeavyPressed=true,AimDir=Vector2.Right });
+        float initial=small.Hp;
+        Ticks(wind,32);
+        Check(initial<10000 && small.Hp<initial && small.Pos.X>120 && wind.World.Waves[0].Cyclone,"travelling vortex must carry and tick");
+        wind.Step(Dt,new InputFrame { HeavyPressed=true,AimDir=Vector2.Right });
+        Check(Cast(wind,HitSource.Heavy)==2,"second manual heavy blocked after recovery");
         var defaults=new CombatSimulation(); defaults.Reset();
         Check(defaults.AutoSlash && defaults.AutoHeavy && defaults.AutoFlying && !defaults.AutoDash && !defaults.AutoUltimate,
             "wrong five-skill defaults");

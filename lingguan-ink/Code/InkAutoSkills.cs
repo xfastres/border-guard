@@ -61,7 +61,7 @@ public sealed partial class CombatSimulation
         Vector2 old=h.AimDir;
         if(offset.LengthSquared()>.01f) h.AimDir=offset.Normalized();
         if(AutoFlying && h.FlyingCooldown<=0f) ExecuteFlyingSwords(automatic:true);
-        if(AutoHeavy && h.HeavyCooldown<=0f && h.AttackCooldown<=0f && offset.LengthSquared()<=350f*350f)
+        if(AutoHeavy && h.AssistHeavyWait<=0f && h.HeavyCooldown<=0f && h.AttackCooldown<=0f && offset.LengthSquared()<=350f*350f)
             ExecuteHeavySlash(independent:true);
         h.AimDir=old;
     }

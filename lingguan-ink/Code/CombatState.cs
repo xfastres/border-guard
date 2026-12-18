@@ -212,7 +212,9 @@ public sealed class HeroState
     public float CrouchOffset = 0f; // Running/swinging center-of-gravity drop
 
     public float HeavyCooldown = 0f;
-    public float HeavyMaxCooldown = 2.2f;
+    public const float HeavyRecovery = 0.28f;
+    public float HeavyMaxCooldown = HeavyRecovery;
+    public float AssistHeavyWait, AssistFlightWindow;
     public float DashCooldown = 0f;
     public float DashMaxCooldown = 0.92f;
     public float DashTimer = 0f;
@@ -375,6 +377,9 @@ public sealed class SlashArcVfx
 
 public sealed class WaveProjectile
 {
+    public bool Cyclone;
+    public int Pulse;
+    public float RotorRadius => Radius * Mathf.Lerp(1f, 0.64f, Mathf.Min(1f, Age / 0.32f));
     internal Volley Volley = null!;
     public Vector2 Pos;
     public Vector2 Dir;
@@ -393,6 +398,7 @@ public sealed class WaveProjectile
 
 public sealed class FlyingSwordState
 {
+    public bool CoverFlank;
     internal Volley Volley = null!;
     public Vector2 Pos;
     public Vector2 Vel;

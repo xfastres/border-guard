@@ -554,7 +554,7 @@ public partial class InkHud : CanvasLayer
         Span<float> cdRatios = stackalloc float[]
         {
             0f,
-            Mathf.Clamp(h.HeavyCooldown / (h.HeavyMaxCooldown * h.CooldownMult), 0f, 1f),
+            0f,
             Mathf.Clamp(h.DashCooldown / (h.DashMaxCooldown * h.CooldownMult), 0f, 1f),
             Mathf.Clamp(h.FlyingCooldown / (h.FlyingMaxCooldown * h.CooldownMult), 0f, 1f),
             ultReady ? 0f : (1f - intentPct)
@@ -571,9 +571,9 @@ public partial class InkHud : CanvasLayer
             _slotSchoolLabels[i].Text = i switch
             {
                 0 => w.Manual.FormatSlotSchools(ActionSlot.Light),
-                1 when cdRatios[i] <= 0f => h.ComboStep switch
+                1 => h.ComboStep switch
                 {
-                    1 => "一式 · 追风", 2 => "二式 · 回天", 3 => "三式 · 裂空", _ => "破岳"
+                    1 => "一式 · 追风", 2 => "二式 · 卷风", 3 => "三式 · 裂空", _ => "破岳"
                 },
                 4 => ultReady ? "就绪" : $"{intentShown}%",
                 _ when cdRatios[i] <= 0f => "就绪",

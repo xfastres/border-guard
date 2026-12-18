@@ -78,7 +78,7 @@ internal static class InkSmoke
             Simulate(chain, 1);
             Check(fighter.ComboStep == 0 && fighter.HeavyCooldown > 0 && chain.World.Waves.Count > 0, "spend chain " + count);
             var speed = chain.World.Waves[0].Speed;
-            Check(speed == (count switch { 1 => 1120f, 2 => 0f, 3 => 1260f, _ => 880f }), "heavy path " + count);
+            Check(speed == (count switch { 1 => 1120f, 2 => 365f, 3 => 1260f, _ => 880f }), "heavy path " + count);
             Check((behind.Hp < 50000) == (count == 2), "rear contact " + count);
         }
         GD.Print("INK HEAVY LINKS PASS");

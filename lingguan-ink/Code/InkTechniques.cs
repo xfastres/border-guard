@@ -388,7 +388,7 @@ public sealed partial class CombatSimulation
             World.EmitAudio("array");
             AddCallout(h.Pos + Vector2.Up * 94, Formation.Name(kind), new Color(1f,.9f,.63f), 1.1f);
         }
-        if (AutoHeavy && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
+        if (AutoHeavy && h.AssistHeavyWait <= 0f && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
     }
 
     private static readonly SwordSchool[] Pure = Array.Empty<SwordSchool>();

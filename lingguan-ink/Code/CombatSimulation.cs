@@ -133,7 +133,7 @@ public sealed partial class CombatSimulation
         h.AttackCooldown = 0f;
         h.AttackAnimTimer = 0f;
         h.ActiveSwing = null;
-        h.HeavyCooldown = 0f;
+        h.HeavyCooldown = h.AssistHeavyWait = h.AssistFlightWindow = 0f;
         h.DashCooldown = 0f;
         h.DashTimer = 0f;
         h.InvulnTimer = 0f;
@@ -479,6 +479,8 @@ public sealed partial class CombatSimulation
         h.BreathPhase += dt * 3.1f;
         h.AttackCooldown = Mathf.Max(0f, h.AttackCooldown - dt);
         h.AttackAnimTimer = Mathf.Max(0f, h.AttackAnimTimer - dt);
+        h.AssistHeavyWait = Mathf.Max(0f, h.AssistHeavyWait - dt);
+        h.AssistFlightWindow = Mathf.Max(0f, h.AssistFlightWindow - dt);
         h.HeavyCooldown = Mathf.Max(0f, h.HeavyCooldown - dt);
         h.DashCooldown = Mathf.Max(0f, h.DashCooldown - dt);
         h.FlyingCooldown = Mathf.Max(0f, h.FlyingCooldown - dt);
@@ -521,7 +523,7 @@ public sealed partial class CombatSimulation
             if (forming && FindTarget(510f) != null) _reserveTime += dt;
             if (h.FlyingCooldown <= 0f && (World.FlyingBufferTimer > 0f ||
                 (AutoFlying && !forming && World.Form == null &&
-                 (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
+                 (AutoSlash || input.LightHeld || input.LightPressed) && CanCoverFlank(h))))
             {
                 bool automatic = World.FlyingBufferTimer <= 0f;
                 if (!automatic && _bufFlying.LengthSquared() > 0.01f) h.AimDir = _bufFlying;
@@ -722,7 +724,11 @@ public sealed partial class CombatSimulation
             out int kills,
             automatic: automatic);
 
-        if (hits > 0) OnInkCast(ActionSlot.Light, swingDir, automatic);
+        if (hits > 0)
+        {
+            h.AssistFlightWindow = 0.72f;
+            OnInkCast(ActionSlot.Light, swingDir, automatic);
+        }
         if (hits == 0) Meter.LightMisses++;
         if (hits > 0)
         {
@@ -790,10 +796,11 @@ public sealed partial class CombatSimulation
         bool hasThunder = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Thunder);
         bool hasLantern = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Lantern);
 
-        h.HeavyCooldown = h.HeavyMaxCooldown * h.CooldownMult;
+        h.HeavyCooldown = HeroState.HeavyRecovery;
+        h.AssistHeavyWait = 2.2f * h.CooldownMult;
         if (!followThrough)
         {
-            h.AttackCooldown = 0.24f;
+            h.AttackCooldown = HeroState.HeavyRecovery;
             h.AttackAnimDuration = 0.28f;
             h.AttackAnimTimer = 0.28f;
             h.LastSwingSign = -h.LastSwingSign;
@@ -836,9 +843,12 @@ public sealed partial class CombatSimulation
         float dmg = 72f * h.DamageMult;
         float rad = (hasLantern ? 142f : 128f) * h.RangeMult;
 
-        var volley = new Volley(hasReturn ? 2 : 1);
+        var volley = new Volley(sweep ? 1 : hasReturn ? 2 : 1);
         int firstWave = World.Waves.Count;
-        if (hasReturn)
+        if (sweep)
+            SpawnCrescentWave(volley, h.Pos, h.AimDir, primary, hasThunder, hasLantern,
+                dmg * (hasReturn ? 0.32f : 0.25f), 185f * h.RangeMult, automatic);
+        else if (hasReturn)
         {
             SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, automatic);
             SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, automatic);
@@ -857,9 +867,8 @@ public sealed partial class CombatSimulation
                 case 1: // Chase: short cutting path along the lunge.
                     wave.Speed = 1120f; wave.Duration = 0.22f; wave.Radius *= 0.84f;
                     break;
-                case 2: // Sweep: strike around the cast origin, including behind the hero.
-                    wave.Pos = h.Pos; wave.Speed = 0f; wave.Duration = 0.14f;
-                    wave.Radius = 185f * h.RangeMult / 0.72f;
+                case 2: // One travelling vortex, including the return school.
+                    wave.Cyclone = true; wave.Speed = 365f; wave.Duration = 1.08f;
                     break;
                 case 3: // Rift: longer and wider piercing crescent.
                     wave.Speed = 1260f; wave.Duration = 0.82f; wave.Radius *= 1.3f;
@@ -977,6 +986,17 @@ public sealed partial class CombatSimulation
         }
     }
 
+    private static bool OuterTarget(EnemyState e, HeroState h) =>
+        e.Kind == EnemyKind.Boss || e.Pos.DistanceSquaredTo(h.Pos) > Mathf.Pow(176f * h.RangeMult + e.Radius, 2);
+
+    private bool CanCoverFlank(HeroState h)
+    {
+        if (h.AssistFlightWindow <= 0f || h.AssistFlightWindow > 0.57f) return false;
+        foreach (var e in World.Enemies)
+            if (!e.Dead && OuterTarget(e,h) && e.Pos.DistanceSquaredTo(h.Pos) <= 510f * 510f) return true;
+        return false;
+    }
+
     private void ExecuteFlyingSwords(bool automatic)
     {
         Meter.Cast(HitSource.Flying, automatic);
@@ -987,7 +1007,8 @@ public sealed partial class CombatSimulation
         bool hasLantern = World.Manual.Has(ActionSlot.Flying, SwordSchool.Lantern);
 
         h.FlyingCooldown = h.FlyingMaxCooldown * h.CooldownMult;
-        int count = hasReturn ? 8 : 5;
+        bool flank = automatic && AutoSlash;
+        int count = flank ? (hasReturn ? 4 : 3) : (hasReturn ? 8 : 5);
         OnInkCast(ActionSlot.Flying, h.AimDir, automatic);
 
         World.EmitAudio("flying");
@@ -1016,7 +1037,8 @@ public sealed partial class CombatSimulation
                 Age = 0f,
                 Duration = 1.2f,
                 Damage = (hasReturn ? 28f : 36f) * h.DamageMult,
-                PiercesLeft = hasReturn ? 4 : 3,
+                CoverFlank = flank,
+                PiercesLeft = flank ? 1 : (hasReturn ? 4 : 3),
                 School = primary,
                 HasThunder = hasThunder,
                 HasLantern = hasLantern,
@@ -1618,6 +1640,28 @@ public sealed partial class CombatSimulation
         });
     }
 
+    private void AdvanceCyclone(WaveProjectile w, float dt)
+    {
+        // A pulse may damage many times, but each foe grants on-hit bonuses only once.
+        bool pulse = w.Age >= w.Pulse * 0.18f && w.Pulse < 6;
+        if (pulse) w.Pulse++;
+        float radius = w.RotorRadius;
+        foreach (var e in World.Enemies)
+        {
+            var inward = w.Pos - e.Pos;
+            if (e.Dead || inward.LengthSquared() > (radius + e.Radius) * (radius + e.Radius)) continue;
+            if (e.Kind == EnemyKind.Wisp && e.TelegraphTimer <= 0f)
+            {
+                var drift = w.Dir * w.Speed + inward.LimitLength(62f) * 7f + inward.Orthogonal().LimitLength(58f) * 6f;
+                e.KnockbackVel = e.KnockbackVel.Lerp(drift, 1f - Mathf.Exp(-28f * dt));
+            }
+            if (!pulse) continue;
+            bool first = w.HitIds.Add(e.Id);
+            DamageEnemy(e, w.Damage, Vector2.Zero, w.Dir.Angle(), _waveSchools,
+                grantIntent: first, triggerChain: first, source: HitSource.Heavy, automatic: w.Automatic);
+        }
+    }
+
     private void UpdateWaves(float dt)
     {
         for (int i = World.Waves.Count - 1; i >= 0; i--)
@@ -1629,7 +1673,7 @@ public sealed partial class CombatSimulation
 
             if (w.TrailSpawnTimer <= 0f)
             {
-                w.TrailSpawnTimer = 0.08f;
+                w.TrailSpawnTimer = w.Cyclone ? 0.36f : 0.08f;
                 SpawnBurstParticles(w.Pos, SwordManual.SchoolPrimary(w.School), 2, 110f, additive: true);
                 if (w.HasLantern)
                 {
@@ -1662,7 +1706,8 @@ public sealed partial class CombatSimulation
             if (w.HasThunder && !_waveSchools.Contains(SwordSchool.Thunder)) _waveSchools.Add(SwordSchool.Thunder);
             if (w.HasLantern && !_waveSchools.Contains(SwordSchool.Lantern)) _waveSchools.Add(SwordSchool.Lantern);
 
-            for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
+            if (w.Cyclone) AdvanceCyclone(w, dt);
+            else for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
             {
                 var e = World.Enemies[eIdx];
                 if (e.Dead || w.HitIds.Contains(e.Id)) continue;
@@ -1670,7 +1715,7 @@ public sealed partial class CombatSimulation
                 {
                     int seen = w.HitIds.Count;
                     w.HitIds.Add(e.Id);
-                    var push = w.Speed == 0f ? (e.Pos - w.Pos).Normalized() : w.Dir;
+                    var push = w.Dir;
                     DamageEnemy(e, w.Damage, push * 390f, push.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic);
                     if (seen == 0 && !_presentationCrit) World.EmitAudio("hit_heavy");
                 }
@@ -1696,7 +1741,7 @@ public sealed partial class CombatSimulation
             for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
             {
                 var e = World.Enemies[eIdx];
-                if (e.Dead || sw.HitIds.Contains(e.Id)) continue;
+                if (e.Dead || sw.HitIds.Contains(e.Id) || (sw.CoverFlank && !OuterTarget(e, World.Hero))) continue;
                 float dSq = e.Pos.DistanceSquaredTo(sw.Pos);
                 if (dSq < bestDistSq)
                 {
@@ -1725,7 +1770,7 @@ public sealed partial class CombatSimulation
             for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
             {
                 var e = World.Enemies[eIdx];
-                if (e.Dead || sw.HitIds.Contains(e.Id)) continue;
+                if (e.Dead || sw.HitIds.Contains(e.Id) || (sw.CoverFlank && !OuterTarget(e, World.Hero))) continue;
                 if (e.Pos.DistanceSquaredTo(sw.Pos) <= (24f + e.Radius) * (24f + e.Radius))
                 {
                     int seen = sw.HitIds.Count;
