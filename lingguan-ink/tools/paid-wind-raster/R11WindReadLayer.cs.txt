@@ -12,15 +12,21 @@ public partial class R11WindReadLayer : Node2D
     private struct Coil
     {
         internal Vector2 Pos,Dir;
-        internal float Phase,Radius;
+        internal float Phase;
         internal int Count;
     }
     private readonly record struct Foot(Vector2 Pos,Vector2 Delta,float Born,bool Fatal);
     private readonly Dictionary<Volley,Coil> _coils=new(4);
     private readonly Dictionary<int,Foot> _feet=new(16);
     private readonly List<int> _expired=new(16);
-    internal const int R18OuterSamples=13,R18InnerSamples=10;
-    private readonly Vector2[] _line=new Vector2[13], _outer=new Vector2[R18OuterSamples], _inner=new Vector2[R18InnerSamples];
+    internal readonly record struct RibbonQuad(Vector2 A,Vector2 B,Vector2 C,Vector2 D,
+        float Depth,float Pressure,int Band)
+    {
+        internal float Area=>Mathf.Abs((B-A).Cross(D-A)+(D-C).Cross(B-C))*.5f;
+    }
+    private readonly List<RibbonQuad> _paper=new(22);
+    private readonly Vector2[] _ink=new Vector2[4];
+    private readonly Color[] _pigment=new Color[4];
     private CombatSimulation? _sim;
     internal bool Paint { get; set; }
     internal int LivingReceipts { get; private set; }
@@ -77,59 +83,62 @@ public partial class R11WindReadLayer : Node2D
             if(!_sim.R11IsWind(w)||w.Duration<=0 || w.Age>=w.Duration || w.Volley==null)continue;
             _coils.TryGetValue(w.Volley,out var q);
             q.Pos+=w.Pos;q.Dir+=w.Dir;q.Phase+=w.Age/w.Duration;
-            // Use the actual current wave radius. The brush is NOT its damage border.
-            q.Radius=Mathf.Max(q.Radius,w.Radius*.72f);
             q.Count++;_coils[w.Volley]=q;
             active++;center+=w.Pos;
         }
         return new(active,_coils.Count,LivingReceipts,FatalReceipts,active>0?center/active:Vector2.Zero);
     }
 
-    // Render and both test arms use the same stroke centreline. The initial cast mark is the
-    // existing anchored hook; after leaving the blade it develops one long, open advancing spine.
-    internal static Vector2 R15PrimaryPoint(Vector2 center,Vector2 forward,float phase,float size,float u)
+    // Two finite, shaded, depth-sorted paper ribbons, NOT a projectile reach outline.
+    internal static void R19Ribbons(Vector2 center,Vector2 forward,float commonRadius,float phase,List<RibbonQuad> outQuads)
     {
-        Vector2 side=forward.Orthogonal();
-        float launchAngle=1.1f+5.7f*phase+2.12f*u;
-        float launchRadius=size*Mathf.Lerp(.27f,1f,u);
-        Vector2 launch=center+forward*(Mathf.Cos(launchAngle)*launchRadius*.72f-(1f-u)*9f)
-            +side*(Mathf.Sin(launchAngle)*launchRadius*.84f);
-        if(phase<=.095f)return launch;
-        float bend=2.95f+u*5.45f+.48f*Mathf.Sin(5f*phase);
-        float bloom=Mathf.SmoothStep(.12f,.88f,u);
-        Vector2 traveling=center+forward*(size*(-1.36f+2.34f*u+.33f*Mathf.Cos(bend)*bloom))
-            +side*(size*(Mathf.Sin(bend)*(.18f+.49f*bloom)+.08f*(u-.5f)));
-        return launch.Lerp(traveling,Mathf.SmoothStep(.095f,.183f,phase));
-    }
-
-    internal static float R18Open(float phase)=>Mathf.SmoothStep(.172f,.229f,phase);
-    internal static float R18Angle(float phase)=>Mathf.Lerp(2.70f,4.50f,R18Open(phase));
-    internal static float R18Seam(float phase)=>.92f+.15f*Mathf.Sin(7f*phase);
-
-    internal static Vector2 R18BandPoint(Vector2 anchor,Vector2 tangent,float size,float phase,float u,bool inner)
-    {
-        var inward=tangent.Orthogonal();
-        float open=R18Open(phase), angle=R18Angle(phase);
-        float rx=size*Mathf.Lerp(.34f,.51f,open),ry=size*Mathf.Lerp(.20f,.307f,open);
-        float theta=inner?Mathf.Lerp(R18Seam(phase),angle-.17f,u):angle*u;
-        // Both bands share one eye and the inner band branches from the outer stroke itself.
-        float inset=inner?Mathf.Lerp(1f,.66f,Mathf.SmoothStep(.03f,.86f,u)):1f;
-        var eye=anchor+inward*ry;
-        return eye+(tangent*(Mathf.Sin(theta)*rx)-inward*(Mathf.Cos(theta)*ry))*inset;
-    }
-
-    private void DrawR18Band(Vector2[] points,float alpha,bool small)
-    {
-        if(alpha<=0)return;
-        for(int i=0;i<points.Length-1;i++)
+        outQuads.Clear();
+        if(commonRadius<28f||!center.IsFinite()||!forward.IsFinite()||forward.LengthSquared()<.9f)return;
+        Vector2 cross=forward.Orthogonal();
+        float length=Mathf.Min(47f,commonRadius*.39f);
+        float girth=Mathf.Min(31f,commonRadius*.30f);
+        const int cuts=10;
+        for(int band=0;band<2;band++)
         {
-            float u=(i+.5f)/(points.Length-1);
-            float weight=Mathf.Sin(Mathf.Pi*u)*.76f+.24f;
-            float width=Mathf.Lerp(small?1.0f:1.6f,small?3.2f:4.8f,weight);
-            var paper=new Color(.80f+.115f*weight,.833f+.092f*weight,.802f+.107f*weight,
-                alpha*Mathf.Lerp(.44f,1f,weight));
-            DrawLine(points[i],points[i+1],paper,width,true);
+            float bank=band==0?-1f:1f;
+            (Vector2 lo,Vector2 hi,float d,float pressure) At(float u)
+            {
+                float bow=Mathf.Sin(Mathf.Pi*u);
+                float theta=.64f+phase*6.4f+band*Mathf.Pi+(u-.5f)*2.72f;
+                float depth=Mathf.Cos(theta);
+                float breath=Mathf.Sin(theta)*girth;
+                float aperture=girth*(.27f+.59f*bow);
+                float x=(2f*u-1f)*length + bank*length*.11f + .11f*breath;
+                float y=bank*aperture+breath*(.13f+.14f*bow);
+                float height=girth*(.14f+.20f*(depth+1f)*.5f);
+                Vector2 p=forward*x+cross*y+Vector2.Up*height;
+                float halfWidth=girth*(.050f+.165f*Mathf.Pow(Mathf.Max(0f,bow),.70f));
+                Vector2 normal=(cross+forward*(bank*.16f*depth)).Normalized()*halfWidth;
+                // Safe common circle only. A divergent volley never paints beyond its physical union.
+                float cap=commonRadius*.66f;
+                return (center+(p-normal).LimitLength(cap),center+(p+normal).LimitLength(cap),depth,bow);
+            }
+            var before=At(0);
+            for(int i=0;i<cuts;i++)
+            {
+                var after=At((i+1f)/cuts);
+                outQuads.Add(new(before.lo,before.hi,after.hi,after.lo,(before.d+after.d)*.5f,
+                    (before.pressure+after.pressure)*.5f,band));
+                before=after;
+            }
         }
+    }
+
+    private void PaintRibbon(RibbonQuad patch,float strength)
+    {
+        float near=Mathf.SmoothStep(-.82f,.77f,patch.Depth);
+        // Pigment shading, never additive. The visible lip has material; the underside stays muted.
+        var shade=new Color(.39f+.42f*near,.461f+.352f*near,.479f+.303f*near,
+            strength*Mathf.Lerp(.24f,.73f,near)*Mathf.Lerp(.29f,1f,patch.Pressure));
+        var underside=new Color(shade.R*.79f,shade.G*.81f,shade.B*.84f,shade.A*.53f);
+        _ink[0]=patch.A; _ink[1]=patch.B; _ink[2]=patch.C; _ink[3]=patch.D;
+        _pigment[0]=underside;_pigment[1]=shade;_pigment[2]=shade;_pigment[3]=underside;
+        DrawPolygon(_ink,_pigment);
     }
 
     public override void _Draw()
@@ -137,42 +146,26 @@ public partial class R11WindReadLayer : Node2D
         if(!Paint||_sim==null)return;
         Sample();
         bool low=_sim.World.LowVfx;
-        foreach(var q in _coils.Values)
+        foreach(var (volley,q) in _coils)
         {
-            Vector2 center=q.Pos/q.Count,forward=q.Dir.Normalized(),side=forward.Orthogonal();
-            float t=q.Phase/q.Count;
-            float size=Mathf.Clamp(q.Radius*.52f,23f,49f);
-            float strength=1f-Mathf.SmoothStep(.74f,1f,t);
-            float open=R18Open(t);
-            for(int i=0;i<_line.Length;i++)
-                _line[i]=R15PrimaryPoint(center,forward,t,size,(float)i/(_line.Length-1));
-
-            // One open tapered stroke, no fill, additive halo, independent ring or cyan lightning.
-            // Dark wet edges give the white/silver spine body without overpowering foreground red.
-            DrawPolyline(_line,new Color(.13f,.193f,.21f,strength*.70f),low?5.8f:8.1f,true);
-            for(int i=0;i<_line.Length-1;i++)
+            Vector2 center=q.Pos/q.Count,forward=q.Dir.Normalized();
+            float phase=q.Phase/q.Count;
+            float strength=(.70f+.30f*Mathf.SmoothStep(0f,.15f,phase))*(1f-Mathf.SmoothStep(.72f,1f,phase));
+            float common=float.MaxValue;
+            foreach(var wave in _sim.World.Waves)
+                if(ReferenceEquals(wave.Volley,volley)&&_sim.R11IsWind(wave))
+                    common=Mathf.Min(common,wave.Radius-wave.Pos.DistanceTo(center));
+            if(!float.IsFinite(common)||common==float.MaxValue)continue;
+            R19Ribbons(center,forward,common,phase,_paper);
+            if(_paper.Count==0)continue;
+            if(!low)
             {
-                float u=(i+.5f)/(_line.Length-1),front=Mathf.SmoothStep(.16f,.92f,u);
-                float width=Mathf.Lerp(low?1.1f:1.5f,low?4.1f:5.65f,front);
-                var ink=new Color(.78f+.17f*front,.806f+.142f*front,.772f+.149f*front,
-                    strength*Mathf.Lerp(.42f,.96f,front)*(1f-open*.44f*Mathf.SmoothStep(.74f,1f,u)));
-                DrawLine(_line[i],_line[i+1],ink,width,true);
+                float span=Mathf.Min(common*.57f,60f);
+                DrawLine(center-forward*span,center-forward*(span-13)+Vector2.Down*4f,
+                    new Color(.37f,.45f,.46f,.23f*strength),2.6f,true);
             }
-            // No directional fin. Curl a small open end directly out of the traveling
-            // brush along its tangent, then fold a quieter inner band from the same arc.
-            if(open>0)
-            {
-                Vector2 anchor=_line[^1],tangent=(_line[^1]-_line[^3]).Normalized();
-                if(tangent.LengthSquared()>.9f)
-                {
-                    for(int i=0;i<_outer.Length;i++)
-                        _outer[i]=R18BandPoint(anchor,tangent,size,t,(float)i/(_outer.Length-1),false);
-                    for(int i=0;i<_inner.Length;i++)
-                        _inner[i]=R18BandPoint(anchor,tangent,size,t,(float)i/(_inner.Length-1),true);
-                    DrawR18Band(_outer,strength*open*(low?.73f:.84f),low);
-                    DrawR18Band(_inner,strength*open*(low?.49f:.55f),true);
-                }
-            }
+            _paper.Sort(static (a,b)=>a.Depth.CompareTo(b.Depth));
+            foreach(var patch in _paper)PaintRibbon(patch,strength);
         }
         if(low)return; // Low FX keeps the moving cue, not separate foot embellishments.
         foreach(var foot in _feet.Values)

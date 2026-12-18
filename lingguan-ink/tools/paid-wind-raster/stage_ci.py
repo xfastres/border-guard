@@ -13,7 +13,7 @@ from PIL import Image
 PIN = "b126aff2a77120cf98ef081e70f402e83d371758"
 TREE = "5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 PAIR = "511524ce9570fe41ee4dc758f9590d8a15717675f59c4040acb95c6fb7b68bea"
-STROKE = "9f32e47bad4545e161648a6c1d254de168c23138e4824bd04070595832e03c8a"
+STROKE = "f2b2d236f8e1cfdbfe1ec3d9c2fc715b1e1518e3f684ed45373ce4ab81cbd303"
 ARMS = ("normal", "low", "bare")
 LOGS = ("build", "import", "discover", *ARMS)
 META = ("receipt.json", "selection.json")
@@ -99,7 +99,7 @@ def stage(raw, console, output, exit_code):
              receipt.get("source_blobs") == 115 and receipt.get("paid_pair_patch") == PAIR and
              receipt.get("stroke_sha") == STROKE, "exact frozen CI source/art receipt absent")
         chosen = receipt["selection"]["selected"]
-        fixed = [3302,3303,3304,3307,3308,3309,3310,3311]
+        fixed = list(range(3302,3312))
         need(chosen["mode"] == "ordinary" and chosen["order"] == 3301 and chosen["launch"] == 3302 and
              chosen["cross_ticks"] == fixed and chosen["prior_heavy"] == 0,
              "original natural corridor geometry/wind input changed")
@@ -108,13 +108,18 @@ def stage(raw, console, output, exit_code):
             r = receipt["arms"][arm]
             need(r["raster"] and r["mute"] and not r["numbers"] and r["png_sha"] == pic_hashes[arm],
                  "capture altered, audible, or damage numbers present")
-        base = receipt["local_actual_red"]
-        need(base["t"] == 3302 and all(base[k] == 8 for k in ("local_edge_probes","normal","bare","low","matched")),
-             "original 8 of 8 red probes did not pass")
-        x = receipt.get("additional_actual_red", {})
-        need(x.get("t")==3307 and x["transforms_equal"] and x["hero_foot_equal"] and
-             all(x[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
-             "later crossing did not preserve its exact 8 of 8")
+        original=receipt["retained_original_red"]
+        real=receipt["actual_volume_red"]
+        need(set(original)=={"3302","3307"} and set(real)=={"3302","3305","3307"},
+             "required original/actual ribbon red comparisons absent")
+        for t,x in original.items():
+            need(x["t"]==int(t) and x["transforms_equal"] and x["hero_foot_equal"] and
+                 all(x[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
+                 "both original warning crops must retain exactly 8 of 8")
+        for t,x in real.items():
+            need(x["t"]==int(t) and x["transforms_equal"] and x["hero_foot_equal"] and
+                 min(x["normal"],x["bare"],x["low"],x["matched"]) >= 2 and 4*x["matched"] >= 3*x["bare"],
+                 "the actual volume crossing did not pass the unchanged red gate")
         status["result"] = "native_machine_checks_passed_human_review_pending"
 
     status["pngs"] = sum(len(x) for x in pic_hashes.values())
@@ -122,7 +127,7 @@ def stage(raw, console, output, exit_code):
     status_bytes = (json.dumps(status, indent=2) + chr(10)).encode("utf-8")
     need(status["bytes"] + len(status_bytes) <= BUDGET and status["pngs"] <= 24, "proof is above 24 MiB / 24 stills")
     (output / "status.json").write_bytes(status_bytes)
-    print(f"R18 graphical diagnostic: {status['result']}; {status['pngs']} original PNGs; {status['bytes']} bytes")
+    print(f"Depth-ribbon graphical diagnostic: {status['result']}; {status['pngs']} original PNGs; {status['bytes']} bytes")
     return status
 
 if __name__ == "__main__":

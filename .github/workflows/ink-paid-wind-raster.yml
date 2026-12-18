@@ -1,4 +1,4 @@
-name: Ink · optional R18 moving open wind roll raster
+name: Ink · optional grounded depth ribbons
 on:
   push:
     branches: [feat/ink-gameplay-growth]
@@ -80,7 +80,7 @@ jobs:
         if: always() && steps.seal.outputs.safe == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: Lingguan-Ink-R18-Open-Wind-Roll-Provisional
+          name: Lingguan-Ink-Depth-Ribbon-Volume-Provisional
           path: ${{ runner.temp }}/ink-r16-sealed/
           if-no-files-found: error
           retention-days: 3

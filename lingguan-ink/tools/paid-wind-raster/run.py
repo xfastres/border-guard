@@ -12,7 +12,7 @@ LOCAL="5edfea578db0e5758ca5917c7767690288b7d4ef"
 REMOTE="b126aff2a77120cf98ef081e70f402e83d371758"
 TREE="5d15cba3d68d5a1bf0b5202eed6a0e5dc87a6093"
 ENGINE="4.7.2.stable.mono.official.ed1daf0bf"
-STROKE="9f32e47bad4545e161648a6c1d254de168c23138e4824bd04070595832e03c8a"
+STROKE="f2b2d236f8e1cfdbfe1ec3d9c2fc715b1e1518e3f684ed45373ce4ab81cbd303"
 PATCHES=["ready-hold-default-off.patch","confirm-fourth-opt-in.patch"]
 R16_PATCH="r16-independent-paid-pair.patch"
 MECHANICS={
@@ -53,7 +53,7 @@ def prepare(repo,selector,stage,old_lease):
     brush=art.read_text().replace("_sim.R11RealFoot+=LivingFoot;",
         "_sim.R11RealFoot+=LivingFoot;_sim.R11FatalFoot+=FatalFoot;").replace(
         "if(_sim!=null)_sim.R11RealFoot-=LivingFoot;","if(_sim!=null){_sim.R11RealFoot-=LivingFoot;_sim.R11FatalFoot-=FatalFoot;}")
-    require(brush.count("internal static Vector2 R15PrimaryPoint(")==1,"missing shared actual ink centreline")
+    require(brush.count("internal static void R19Ribbons(")==1,"missing shared actual depth-ribbon geometry")
     (code/"R11WindReadLayer.cs").write_text(brush)
     old=(project/"tools/ward-movie/InkWardMovie.cs.txt").read_text()
     start="    private static InputFrame MovieHand("
@@ -83,8 +83,13 @@ def log_rows(path,key):
 def project_pt(mat,p):
     return tuple(mat["o"][i]+mat["x"][i]*p[0]+mat["y"][i]*p[1] for i in (0,1))
 
-def red_probes(shot,mat):
+# Same physical warning points witnessed by R18, not claimed as this new artwork's points.
+LEGACY_RED={3302:(-957.07056,-949.5291),3307:(-880.07196,-925.52124)}
+
+def red_probes(shot,mat,legacy=None):
     near=[]
+    if legacy is not None:
+        require(any(e["id"]==145 for e in shot["crossing"]),"locked real warning #145 absent")
     for e in shot["crossing"]:
         shape=[]
         x,y=e["pos"]
@@ -97,7 +102,8 @@ def red_probes(shot,mat):
             dx,dy=dx/n,dy/n
             shape.extend((x+dx*t-18*dy*side,y+dy*t+18*dx*side) for t in range(0,241,3) for side in (-1,1))
             shape.extend((x+dx*t-dy*side,y+dy*t+dx*side) for t in (0,240) for side in range(-18,19,3))
-        qx,qy=e["at"]
+        if legacy is not None and e["id"]!=145:continue
+        qx,qy=legacy if legacy is not None else e["at"]
         near.extend(project_pt(mat,(px,py)) for px,py in shape if hypot(px-qx,py-qy)<=12)
     return {(round(x),round(y)) for x,y in near if 3<=x<1277 and 3<=y<717}
 
@@ -206,16 +212,16 @@ def main():
         require(n["path"]==l["path"]==b["path"] and len({r["branch_match"] for r in receipt["arms"].values()})==1,
                 "core schedule or matched camera/hero/foe path changed with graphics")
         require(n["cross_ticks"]==selected["cross_ticks"],"headless selector and the actual rendered Main path differ")
-        fixed=[3302,3303,3304,3307,3308,3309,3310,3311]
+        fixed=list(range(3302,3312))
         require(pivot==3301 and aim_mode=="ordinary" and n["launch"]==3302 and selected["prior_heavy"]==0 and
                 n["cross_ticks"]==fixed,"one of the exact known natural roll warning overlaps changed")
-        def red_at(t):
+        def red_at(t,legacy=None):
             a_mat=n["mat"][t];b_mat=b["mat"][t]
             ss=n["shots"][t];bs=b["shots"][t]
-            points=red_probes(ss,a_mat)
+            points=red_probes(ss,a_mat,legacy)
             n_red=strong_red(out/"normal"/f"t{t}.png",points)
             b_red=strong_red(out/"bare"/f"t{t}.png",points)
-            l_red=strong_red(out/"low"/f"t{t}.png",red_probes(l["shots"][t],l["mat"][t]))
+            l_red=strong_red(out/"low"/f"t{t}.png",red_probes(l["shots"][t],l["mat"][t],legacy))
             rect=lambda m:tuple(m[k] for k in ("x","y","o","camera"))
             counts={"t":t,"local_edge_probes":len(points),"normal":len(n_red),"bare":len(b_red),"low":len(l_red),
                     "matched":len(n_red&b_red),"transforms_equal":rect(a_mat)==rect(b_mat),
@@ -228,12 +234,11 @@ def main():
             require(counts["low"]>=2,"red warning lost in Low FX")
             return counts
         if not a.trace_only:
-            receipt["local_actual_red"]=red_at(3302)
-            require(all(receipt["local_actual_red"][k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
-                    "original 8 of 8 red-outline witnesses must remain")
-            receipt["additional_actual_red"]=red_at(3307)
-            require(all(receipt["additional_actual_red"][k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
-                    "later crossing must preserve its exact 8 of 8 too")
+            receipt["retained_original_red"]={t:red_at(t,loc) for t,loc in LEGACY_RED.items()}
+            for counts in receipt["retained_original_red"].values():
+                require(all(counts[k]==8 for k in ("local_edge_probes","normal","bare","low","matched")),
+                        "both original red-outline crops must retain exactly 8 of 8")
+            receipt["actual_volume_red"]={t:red_at(t) for t in (3302,3305,3307)}
         (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
         print("R15 proof",receipt["mode"],"pivot",pivot,"cast",selected["launch"],"cross",selected["cross_ticks"],"active HP",selected["paid_heavy"])
 

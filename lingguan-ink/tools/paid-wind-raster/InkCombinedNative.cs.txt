@@ -188,27 +188,18 @@ public partial class InkGame
             if(red.Any(x=>x.Cross(c)))CenterTicks.Add(t);
             var forward=active.Aggregate(Vector2.Zero,(acc,p)=>acc+p.Dir).Normalized();
             float phase=active.Average(p=>p.Age/p.Duration);
-            float reach=Mathf.Clamp(active.Max(p=>p.Radius*.72f)*.52f,23f,49f);
-            Vector2[] line=Enumerable.Range(0,13).Select(i=>R11WindReadLayer.R15PrimaryPoint(c,forward,phase,reach,i/12f)).ToArray();
-            var anchor=line[^1];var tangent=(line[^1]-line[^3]).Normalized();
-            var paths=new List<Vector2[]>{line};
-            if(R11WindReadLayer.R18Open(phase)>0 && tangent.LengthSquared()>.9f)
-            {
-                foreach(bool inner in new[]{false,true})
-                {
-                    int n=inner?R11WindReadLayer.R18InnerSamples:R11WindReadLayer.R18OuterSamples;
-                    paths.Add(Enumerable.Range(0,n).Select(i=>
-                        R11WindReadLayer.R18BandPoint(anchor,tangent,reach,phase,(float)i/(n-1),inner)).ToArray());
-                }
-            }
+            float common=active.Min(p=>p.Radius-p.Pos.DistanceTo(c));
+            var facets=new List<R11WindReadLayer.RibbonQuad>(20);
+            R11WindReadLayer.R19Ribbons(c,forward,common,phase,facets);
             var actual=new List<(R15Red,Vector2)>();
             foreach(var warning in red)
             {
                 bool found=false;
-                foreach(var stroke in paths)
+                foreach(var q in facets)
                 {
-                    for(int i=0;i<stroke.Length-1;i++)
-                        if(warning.StrokeCross(stroke[i],stroke[i+1],out var at)&&R15InView(w,at,25))
+                    Vector2[] verts=[q.A,q.B,q.C,q.D];
+                    for(int i=0;i<verts.Length;i++)
+                        if(warning.StrokeCross(verts[i],verts[(i+1)%verts.Length],out var at)&&R15InView(w,at,25))
                             {actual.Add((warning,at));found=true;break;}
                     if(found)break;
                 }
@@ -251,37 +242,57 @@ public partial class InkGame
         pivot>=R15CorridorStart&&t.CrossTicks.Count>0&&t.Feet&&t.Samples>=5&&t.Travel>=50&&
         t.Forward>=t.Travel*.9f&&t.NewDamage(s)>0;
 
-    private static void R17CheckInkSpine()
+    private static bool R19Contains(Vector2 p,R11WindReadLayer.RibbonQuad q)
     {
-        const float size=34f;
-        foreach(float phase in new[]{.21f,.45f})
+        Vector2[] v=[q.A,q.B,q.C,q.D];
+        int hits=0;
+        for(int i=0;i<4;i++)
         {
-            var path=Enumerable.Range(0,13).Select(i=>R11WindReadLayer.R15PrimaryPoint(Vector2.Zero,Vector2.Right,phase,size,i/12f)).ToArray();
-            float along=(path.Max(p=>p.X)-path.Min(p=>p.X))/size;
-            float width=(path.Max(p=>p.Y)-path.Min(p=>p.Y))/size;
-            float gap=Enumerable.Range(0,12).Max(i=>path[i].DistanceTo(path[i+1]))/size;
-            var rows=new{phase,forwardSpan=along,width,maxStep=gap,tail=R15Pt(path[0]),fin=R15Pt(path[^1])};
-            R15Log("R17_SHAPE",rows);
-            R15Need(along>=1.72f&&width>=.40f&&width<=1.42f&&gap<.41f&&path[^1].X-path[0].X>=size*1.52f,
-                "R17 ink spine is not a coherent outward shape in flight");
-            var anchor=path[^1];var dir=(anchor-path[^3]).Normalized();
-            float angle=R11WindReadLayer.R18Angle(phase);
-            var start=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,0,false);
-            var branch=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,R11WindReadLayer.R18Seam(phase)/angle,false);
-            var inner=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,0,true);
-            var lip=R11WindReadLayer.R18BandPoint(anchor,dir,size,phase,1,false);
-            R15Log("R18_ROLL",new{phase,join=start.DistanceTo(anchor),branch=inner.DistanceTo(branch),
-                closing=lip.DistanceTo(anchor),radians=angle});
-            R15Need(start.DistanceTo(anchor)<1e-4f && branch.DistanceTo(inner)<1e-4f &&
-               angle>Mathf.Pi && angle<4.60f && lip.DistanceTo(anchor)>size*.25f,
-               "R18 roll is detached, closed, or unseamed");
+            var a=v[i];var b=v[(i+1)%4];
+            if((a.Y>p.Y)==(b.Y>p.Y))continue;
+            if(p.X<(b.X-a.X)*(p.Y-a.Y)/(b.Y-a.Y)+a.X)hits++;
         }
+        return (hits&1)==1;
+    }
+
+    private static void R19CheckVolume()
+    {
+        var q=new List<R11WindReadLayer.RibbonQuad>(20);
+        float minFirstArea=float.MaxValue,maxReach=0,minEyeGap=float.MaxValue;
+        const int axes=8;
+        int holes=0;
+        foreach(float age in new[]{.02976f,.17857f,.20833f,.44643f,.75f})
+        foreach(float reach in new[]{54f,100f,145f})
+        for(int orientation=0;orientation<axes;orientation++)
+        {
+            Vector2 f=Vector2.FromAngle(Mathf.Tau*orientation/axes);
+            R11WindReadLayer.R19Ribbons(Vector2.Zero,f,reach,age,q);
+            R15Need(q.Count==20&&q.GroupBy(x=>x.Band).Count()==2&&q.Min(x=>x.Depth)<-.60f&&q.Max(x=>x.Depth)>.60f,
+                "R19 must present two partial width-bearing strips in actual far/near orientations");
+            var eye=Vector2.Up*Mathf.Min(reach*.072f,8f);
+            R15Need(!q.Any(p=>R19Contains(eye,p)),"R19 volume painted over its central aperture");
+            foreach(var x in q)
+            {
+                Vector2[] ps=[x.A,x.B,x.C,x.D];
+                for(int j=0;j<4;j++)
+                {
+                    var first=ps[j];var edge=ps[(j+1)%4]-first;
+                    float u=Mathf.Clamp((eye-first).Dot(edge)/Mathf.Max(.0001f,edge.LengthSquared()),0f,1f);
+                    minEyeGap=Mathf.Min(minEyeGap,eye.DistanceTo(first+edge*u));
+                }
+            }
+            minFirstArea=Mathf.Min(minFirstArea,q.GroupBy(x=>x.Band).Min(g=>g.Sum(x=>x.Area)));
+            maxReach=Mathf.Max(maxReach,q.Max(p=>new[]{p.A,p.B,p.C,p.D}.Max(x=>x.Length()/reach)));
+            holes++;
+        }
+        R15Need(minFirstArea>86f&&maxReach<.662f,"R19 bands too thin or visually exceed compact physical footprint");
+        R15Log("VOLUME",new{tests=holes,corridorPlusArbitraryFacing=true,minBandArea=minFirstArea,maxRadiusFraction=maxReach,minOpenClearance=minEyeGap});
     }
 
     // Every branch replays ordinary input from t0. No entity, clock or HP edits.
     private void R15Discover()
     {
-        R17CheckInkSpine();
+        R19CheckVolume();
         R15Expired();
         var s=new CombatSimulation();
         R15Init(s);
@@ -410,7 +421,7 @@ public partial class InkGame
         // that real crossing too. Keep the native upload bounded by omitting the redundant -10 still.
         bool firstCross=cross.Length>0&&_r15Track!.CrossTicks.Count==1;
         bool firstExtra=cross.Length>0&&t>_r15Pivot+3&&_r15Track!.CrossTicks.Count(k=>k>_r15Pivot+3)==1;
-        if(firstCross||firstExtra||(_r15Arm=="light"&&t==_r15Pivot-10)||t-_r15Pivot is 0 or 2 or 7 or 15 or 36)
+        if(firstCross||firstExtra||(_r15Arm=="light"&&t==_r15Pivot-10)||t-_r15Pivot is 0 or 6 or 7 or 15 or 36)
         {
             R15Log("SHOT",new{t,active,tagged=center.HasValue,center=center is Vector2 c?R15Pt(c):null,
                 hero=R15Pt(hero.Pos),left=R15Pt(hero.LeftFoot),right=R15Pt(hero.RightFoot),shadow=R15Pt(shadow),
