@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Godot;
+
+namespace LingguanInk;
+
+internal enum R11Mode { Stock, Revolve, Wind }
+internal record R11Light(int Step,bool Auto,bool Paid);
+internal record R11Hit(int Id,HitSource Source,bool Auto,float Paid, Vector2 Pos,bool Kill);
+internal record R11Launch(bool Auto,float Speed,float Duration,float Radius,float Lunge,float Raw,int Waves);
+
+public sealed partial class CombatSimulation
+{
+    internal bool R11Wind;
+    internal Action<R11Hit>? R11Damage;
+    internal Action<R11Launch>? R11Heavy;
+    internal R11Light R11Previous=new(-1,false,false),R11Current=new(-1,false,false);
+    private readonly Dictionary<WaveProjectile,float> _r11Winds=new();
+    internal bool R11IsWind(WaveProjectile w) => _r11Winds.ContainsKey(w);
+    internal Action<int,Vector2,Vector2>? R11RealFoot;
+    internal Action<int,Vector2,Vector2>? R11FatalFoot;
+    private readonly Dictionary<DissolvingCorpse,(int id,Vector2 dir)> _r11Deaths = new();
+
+    private void R11TagDeath(DissolvingCorpse corpse,int id,Vector2 dir) => _r11Deaths[corpse]=(id,dir);
+    private void R11DeathStep(DissolvingCorpse c,Vector2 from,float dt)
+    {
+        if(!_r11Deaths.TryGetValue(c,out var fall))return;
+        // Add only a bounded, inert world-space drift to the existing death body.
+        c.Pos += fall.dir*(205f*dt*Mathf.Max(0f,1f-c.Age/.22f));
+        var actual=c.Pos-from;
+        if(actual.Dot(fall.dir)>.15f) R11FatalFoot?.Invoke(fall.id,c.Pos,actual);
+    }
+    private readonly Dictionary<int,(Vector2 start,Vector2 dir,float until)> _r11Foot = new();
+
+    private void R11RecordLight(int step,bool automatic,bool paid)
+    {
+        R11Previous=R11Current;
+        R11Current=new R11Light(step,automatic,paid);
+    }
+    internal bool R11TwoPaid => R11Previous is { Step:0,Auto:false,Paid:true }
+                && R11Current is { Step:1,Auto:false,Paid:true };
+    private void R11Outgoing(Volley volley)
+    {
+        foreach(var w in World.Waves)
+        {
+            if(!ReferenceEquals(w.Volley,volley))continue;
+            w.Pos+=w.Dir*38f;
+            w.Speed=630f;
+            w.Duration=.56f;
+            _r11Winds[w]=w.Radius;
+            w.Radius*=.88f;
+        }
+    }
+    private void R11GrowWind(WaveProjectile w)
+    {
+        if(_r11Winds.TryGetValue(w,out float radius))
+            w.Radius=radius*Mathf.Lerp(.88f,1.23f,Mathf.Clamp(w.Age/.30f,0,1));
+    }
+    private Vector2 R11WindPush(WaveProjectile w,EnemyState e)
+    {
+        if(!R11IsWind(w) || e.Kind!=EnemyKind.Wisp || e.TelegraphTimer>0f || e.ChargeTimer>0f)return w.Dir;
+        var d=e.Pos-w.Pos;
+        var side=d-w.Dir*d.Dot(w.Dir);
+        return (w.Dir-side.Normalized()*.42f).Normalized();
+    }
+    private void R11WindHit(WaveProjectile w,EnemyState e,float before,Vector2 push)
+    {
+        if(R11IsWind(w)&&e.Hp<before&&e.Hp>0&&!e.Dead&&e.Kind==EnemyKind.Wisp&&e.TelegraphTimer<=0&&e.ChargeTimer<=0)
+            _r11Foot[e.Id]=(e.Pos,push,World.ElapsedTime+.22f);
+    }
+    private void R11Moved(EnemyState e, Vector2 from)
+    {
+        if(!_r11Foot.TryGetValue(e.Id,out var moving))return;
+        if(World.ElapsedTime>moving.until){_r11Foot.Remove(e.Id);return;}
+        var real=e.Pos-from;
+        if(real.Dot(moving.dir)>.8f)R11RealFoot?.Invoke(e.Id,e.Pos,real);
+    }
+    private void R11Cast(bool automatic,Volley volley)
+    {
+        if(R11Heavy==null)return;
+        var waves=World.Waves.Where(w=>ReferenceEquals(w.Volley,volley)).ToArray();
+        if(waves.Length==0)return;
+        var first=waves[0];
+        R11Heavy(new(automatic,first.Speed,first.Duration,first.Radius*.72f,World.Hero.LungeTimer,
+            waves.Sum(w=>w.Damage),waves.Length));
+    }
+}
+internal static class R11Probe
+{
+    private const double Dt=1.0/60;
+    private const int Span=76;
+    private static R11Mode Mode;
+    private sealed record Tape(InputFrame Input,int[]? Picks);
+    private sealed record Pivot(int Stage,string Shape,int Frame,int Tick,string Sig,Vector2 P,Vector2 Aim,
+      int[] Rear,int[] Front,int Level,float KReady);
+    private sealed class Counts { internal int Frames, PaidChain, Ready, Rear, Front; }
+
+    internal static void Run()
+    {
+        CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+        var args=OS.GetCmdlineUserArgs();
+        Mode=args.Contains("--r11-wind")?R11Mode.Wind:args.Contains("--r11-revolve")?R11Mode.Revolve:R11Mode.Stock;
+        var keyMode=Mode.ToString().ToLowerInvariant();
+        string directory=Path.Combine(Directory.GetParent(ProjectSettings.GlobalizePath("res://").TrimEnd('/'))!.FullName,"../proof");
+        using var plan=new StreamWriter(Path.Combine(directory,$"{keyMode}-plan.csv"));
+        using var outFile=new StreamWriter(Path.Combine(directory,$"{keyMode}-results.csv"));
+        using var countFile=new StreamWriter(Path.Combine(directory,$"{keyMode}-coverage.csv"));
+        using var fx=new StreamWriter(Path.Combine(directory,$"{keyMode}-fixtures.csv"));
+        plan.WriteLine("seed,school,stage,shape,frame,run_t,signature,hero_x,hero_y,aim_deg,front,rear,level,k_cd");
+        outFile.WriteLine("seed,school,stage,shape,arm,local_t,forward_displacement,raw_K,first_K_speed,K_duration,K_radius,K_lunge,K_casts,manual_K_direct,manual_K_front,manual_K_rear,rear_unique,front_unique,any_rear_deaths,actual_all_paid,net_hp,real_wind_foot_actors,light_paid,other_auto_K_paid,fatal_wind_bodies,corpse_travel_max");
+        countFile.WriteLine("seed,school,stage,frames,paid_two,ready,has_rear,has_front,lived,alive");
+        fx.WriteLine("mode,test,light_paid,auto_light_casts,K_auto,K_wave_speed,K_wave_raw,K_wave_life,K_lunge,rear_hp_loss,end_forward,front_hp_loss,front_world_movement,front_inward_y,living_witness,fatal_witness,fatal_drift");
+        Fixture(fx,"whiff");Fixture(fx,"auto");
+        Fixture(fx,"true_cross_targets");Fixture(fx,"controlled_live");Fixture(fx,"guarded_death");
+
+        var profiles=new []{(97,SwordSchool.ReturnEdge),(20261217,SwordSchool.Thunder),(20261218,SwordSchool.Lantern),
+            (97,SwordSchool.Lantern),(20261217,SwordSchool.ReturnEdge),(20261218,SwordSchool.Thunder)};
+        foreach(var (seed,school) in profiles)
+        {
+            var s=Start(seed,school); var w=s.World;
+            var tape=new List<Tape>();
+            var points=new Dictionary<(int,string),Pivot>();
+            var stats=new Counts[]{new(),new()};
+            int bank=-1;
+            for(int f=0;f<367*60&&!w.GameOver;f++)
+            {
+                var rewards=Resume(s,f<=bank);
+                int tick=s.Journey!.Ticks;
+                int stage=tick<72*60?0:tick>=330*60&&tick<355*60?1:-1;
+                var (move,aim)=Move(s);
+                if(stage>=0)
+                {
+                    var v=stats[stage];v.Frames++;
+                    var h=w.Hero;
+                    if(s.R11TwoPaid && h.ComboStep==2 && h.ComboResetTimer>.05f)
+                    {
+                        v.PaidChain++;
+                        if(h.HeavyCooldown<=.0001f && h.DashTimer<=0f && w.HitstopTimer<=0)
+                        {
+                            v.Ready++;
+                            var axis=h.AimDir.LengthSquared()>.01f?h.AimDir.Normalized():Vector2.Right;
+                            var alive=w.Enemies.Where(e=>Visible(s,e)).ToArray();
+                            var near=alive.Where(e=>e.Pos.DistanceTo(h.Pos)<=185f*h.RangeMult+e.Radius).ToArray();
+                            var rear=near.Where(e=>(e.Pos-h.Pos).Length()>72 && h.Pos.DirectionTo(e.Pos).Dot(axis)<-.36f).Select(e=>e.Id).ToArray();
+                            var front=alive.Where(e=>(e.Pos-h.Pos).Length()<365 && h.Pos.DirectionTo(e.Pos).Dot(axis)>.48f).Select(e=>e.Id).ToArray();
+                            if(rear.Length>0)v.Rear++;
+                            if(front.Length>=2)v.Front++;
+                            foreach(string shape in rear.Length>0?["rear"]:front.Length>=2?["line"]:System.Array.Empty<string>())
+                                if(!points.ContainsKey((stage,shape)))
+                                {
+                                    points.Add((stage,shape),new Pivot(stage,shape,f,tick,Sig(s),h.Pos,axis,rear,front,h.Level,h.HeavyCooldown));
+                                    bank=Math.Max(bank,f+Span);
+                                }
+                        }
+                    }
+                }
+                var input=new InputFrame { Move=move,AimDir=aim??Vector2.Zero,LightHeld=aim.HasValue };
+                tape.Add(new(input,rewards));
+                s.Step(Dt,input);w.AudioEvents.Clear();
+            }
+            for(int stage=0;stage<2;stage++)
+            {
+                var v=stats[stage];
+                countFile.WriteLine($"{seed},{school},{Name(stage)},{v.Frames},{v.PaidChain},{v.Ready},{v.Rear},{v.Front},{s.Journey!.Ticks/60f:F3},{(!w.GameOver)}");
+            }
+            foreach(var p in points.Values.OrderBy(p=>p.Frame))
+            {
+                if(p.Frame+Span>=tape.Count)continue;
+                plan.WriteLine($"{seed},{school},{Name(p.Stage)},{p.Shape},{p.Frame},{p.Tick/60f:F3},{p.Sig},{p.P.X:F2},{p.P.Y:F2},{Mathf.RadToDeg(p.Aim.Angle()):F1},{p.Front.Length},{p.Rear.Length},{p.Level},{p.KReady:F3}");
+                if(Mode==R11Mode.Stock)Replay(seed,school,tape,p,false,outFile);
+                Replay(seed,school,tape,p,true,outFile);
+            }
+            GD.Print($"R11 {Mode} seed={seed} {school} points={points.Count} lived={s.Journey!.Ticks/60f:F2}");
+            plan.Flush();outFile.Flush();countFile.Flush();
+        }
+    }
+
+    private static string Name(int t)=>t==0?"early":"mid";
+    private static CombatSimulation Start(int seed,SwordSchool school)
+    {
+        var s=new CombatSimulation();
+        s.R11Wind=Mode==R11Mode.Wind;
+        s.BeginGrowthRun(seed);
+        if(!s.ChooseGrowthStarter(school)||!s.AutoSlash||!s.AutoFlying||!s.AutoHeavy)throw new Exception("R11 start");
+        return s;
+    }
+    private static int[]? Resume(CombatSimulation s,bool bank)
+    {
+        if(!s.World.ManualOpen)return null;
+        var picks=new List<int>();
+        while(!bank&&s.GrowthOffer is {} o)
+        {
+            int id=o.Rows.FirstOrDefault(id=>id!=12,-1);
+            if(!(id<0?s.SkipGrowth():s.AcceptGrowth(id)))throw new Exception("R11 draft");
+            picks.Add(id);
+        }
+        s.World.ManualOpen=false;
+        return picks.ToArray();
+    }
+    private static bool Visible(CombatSimulation s,EnemyState e)
+    {
+        var offset=(e.Pos-s.World.CameraPos).Abs();
+        return !e.Dead&&e.Hp>0&&offset.X<s.VisibleHalf.X-18&&offset.Y<s.VisibleHalf.Y-18;
+    }
+    private static Vector2 Snap(Vector2 d)=>d==Vector2.Zero?d:Vector2.FromAngle(Mathf.Round(d.Angle()/(Mathf.Pi/4))*Mathf.Pi/4);
+    private static (Vector2,Vector2?) Move(CombatSimulation s)
+    {
+        var w=s.World;var p=w.Hero.Pos;
+        var e=w.Enemies.Where(e=>Visible(s,e)).MinBy(e=>p.DistanceSquaredTo(e.Pos));
+        if(e==null)
+        {
+            var orb=w.XpOrbs.Where(o=>p.DistanceSquaredTo(o.Pos)<390*390).MinBy(o=>p.DistanceSquaredTo(o.Pos));
+            return(Snap(orb==null?Vector2.FromAngle((s.Journey!.Seconds/8%8)*Mathf.Pi/4):p.DirectionTo(orb.Pos)),null);
+        }
+        var aim=p.DirectionTo(e.Pos);var side=new Vector2(-aim.Y,aim.X);
+        float dist=p.DistanceTo(e.Pos);var move=dist>104?aim:dist<52?(-aim+side*.38f):side;
+        var tell=w.Enemies.Where(x=>Visible(s,x)&&x.Kind!=EnemyKind.Wisp&&
+            x.TelegraphTimer is >0 and <.27f&&x.Pos.DistanceSquaredTo(p)<315*315).MinBy(x=>x.Pos.DistanceSquaredTo(p));
+        if(tell!=null){var v=tell.Pos.DirectionTo(p);move=new Vector2(-v.Y,v.X)+v*.30f;}
+        return(Snap(move),dist<=145?aim:null);
+    }
+
+    private static string Sig(CombatSimulation s)
+    {
+        var w=s.World;var h=w.Hero;
+        string x=$"{s.Journey!.Ticks}/{h.Pos.X:R}/{h.Pos.Y:R}/{h.Hp:R}/{h.HeavyCooldown:R}/{h.ComboStep}/{h.Level}/{s.GrowthPending}/{s.Meter.Total:R}/{h.AimDir}/"+
+            string.Join(";", w.Enemies.Select(e=>$"{e.Id}:{e.Pos.X:R}:{e.Pos.Y:R}:{e.Hp:R}:{e.TelegraphTimer:R}"));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(x)))[..24];
+    }
+
+    private static void Replay(int seed,SwordSchool school,List<Tape> tape,Pivot p,bool heavy,StreamWriter output)
+    {
+        var s=Start(seed,school);var w=s.World;
+        var hits=new List<R11Hit>(); var casts=new List<R11Launch>(); var motions=new HashSet<int>();var fallen=new Dictionary<int,float>();
+        float hp=0; string arm=heavy?Mode.ToString().ToLowerInvariant():"light";
+        for(int i=0;i<=p.Frame+Span;++i)
+        {
+            var entry=tape[i];
+            if(i<=p.Frame && entry.Picks!=null)
+            {
+                if(!w.ManualOpen)throw new Exception("R11 prior menu");
+                foreach(int id in entry.Picks)if(!(id<0?s.SkipGrowth():s.AcceptGrowth(id)))throw new Exception("R11 prior pick");
+                w.ManualOpen=false;
+            }
+            else if(i>p.Frame && w.ManualOpen)w.ManualOpen=false;
+            if(i==p.Frame)
+            {
+                if(Sig(s)!=p.Sig)throw new Exception("R11 paired states diverged");
+                hp=w.Hero.Hp;
+                s.R11Damage=hits.Add;
+                s.R11Heavy=casts.Add;
+                s.R11RealFoot=(id,pos,delta)=>motions.Add(id);
+                s.R11FatalFoot=(id,pos,delta)=>fallen[id]=fallen.GetValueOrDefault(id)+delta.Length();
+            }
+            var input=i==p.Frame?new InputFrame{Move=entry.Input.Move,AimDir=p.Aim,
+                LightHeld=!heavy,HeavyPressed=heavy}:entry.Input;
+            s.Step(Dt,input);w.AudioEvents.Clear();
+            int f=i-p.Frame;
+            if(f is not (0 or 11 or 29 or 47 or 75))continue;
+            var manual=hits.Where(x=>x.Source==HitSource.Heavy&&!x.Auto).ToArray();
+            var rear=manual.Where(x=>p.Rear.Contains(x.Id)).ToArray();
+            var front=manual.Where(x=>p.Front.Contains(x.Id)).ToArray();
+            var k=casts.FirstOrDefault(x=>!x.Auto);
+            output.WriteLine($"{seed},{school},{Name(p.Stage)},{p.Shape},{arm},{(f+1)/60d:F3},{(w.Hero.Pos-p.P).Dot(p.Aim):F2},{k?.Raw??0:F2},{k?.Speed??0:F1},{k?.Duration??0:F3},{k?.Radius??0:F2},{k?.Lunge??0:F3},{casts.Count},{manual.Sum(x=>x.Paid):F2},{front.Sum(x=>x.Paid):F2},{rear.Sum(x=>x.Paid):F2},{rear.Select(x=>x.Id).Distinct().Count()},{front.Select(x=>x.Id).Distinct().Count()},{hits.Where(x=>x.Kill&&p.Rear.Contains(x.Id)).Select(x=>x.Id).Distinct().Count()},{hits.Sum(x=>x.Paid):F2},{(hp-w.Hero.Hp):F2},{motions.Count},{hits.Where(x=>x.Source==HitSource.Light).Sum(x=>x.Paid):F2},{hits.Where(x=>x.Source==HitSource.Heavy&&x.Auto).Sum(x=>x.Paid):F2},{fallen.Count},{fallen.Values.DefaultIfEmpty(0).Max():F2}");
+        }
+        if(casts.Count(x=>!x.Auto)!=(heavy?1:0))throw new Exception("R11 wrong manual count");
+        if(heavy&&Mode==R11Mode.Wind&&casts.First(x=>!x.Auto).Speed!=630f)throw new Exception("R11 valid paid two did not send wind");
+        if(heavy&&Mode==R11Mode.Revolve&&casts.First(x=>!x.Auto).Speed!=0f)throw new Exception("R11 valid paid two did not send revolve");
+    }
+
+    private static void Fixture(StreamWriter fx,string setup)
+    {
+        var s=Start(97,SwordSchool.Thunder);
+        var w=s.World;w.Enemies.Clear();
+        s.AutoSlash=setup=="auto";
+        s.AutoHeavy=false;s.AutoFlying=false;
+        var casts=new List<R11Launch>();
+        s.R11Heavy=casts.Add;
+        void Frame(InputFrame f)
+        {
+            if(w.ManualOpen)w.ManualOpen=false;
+            s.Step(Dt,f);w.AudioEvents.Clear();
+        }
+        EnemyState Place(int id,Vector2 off,float hp)
+        {
+            var e=new EnemyState{Id=id,Kind=EnemyKind.Wisp,Hp=hp,MaxHp=hp,Pos=w.Hero.Pos+off,Radius=17,AttackCooldown=99};
+            w.Enemies.Add(e);return e;
+        }
+        if(s.AutoSlash)
+        {
+            Place(802,new Vector2(83,0),250);
+            for(int i=0;i<50&&s.Meter.Automatic[(int)HitSource.Light]<2;++i)Frame(default);
+        }
+        else for(int i=0;i<2;i++)
+        {
+            if(setup is "true_cross_targets" or "controlled_live" or "guarded_death")Place(803+i,new Vector2(67,0),11);
+            Frame(new InputFrame{LightPressed=true,AimDir=Vector2.Right});
+            for(int j=0;j<15;j++)Frame(default);
+        }
+        if(w.Hero.ComboStep!=2)throw new Exception("R11 fixture chain");
+        var rear=Place(810,new Vector2(-145,0),38);
+        float frontHp=setup=="controlled_live"?160f:38f;
+        var front=Place(811,new Vector2(146,51),frontHp);
+        var frontStart=front.Pos;
+        if(setup=="guarded_death"){front.TelegraphTimer=2f;front.TelegraphDuration=2f;}
+        var living=new HashSet<int>();var fallen=new Dictionary<int,float>();
+        s.R11RealFoot=(id,pos,delta)=>living.Add(id);
+        s.R11FatalFoot=(id,pos,delta)=>fallen[id]=fallen.GetValueOrDefault(id)+delta.Length();
+        var start=w.Hero.Pos;
+        Frame(new InputFrame{HeavyPressed=true,AimDir=Vector2.Right});
+        for(int n=0;n<11;n++)Frame(default);
+        var action=casts.Single(x=>!x.Auto);
+        if(Mode==R11Mode.Wind && setup=="controlled_live" && (!living.Contains(front.Id)||front.Dead||fallen.Count!=0))
+            throw new Exception("R11 live fixture did not witness real displacement on a surviving target");
+        if(Mode==R11Mode.Wind && setup=="true_cross_targets" && (!fallen.ContainsKey(front.Id)||!front.Dead||living.Count!=0))
+            throw new Exception("R11 direct lethal fixture did not witness real inert drift");
+        if(setup=="guarded_death" && (living.Count>0||fallen.Count>0))
+            throw new Exception("R11 did not retain ordinary death/tell path on a committed target");
+        fx.WriteLine($"{Mode},{setup},{s.Meter.Damage[(int)HitSource.Light]:F2},{s.Meter.Automatic[(int)HitSource.Light]},{action.Auto},{action.Speed:F1},{action.Raw:F2},{action.Duration:F3},{action.Lunge:F3},{(38-Math.Max(0,rear.Hp)):F2},{(w.Hero.Pos.X-start.X):F2},{(frontHp-Math.Max(0,front.Hp)):F2},{front.Pos.DistanceTo(frontStart):F2},{(frontStart.Y-front.Pos.Y):F2},{living.Contains(front.Id)},{fallen.ContainsKey(front.Id)},{fallen.GetValueOrDefault(front.Id):F2}");
+    }
+}

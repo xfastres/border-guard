@@ -1,0 +1,127 @@
+
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk;
+
+// R11 presentation trial, no mechanics or inferred hit markers. Owned by one real Volley.
+public partial class R11WindReadLayer : Node2D
+{
+    internal readonly record struct Readout(int TaggedWaves,int Coils,int Living,int Fatal,Vector2 Center);
+    private struct Coil
+    {
+        internal Vector2 Pos,Dir;
+        internal float Phase,Radius;
+        internal int Count;
+    }
+    private readonly record struct Foot(Vector2 Pos,Vector2 Delta,float Born,bool Fatal);
+    private readonly Dictionary<Volley,Coil> _coils=new(4);
+    private readonly Dictionary<int,Foot> _feet=new(16);
+    private readonly List<int> _expired=new(16);
+    private readonly Vector2[] _line=new Vector2[13];
+    private CombatSimulation? _sim;
+    internal bool Paint { get; set; }
+    internal int LivingReceipts { get; private set; }
+    internal int FatalReceipts { get; private set; }
+
+    internal void Bind(CombatSimulation sim,bool paint)
+    {
+        if(_sim!=null)Unbind();
+        _sim=sim; Paint=paint; ZIndex=-1;
+        _sim.R11RealFoot+=LivingFoot;
+    }
+    internal void Unbind()
+    {
+        if(_sim!=null)_sim.R11RealFoot-=LivingFoot;
+        _sim=null;_coils.Clear();_feet.Clear();
+    }
+    public override void _ExitTree()=>Unbind();
+
+    // Only evaluate this adapter for waves the simulation actually launched as wind.
+    // Ordinary and failed-pair K keep their existing crescent renderer.
+    internal bool Owns(WaveProjectile w)=>Paint && _sim?.R11IsWind(w)==true;
+
+    private void LivingFoot(int id,Vector2 foot,Vector2 applied)=>PaidFoot(id,foot,applied,false);
+    // Optional callback, only from a separately validated, moved corpse receipt.
+    internal void FatalFoot(int id,Vector2 foot,Vector2 applied)=>PaidFoot(id,foot,applied,true);
+
+    private void PaidFoot(int id,Vector2 foot,Vector2 applied,bool fatal)
+    {
+        if(_sim==null || !foot.IsFinite() || !applied.IsFinite() || applied.LengthSquared()<(fatal?.0225f:.64f))return;
+        var now=_sim.World.ElapsedTime;
+        Trim(now);
+        if(_feet.TryGetValue(id,out var last) && now-last.Born<.24f && (!fatal||last.Fatal))return;
+        if(_feet.Count>=16)return;
+        _feet[id]=new(foot,applied.Normalized(),now,fatal);
+        if(fatal)FatalReceipts++;else LivingReceipts++;
+    }
+
+    private void Trim(float now)
+    {
+        _expired.Clear();
+        foreach(var (id, foot) in _feet)
+            if(now-foot.Born is <0 or >=.24f)_expired.Add(id);
+        foreach(int id in _expired)_feet.Remove(id);
+    }
+
+    internal Readout Sample()
+    {
+        _coils.Clear();
+        if(_sim==null)return default;
+        Trim(_sim.World.ElapsedTime);
+        int active=0;Vector2 center=Vector2.Zero;
+        foreach(var w in _sim.World.Waves)
+        {
+            if(!_sim.R11IsWind(w)||w.Duration<=0 || w.Age>=w.Duration || w.Volley==null)continue;
+            _coils.TryGetValue(w.Volley,out var q);
+            q.Pos+=w.Pos;q.Dir+=w.Dir;q.Phase+=w.Age/w.Duration;
+            // Use the actual current wave radius. The brush is NOT its damage border.
+            q.Radius=Mathf.Max(q.Radius,w.Radius*.72f);
+            q.Count++;_coils[w.Volley]=q;
+            active++;center+=w.Pos;
+        }
+        return new(active,_coils.Count,LivingReceipts,FatalReceipts,active>0?center/active:Vector2.Zero);
+    }
+
+    public override void _Draw()
+    {
+        if(!Paint||_sim==null)return;
+        Sample();
+        bool low=_sim.World.LowVfx;
+        foreach(var q in _coils.Values)
+        {
+            Vector2 center=q.Pos/q.Count,forward=q.Dir.Normalized(),side=forward.Orthogonal();
+            float t=q.Phase/q.Count;
+            float size=Mathf.Clamp(q.Radius*.52f,23f,49f);
+            float strength=1f-Mathf.SmoothStep(.78f,1f,t);
+            int arms=low?1:2;
+            for(int k=0;k<arms;k++)
+            {
+                // Opposed open ink hooks, broadside to true travel. No filled disc or rim of danger.
+                for(int i=0;i<_line.Length;i++)
+                {
+                    float u=(float)i/(_line.Length-1);
+                    float a=1.1f + 5.7f*t + k*Mathf.Pi + 2.12f*u;
+                    float rad=size*Mathf.Lerp(.27f,1f,u);
+                    _line[i]=center + forward*(Mathf.Cos(a)*rad*.72f - (1f-u)*9f)
+                        + side*(Mathf.Sin(a)*rad*.84f);
+                }
+                float alpha=strength*(k==0?.86f:.57f);
+                if(!low)DrawPolyline(_line,new Color(.16f,.27f,.32f,alpha*.82f),6f,true);
+                DrawPolyline(_line,new Color(.75f,.89f,.92f,alpha),low?2.3f:3.3f,true);
+                if(!low)DrawLine(_line[^3],_line[^1],new Color(.87f,.95f,.94f,alpha*.82f),2f,true);
+            }
+        }
+        if(low)return; // Low FX keeps the moving cue, not separate foot embellishments.
+        foreach(var foot in _feet.Values)
+        {
+            float a=1f-(_sim.World.ElapsedTime-foot.Born)/.16f;
+            if(a<=0)continue;
+            float span=foot.Fatal?9f:15f;
+            // Follow the verified motion, not the visual coil axis. Foot-space only.
+            var ink=foot.Fatal?new Color(.42f,.49f,.52f,.38f*a):new Color(.55f,.72f,.77f,.46f*a);
+            DrawLine(foot.Pos-foot.Delta*span,foot.Pos+foot.Delta*3f,ink,2.1f,true);
+        }
+    }
+}

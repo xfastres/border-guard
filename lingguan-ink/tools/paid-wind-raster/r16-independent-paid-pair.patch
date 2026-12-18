@@ -1,0 +1,56 @@
+--- a/lingguan-ink/Code/CombatSimulation.cs
++++ b/lingguan-ink/Code/CombatSimulation.cs
+@@ -792,9 +792,9 @@
+         bool automatic = followThrough || independent;
+         Meter.Cast(HitSource.Heavy, automatic);
+         var h = World.Hero;
+-        // Sample the one paid-pair lease before the ordinary cast spends it.
++        // Snapshot fresh direct-hit evidence before the ordinary shared K spend.
+         // We intentionally do not reset or infer another combo index here.
+-        bool outgoingWind = R11Wind && !automatic && R12Held;
++        bool outgoingWind = R11Wind && !automatic && R16PaidWindReady;
+         var primary = World.Manual.Primary(ActionSlot.Heavy);
+         bool hasReturn = World.Manual.Has(ActionSlot.Heavy, SwordSchool.ReturnEdge);
+         bool hasThunder = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Thunder);
+--- a/lingguan-ink/Code/InkHeavyHoldTrial.cs
++++ b/lingguan-ink/Code/InkHeavyHoldTrial.cs
+@@ -9,14 +9,20 @@
+         R12ConfirmFourthEnabled && R12HoldEnabled && !automatic && !_r12ReservedThisCharge &&
+         _r12PairUntil > World.ElapsedTime && World.Hero.HeavyCooldown <= 0f;
+     private bool _r12ReservedThisCharge;
+-    private float _r12PairUntil, _r12HeldUntil;
++    private float _r12PairUntil, _r12HeldUntil, _r16PaidPairUntil;
+     internal bool R12Held => R12HoldEnabled && !World.GameOver && !World.Victory &&
+         World.Hero.Hp > 0f && World.Hero.HeavyCooldown <= 0f &&
+         _r12HeldUntil > World.ElapsedTime;
+ 
++    // One fresh paid pair is evidence for manual Wind, not another charge
++    // or an extension of automatic ownership protection.
++    internal bool R16PaidWindReady => R12HoldEnabled && !World.GameOver && !World.Victory &&
++        World.Hero.Hp > 0f && World.Hero.HeavyCooldown <= 0f &&
++        _r16PaidPairUntil > World.ElapsedTime;
++
+     private void R12ClearCharge()
+     {
+-        _r12PairUntil = _r12HeldUntil = 0f;
++        _r12PairUntil = _r12HeldUntil = _r16PaidPairUntil = 0f;
+         _r12ReservedThisCharge = false;
+     }
+ 
+@@ -25,12 +31,14 @@
+     {
+         if (automatic || !paid)
+         {
+-            _r12PairUntil = 0f;
++            _r12PairUntil = _r16PaidPairUntil = 0f;
+             return;
+         }
+         float now = World.ElapsedTime;
+         float ends = now + World.Hero.ComboResetTimer;
+-        if (_r12PairUntil > now && !_r12ReservedThisCharge && World.Hero.HeavyCooldown <= 0f)
++        bool paidPair = _r12PairUntil > now;
++        _r16PaidPairUntil = paidPair ? ends : 0f;
++        if (paidPair && !_r12ReservedThisCharge && World.Hero.HeavyCooldown <= 0f)
+         {
+             _r12ReservedThisCharge = true;
+             _r12HeldUntil = ends;
