@@ -111,7 +111,7 @@ public partial class InkFormationLayer : Node2D
         float rise = Unit(f.Age / Formation.Cast);
         float t = Mathf.Max(0, f.Age - Formation.Cast);
         float wave = (t / Formation.Ember) % 1;
-        DrawCircle(f.Center, f.Radius, Tint(Flame, .13f * fade * rise));
+        DrawCircle(f.Center, f.Radius, Tint(Flame, .055f * fade * rise));
         Ring(f.Center, f.Radius, Gold, fade * rise, 3);
         if (rise >= 1)
         {

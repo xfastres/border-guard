@@ -31,10 +31,15 @@ public partial class InkGame : Node2D
     private bool _prevR;
     private bool _prevB;
     private bool _prevF2;
+    private bool _prevF6;
+    private bool _prevF7;
     private int _previewFrame = -1;
     private int _shot = -1;
     private string _shotDir = "";
     private int _renderBench = -1;
+    private int _renderPack;
+    private int _feel = -1;
+    private string _feelDir = "";
     private readonly float[] _renderMs = new float[240];
     public override void _Ready()
     {
@@ -79,13 +84,34 @@ public partial class InkGame : Node2D
             RunBatch(InkSmoke.Run);
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
             RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
+        if (System.Array.IndexOf(userArgs, "--ink-feel") >= 0)
+        {
+            _feelDir = System.IO.Path.Combine(System.IO.Directory.GetParent(ProjectSettings.GlobalizePath("res://").TrimEnd('\\', '/'))?.FullName ?? ".", "ink-out", "feel");
+            System.IO.Directory.CreateDirectory(_feelDir);
+            _lab.Reset();
+            _lab.Invincible = true;
+            _lab.Assist = false;
+            _lab.AutoSlash = true;
+            _lab.ApplyPreset(1);
+            BindSession(_lab);
+            PlaceFeel(1, 118f);
+            _feel = 0;
+        }
         if (System.Array.IndexOf(userArgs, "--ink-render") >= 0)
         {
             _lab.Reset();
             _lab.Invincible = true;
             _lab.Assist = true;
+            int renderCount = 200;
+            foreach (var arg in userArgs)
+            {
+                const string key = "--render-count=";
+                if (arg.StartsWith(key) && int.TryParse(arg.Substring(key.Length), out int parsed))
+                    renderCount = Mathf.Clamp(parsed, 1, 600);
+            }
             _lab.ApplyPreset(4);
-            _lab.PracticePack(200, 20261217);
+            _renderPack = renderCount;
+            _lab.PracticePack(renderCount, 20261217);
             _lab.World.ManualOpen = false;
             BindSession(_lab);
             _renderBench = 0;
@@ -200,6 +226,83 @@ public partial class InkGame : Node2D
         if (_shot == 421) GetTree().Quit();
     }
 
+    private InputFrame AdvanceFeel()
+    {
+        int t = _feel++;
+        if (t == 0) PlaceFeel(1, 118f);
+        if (t == 8 || t == 16 || t == 28 || t == 40) SaveFeel("duel-" + t);
+        if (t == 48)
+        {
+            _lab.ApplyPreset(1);
+            BindSession(_lab);
+            PlaceFeel(10, 132f);
+        }
+        if (t == 70 || t == 96) SaveFeel("pack-" + t);
+        if (t == 110)
+        {
+            _lab.ApplyPreset(2);
+            BindSession(_lab);
+            PlaceFeel(12, 140f);
+        }
+        if (t == 124) SaveFeel("thunder");
+        if (t == 160)
+        {
+            _lab.ApplyPreset(3);
+            BindSession(_lab);
+            PlaceFeel(12, 140f);
+        }
+        if (t == 172) SaveFeel("lantern");
+        if (t == 210)
+        {
+            _lab.ApplyPreset(4);
+            BindSession(_lab);
+            _lab.Assist = true;
+            PlaceFeel(16, 150f);
+        }
+        if (t == 230) SaveFeel("net");
+        if (t == 280)
+        {
+            _lab.ApplyPreset(6);
+            BindSession(_lab);
+            _lab.Assist = true;
+            PlaceFeel(16, 160f);
+        }
+        if (t == 300) SaveFeel("fault");
+        if (t == 360)
+        {
+            _lab.World.ShowNumbers = false;
+            _lab.World.ReduceShake = true;
+            _lab.World.LowVfx = true;
+            _lab.ApplyPreset(1);
+            BindSession(_lab);
+            PlaceFeel(8, 130f);
+        }
+        if (t == 400) SaveFeel("quiet");
+        if (t == 420) GetTree().Quit();
+        bool heavy = t == 34;
+        return new InputFrame { AimDir = Vector2.Right, HeavyPressed = heavy };
+    }
+
+    private void PlaceFeel(int count, float radius)
+    {
+        _lab.SpawnLab(6, count, 3);
+        _lab.World.ManualOpen = false;
+        _lab.Invincible = true;
+        _lab.AutoSlash = true;
+        for (int i = 0; i < _lab.World.Enemies.Count; i++)
+        {
+            float arc = count <= 1 ? 0f : -0.8f + i * 1.6f / (count - 1);
+            _lab.World.Enemies[i].Pos = Vector2.FromAngle(arc) * radius;
+        }
+    }
+
+    private void SaveFeel(string name)
+    {
+        var image = GetViewport().GetTexture().GetImage();
+        image.SavePng(System.IO.Path.Combine(_feelDir, name + ".png"));
+        GD.Print($"FEEL {name}");
+    }
+
     private void SaveShot(string name)
     {
         var image = GetViewport().GetTexture().GetImage();
@@ -253,6 +356,10 @@ public partial class InkGame : Node2D
         bool f2Down = Input.IsKeyPressed(Key.F2);
         if (f2Down && !_prevF2) Sim.World.LowVfx = !Sim.World.LowVfx;
         _prevF2 = f2Down;
+        if (Input.IsKeyPressed(Key.F6) && !_prevF6) Sim.World.ShowNumbers = !Sim.World.ShowNumbers;
+        _prevF6 = Input.IsKeyPressed(Key.F6);
+        if (Input.IsKeyPressed(Key.F7) && !_prevF7) Sim.World.ReduceShake = !Sim.World.ReduceShake;
+        _prevF7 = Input.IsKeyPressed(Key.F7);
 
         bool tDown = Input.IsKeyPressed(Key.T);
         if (tDown && !_prevT && !Sim.World.GameOver && !Sim.World.Victory)
@@ -319,6 +426,8 @@ public partial class InkGame : Node2D
         _prevE = eDown;
         _prevQ = qDown;
 
+        if (_feel >= 0)
+            frame = AdvanceFeel();
         if (_previewFrame >= 0)
         {
             // Record three five-second encounters using the real simulation and default auto target.
@@ -365,7 +474,7 @@ public partial class InkGame : Node2D
                 var samples = (float[])_renderMs.Clone();
                 System.Array.Sort(samples);
                 int n = samples.Length;
-                GD.Print($"INK RENDER enemies=200 frames={n} p50={samples[n / 2]:F2} p95={samples[(int)(n * 0.95)]:F2} p99={samples[(int)(n * 0.99)]:F2} max={samples[n - 1]:F2}");
+                GD.Print($"INK RENDER pack={_renderPack} alive={Sim.World.Enemies.Count} frames={n} p50={samples[n / 2]:F2} p95={samples[(int)(n * 0.95)]:F2} p99={samples[(int)(n * 0.99)]:F2} max={samples[n - 1]:F2}");
                 GetTree().Quit();
             }
         }

@@ -35,7 +35,7 @@ public partial class InkHud : CanvasLayer
     private int _shownHp = int.MinValue, _shownMax = int.MinValue, _shownIntent = int.MinValue;
     private int _shownLevel = int.MinValue, _shownXp = int.MinValue, _shownXpNext = int.MinValue;
     private int _shownKills = int.MinValue, _shownAlive = int.MinValue, _shownCombo = int.MinValue;
-    private bool _shownUlt, _shownAuto, _shownLab, _shownLow;
+    private bool _shownUlt, _shownAuto, _shownLab, _shownLow, _shownNumbers = true, _shownShake;
     private string _shownNext = "";
     private Label _manualTitle = null!, _manualHint = null!, _formula = null!, _next = null!;
     private PanelContainer _meterPanel = null!;
@@ -497,13 +497,19 @@ public partial class InkHud : CanvasLayer
             _mode.Text = _sim.AutoSlash ? "T  自动  /  左键接管" : "T  手动  /  左键 J";
         }
         RefreshMeter(_sim);
-        if (w.KillCount != _shownKills || w.Enemies.Count != _shownAlive || _sim.Lab != _shownLab || w.LowVfx != _shownLow)
+        if (w.KillCount != _shownKills || w.Enemies.Count != _shownAlive || _sim.Lab != _shownLab || w.LowVfx != _shownLow
+            || w.ShowNumbers != _shownNumbers || w.ReduceShake != _shownShake)
         {
             _shownKills = w.KillCount;
             _shownAlive = w.Enemies.Count;
             _shownLab = _sim.Lab;
             _shownLow = w.LowVfx;
-            _statsLabel.Text = $"斩妖 {w.KillCount}  ·  场上 {w.Enemies.Count}  ·  {bossHint}" + (w.LowVfx ? " [低特效]" : "");
+            _shownNumbers = w.ShowNumbers;
+            _shownShake = w.ReduceShake;
+            _statsLabel.Text = $"斩妖 {w.KillCount}  ·  场上 {w.Enemies.Count}  ·  {bossHint}"
+                + (w.LowVfx ? " [低特效]" : "")
+                + (w.ShowNumbers ? "" : " [无数字]")
+                + (w.ReduceShake ? " [稳镜头]" : "");
         }
         int comboShown = w.ComboKills >= 5 ? w.ComboKills : 0;
         if (comboShown != _shownCombo)

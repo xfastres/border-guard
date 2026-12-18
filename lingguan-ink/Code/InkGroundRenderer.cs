@@ -19,15 +19,14 @@ public partial class InkGroundRenderer : Node2D
         float halfH = viewSize.Y * 0.62f;
 
         // 1. Base dark ink-slate flagstones tiled infinitely
-        const float tileW = 148f;
-        const float tileH = 104f;
+        const float tileW = 240f;
+        const float tileH = 180f;
         int minX = Mathf.FloorToInt((cam.X - halfW) / tileW) - 1;
         int maxX = Mathf.CeilToInt((cam.X + halfW) / tileW) + 1;
         int minY = Mathf.FloorToInt((cam.Y - halfH) / tileH) - 1;
         int maxY = Mathf.CeilToInt((cam.Y + halfH) / tileH) + 1;
 
         var groutColor = new Color(0.032f, 0.038f, 0.058f, 1f);
-        var edgeHi = new Color(0.145f, 0.170f, 0.235f, 0.24f);
 
         for (int ty = minY; ty <= maxY; ty++)
         {
@@ -36,32 +35,31 @@ public partial class InkGroundRenderer : Node2D
             {
                 uint h = Hash2(tx, ty);
                 float tone = (h & 255) / 255f;
-                var rect = new Rect2(tx * tileW + rowOffset, ty * tileH, tileW - 3f, tileH - 3f);
+                var rect = new Rect2(tx * tileW + rowOffset, ty * tileH, tileW + 1.5f, tileH + 1.5f);
 
-                // Subtle cool ink-stone tonal shifts
                 Color stone = new Color(
-                    0.068f + tone * 0.022f,
-                    0.078f + tone * 0.026f,
-                    0.108f + tone * 0.034f,
+                    0.058f + tone * 0.012f,
+                    0.066f + tone * 0.01f,
+                    0.09f + tone * 0.012f,
                     1f);
 
                 DrawRect(rect, stone, true);
-                DrawLine(new Vector2(rect.Position.X + 3, rect.Position.Y + 2),
-                         new Vector2(rect.End.X - 3, rect.Position.Y + 2), edgeHi, 1.5f);
-                DrawRect(new Rect2(rect.Position, rect.Size), groutColor, false, 1.5f);
-
-                // Occasional weathered ink crack or frost patch
                 if ((h & 15) == 0)
+                    DrawCircle(rect.GetCenter(), 48f, new Color(0.03f, 0.035f, 0.05f, 0.12f));
+
+                if ((h & 31) == 3)
                 {
                     Vector2 c = rect.GetCenter();
-                    DrawLine(c + new Vector2(-24, -10), c + new Vector2(4, 3), groutColor, 1.8f);
-                    DrawLine(c + new Vector2(4, 3), c + new Vector2(22, -6), groutColor, 1.2f);
+                    DrawLine(c + new Vector2(-18, -6), c + new Vector2(6, 4), new Color(groutColor.R, groutColor.G, groutColor.B, 0.55f), 1.1f);
+                    DrawLine(c + new Vector2(6, 4), c + new Vector2(16, -2), new Color(groutColor.R, groutColor.G, groutColor.B, 0.4f), 0.8f);
                 }
-                else if ((h & 31) == 7)
+                else if ((h & 63) == 9)
                 {
-                    // Subtle pale snow-wash drift on flagstone corner
-                    DrawCircle(rect.Position + new Vector2(28f, 24f), 26f, new Color(0.62f, 0.72f, 0.86f, 0.045f));
+                    Vector2 leaf = rect.Position + new Vector2(40f, 28f);
+                    DrawColoredPolygon(new[] { leaf, leaf + new Vector2(7f, 2f), leaf + new Vector2(2f, 5f) }, new Color(0.2f, 0.16f, 0.1f, 0.35f));
                 }
+                else if ((h & 31) == 11)
+                    DrawCircle(rect.End + new Vector2(-18f, -14f), 10f, new Color(0.02f, 0.02f, 0.03f, 0.18f));
             }
         }
 

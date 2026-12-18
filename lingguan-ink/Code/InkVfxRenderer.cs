@@ -33,7 +33,9 @@ public partial class InkVfxRenderer : Node2D
             float eased = 1f - (1f - t) * (1f - t);
             float rad = Mathf.Lerp(r.StartRadius, r.EndRadius, eased);
             float alpha = (1f - t) * 0.85f;
-            DrawArc(r.Pos, rad, 0f, Mathf.Tau, 40, new Color(r.Color.R, r.Color.G, r.Color.B, alpha), r.Width * (1f - t * 0.5f), true);
+            float a0 = r.ArcSpan > 0.2f ? r.ArcCenter - r.ArcSpan * 0.5f : 0f;
+            float a1 = r.ArcSpan > 0.2f ? r.ArcCenter + r.ArcSpan * 0.5f : Mathf.Tau;
+            DrawArc(r.Pos, rad, a0, a1, r.ArcSpan > 0.2f ? 22 : 40, new Color(r.Color.R, r.Color.G, r.Color.B, alpha), r.Width * (1f - t * 0.5f), true);
         }
 
         // 2. Multi-layered tapered sword slash crescents
@@ -106,12 +108,14 @@ public partial class InkVfxRenderer : Node2D
     private void DrawSlashCrescent(SlashArcVfx s)
     {
         float t = s.Age / s.Duration;
-        float alpha = (1f - t * t) * (s.IsShadow ? 0.68f : 0.95f);
+        float alpha = (1f - t * t) * (s.IsShadow ? 0.55f : 0.95f);
         if (alpha <= 0.01f) return;
 
-        float headT = Mathf.Min(1f, t * 2.7f);
-        float tailT = Mathf.Clamp((t - 0.14f) * 1.25f, 0f, 0.96f);
-        if (headT <= tailT + 0.02f) return;
+        // The hit is already resolved, so the blade is on the contact arc at age 0
+        // and the tail catches up afterward. Hitstop freezes this pose.
+        float headT = Mathf.Lerp(0.58f, 1f, Mathf.Clamp(t * 2.6f, 0f, 1f));
+        float tailT = Mathf.Lerp(0.2f, 0.9f, Mathf.Clamp(t * 1.35f, 0f, 1f));
+        if (headT <= tailT + 0.03f) return;
 
         float startA = s.CenterAngle - s.ArcSpan * 0.5f * s.SwingSign;
         float a0 = startA + s.ArcSpan * tailT * s.SwingSign;
@@ -119,36 +123,46 @@ public partial class InkVfxRenderer : Node2D
 
         Color outer = SwordManual.SchoolPrimary(s.School);
         Color core = SwordManual.SchoolCore(s.School);
+        float reach = s.IsHeavy ? 52f : s.IsShadow ? 40f : 44f;
+        float band = s.IsShadow ? 8f : s.IsHeavy ? 18f : s.School == SwordSchool.ReturnEdge ? 9f : 12f;
+        if (s.School == SwordSchool.Lantern) band += 3f;
 
-        DrawTaperedArcPolygon(s.Pos, s.Radius, s.Thickness * (s.IsHeavy ? 1.45f : 1.25f), a0, a1,
-            new Color(outer.R, outer.G, outer.B, alpha * 0.42f));
-        DrawTaperedArcPolygon(s.Pos, s.Radius + 3f, s.Thickness * 0.72f, a0, a1,
-            new Color(outer.R, outer.G, outer.B, alpha * 0.88f));
-        DrawTaperedArcPolygon(s.Pos, s.Radius + 7f, s.Thickness * 0.26f, Mathf.Lerp(a0, a1, 0.25f), a1,
-            new Color(core.R, core.G, core.B, alpha));
+        DrawTaperedArcPolygon(s.Pos, reach, band * 1.4f, a0, a1, new Color(outer.R, outer.G, outer.B, alpha * 0.22f), 6f);
+        DrawTaperedArcPolygon(s.Pos, reach, band * 0.55f, a0, a1, new Color(outer.R, outer.G, outer.B, alpha * 0.75f), 10f);
+        DrawTaperedArcPolygon(s.Pos, reach + 2f, s.School == SwordSchool.ReturnEdge ? 2.4f : 3.6f,
+            Mathf.Lerp(a0, a1, 0.45f), a1, new Color(core.R, core.G, core.B, alpha), 14f);
 
-        if (t < 0.55f)
+        if (s.School == SwordSchool.Thunder && !s.IsShadow)
         {
-            Vector2 tip = s.Pos + Vector2.FromAngle(a1) * (s.Radius + 6f);
-            float fSize = (s.IsHeavy ? 24f : 15f) * (1f - t / 0.55f);
-            DrawLine(tip - new Vector2(fSize, 0), tip + new Vector2(fSize, 0), new Color(1f, 1f, 1f, alpha), 2.5f);
-            DrawLine(tip - new Vector2(0, fSize), tip + new Vector2(0, fSize), new Color(1f, 1f, 1f, alpha), 2.5f);
+            Vector2 prev = s.Pos + Vector2.FromAngle(a0) * reach;
+            for (int i = 1; i <= 5; i++)
+            {
+                float u = Mathf.Lerp(0f, 1f, i / 5f);
+                float ang = Mathf.Lerp(a0, a1, u);
+                Vector2 p = s.Pos + Vector2.FromAngle(ang) * (reach + Mathf.Sin(i * 2.3f + s.CenterAngle) * 7f);
+                DrawLine(prev, p, new Color(core.R, core.G, core.B, alpha * 0.85f), 1.6f, true);
+                prev = p;
+            }
         }
+
+        Vector2 tip = s.Pos + Vector2.FromAngle(a1) * (reach + 2f);
+        Vector2 tangent = Vector2.FromAngle(a1 + Mathf.Pi * 0.5f * s.SwingSign);
+        DrawLine(tip, tip + tangent * (s.IsHeavy ? 16f : 9f), new Color(1f, 1f, 1f, alpha * 0.9f), s.IsHeavy ? 2.4f : 1.5f, true);
     }
 
-    private void DrawTaperedArcPolygon(Vector2 center, float radius, float maxWidth, float a0, float a1, Color color)
+    private void DrawTaperedArcPolygon(Vector2 center, float radius, float maxWidth, float a0, float a1, Color color, float inner = 8f)
     {
-        const int steps = 18;
+        const int steps = 14;
         var poly = new Vector2[(steps + 1) * 2];
         for (int i = 0; i <= steps; i++)
         {
             float u = (float)i / steps;
             float angle = Mathf.Lerp(a0, a1, u);
-            float profile = Mathf.Sin(Mathf.Pow(u, 0.72f) * Mathf.Pi);
+            float profile = Mathf.Sin(Mathf.Pow(u, 0.65f) * Mathf.Pi);
             float halfW = maxWidth * 0.5f * profile;
             Vector2 dir = Vector2.FromAngle(angle);
             poly[i] = center + dir * (radius + halfW);
-            poly[poly.Length - 1 - i] = center + dir * Mathf.Max(8f, radius - halfW);
+            poly[poly.Length - 1 - i] = center + dir * Mathf.Max(inner, radius - halfW);
         }
         DrawColoredPolygon(poly, color);
     }
@@ -161,9 +175,9 @@ public partial class InkVfxRenderer : Node2D
         Color core = SwordManual.SchoolCore(w.School);
         Vector2 origin = w.Pos - w.Dir * (w.Radius * 0.62f);
 
-        DrawTaperedArcPolygon(origin, w.Radius * 0.88f, 44f, angle - 0.92f, angle + 0.92f, new Color(outer.R, outer.G, outer.B, life * 0.45f));
-        DrawTaperedArcPolygon(origin, w.Radius * 0.94f, 24f, angle - 0.85f, angle + 0.85f, new Color(outer.R, outer.G, outer.B, life * 0.90f));
-        DrawTaperedArcPolygon(origin, w.Radius * 0.98f, 9f, angle - 0.72f, angle + 0.72f, new Color(core.R, core.G, core.B, life));
+        DrawTaperedArcPolygon(origin, w.Radius * 0.9f, 16f, angle - 0.7f, angle + 0.7f, new Color(outer.R, outer.G, outer.B, life * 0.28f), w.Radius * 0.55f);
+        DrawTaperedArcPolygon(origin, w.Radius * 0.94f, 7f, angle - 0.62f, angle + 0.62f, new Color(outer.R, outer.G, outer.B, life * 0.8f), w.Radius * 0.7f);
+        DrawTaperedArcPolygon(origin, w.Radius * 0.97f, 2.6f, angle - 0.5f, angle + 0.5f, new Color(core.R, core.G, core.B, life), w.Radius * 0.82f);
     }
 
     private void DrawFlyingSword(FlyingSwordState sw)

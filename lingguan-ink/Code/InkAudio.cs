@@ -11,20 +11,31 @@ public partial class InkAudio : Node
     private readonly List<AudioStreamPlayer> _pool = new();
     private readonly Random _rng = new(9917);
     private int _cursor;
+    private int _bedCursor;
+    private readonly Dictionary<string, ulong> _heard = new();
+    private int _burst;
+    private ulong _burstAt;
 
     public override void _Ready()
     {
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 12; i++)
         {
-            var p = new AudioStreamPlayer { VolumeDb = -9.5f };
+            var p = new AudioStreamPlayer { VolumeDb = -8f, Bus = "Master" };
             AddChild(p);
             _pool.Add(p);
         }
 
-        _streams["slash"] = BuildWhoosh(0.14f, 680f, 190f, 0.55f);
-        _streams["slash_heavy"] = BuildWhoosh(0.22f, 520f, 110f, 0.82f);
-        _streams["heavy"] = BuildHeavyBoom(0.30f);
-        _streams["hit"] = BuildHitCrisp(0.09f);
+        _streams["slash"] = BuildWhoosh(0.12f, 980f, 240f, 0.42f);
+        _streams["slash_edge"] = BuildWhoosh(0.1f, 1480f, 460f, 0.36f);
+        _streams["slash_thunder"] = BuildThunder(0.08f);
+        _streams["slash_lantern"] = BuildWhoosh(0.16f, 260f, 70f, 0.5f);
+        _streams["slash_heavy"] = BuildWhoosh(0.2f, 420f, 80f, 0.7f);
+        _streams["heavy"] = BuildHeavyBoom(0.28f);
+        _streams["hit"] = BuildCut(0.07f, 160f, 0.7f);
+        _streams["hit_heavy"] = BuildCut(0.12f, 78f, 0.95f);
+        _streams["hit_crit"] = BuildCrit(0.11f);
+        _streams["kill"] = BuildInkBreak(0.12f, 220f);
+        _streams["kill_heavy"] = BuildInkBreak(0.22f, 90f);
         _streams["dash"] = BuildWhoosh(0.16f, 920f, 340f, 0.45f);
         _streams["flying"] = BuildChime(0.24f, 980f, 1480f);
         _streams["thunder"] = BuildThunder(0.22f);
@@ -47,21 +58,96 @@ public partial class InkAudio : Node
         if (!_streams.TryGetValue(cue, out var stream) || _pool.Count == 0)
             return;
 
-        var player = _pool[_cursor];
-        _cursor = (_cursor + 1) % _pool.Count;
+        ulong now = Time.GetTicksMsec();
+        bool bed = cue is "xp" or "step" or "chime";
+        if (cue == "xp" && _heard.TryGetValue("xp", out var xpAt) && now - xpAt < 80)
+            return;
+        if (!bed && _heard.TryGetValue(cue, out var at) && now - at < 32)
+            return;
+
+        float duck = 0f;
+        if (cue is "hit" or "hit_heavy" or "thunder" or "fire" or "kill")
+        {
+            if (now - _burstAt > 100) _burst = 0;
+            _burst++;
+            _burstAt = now;
+            duck = Mathf.Min(16f, (_burst - 1) * 3.4f);
+        }
+        _heard[cue] = now;
+
+        int index = bed ? (_bedCursor++ % 3) : (_cursor++ % (_pool.Count - 3)) + 3;
+        var player = _pool[index];
         player.Stream = stream;
-        player.PitchScale = cue == "xp"
-            ? 0.96f + (float)_rng.NextDouble() * 0.22f
-            : 0.93f + (float)_rng.NextDouble() * 0.14f;
+        player.PitchScale = cue switch
+        {
+            "xp" => 0.94f + (float)_rng.NextDouble() * 0.2f,
+            "hit" or "hit_crit" or "slash_edge" => 0.92f + (float)_rng.NextDouble() * 0.16f,
+            "kill" or "kill_heavy" => 0.9f + (float)_rng.NextDouble() * 0.12f,
+            _ => 0.94f + (float)_rng.NextDouble() * 0.1f
+        };
         player.VolumeDb = cue switch
         {
             "ult" or "boss" or "levelup" => -5.5f,
-            "step" => -19.5f,
-            "xp" => -16.0f,
-            "hit" => -11.5f,
-            _ => -9.0f
+            "kill_heavy" => -6.5f - duck * 0.4f,
+            "kill" => -8f - duck * 0.35f,
+            "hit_crit" => -7.5f,
+            "hit_heavy" or "heavy" or "slash_heavy" => -8f - duck * 0.5f,
+            "hit" or "slash_edge" or "slash_thunder" => -10f - duck,
+            "step" => -20f,
+            "xp" => -18f,
+            _ => -9f - duck * 0.3f
         };
         player.Play();
+    }
+
+    private AudioStreamWav BuildCut(float dur, float body, float gain)
+    {
+        int n = (int)(SampleRate * dur);
+        float[] s = new float[n];
+        float phase = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / n;
+            float crack = (float)(_rng.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-t * 36f);
+            float freq = Mathf.Lerp(body * 1.8f, body * 0.45f, t);
+            phase += freq / SampleRate * Mathf.Tau;
+            float thud = Mathf.Sin(phase) * Mathf.Exp(-t * 10f);
+            s[i] = (crack * 0.62f + thud * 0.7f) * gain;
+        }
+        return MakeWav(s);
+    }
+
+    private AudioStreamWav BuildCrit(float dur)
+    {
+        int n = (int)(SampleRate * dur);
+        float[] s = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / n;
+            float sec = (float)i / SampleRate;
+            float ping = Mathf.Sin(sec * Mathf.Lerp(1860f, 920f, t) * Mathf.Tau) * Mathf.Exp(-t * 14f);
+            float crack = (float)(_rng.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-t * 42f);
+            s[i] = (ping * 0.55f + crack * 0.4f) * 0.85f;
+        }
+        return MakeWav(s);
+    }
+
+    private AudioStreamWav BuildInkBreak(float dur, float body)
+    {
+        int n = (int)(SampleRate * dur);
+        float[] s = new float[n];
+        float phase = 0f;
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / n;
+            float noise = (float)(_rng.NextDouble() * 2.0 - 1.0);
+            lp = Mathf.Lerp(lp, noise, 0.35f);
+            phase += Mathf.Lerp(body, body * 0.4f, t) / SampleRate * Mathf.Tau;
+            float env = Mathf.Exp(-t * 8f);
+            s[i] = (lp * 0.55f + Mathf.Sin(phase) * 0.45f) * env * 0.9f;
+        }
+        return MakeWav(s);
     }
 
     private AudioStreamWav MakeWav(float[] samples)
