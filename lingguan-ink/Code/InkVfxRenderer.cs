@@ -257,7 +257,7 @@ public partial class InkVfxRenderer : Node2D
             float spin = w.Age * 12f + w.Dir.Angle();
             float opacity = Mathf.Clamp((w.Duration - w.Age) * 7f, 0f, 1f);
             Color ink = SwordManual.SchoolPrimary(w.School);
-            for (int layer = 0; layer < (_world.LowVfx ? 2 : 4); layer++)
+            for (int layer = 0; layer < (_world!.LowVfx ? 2 : 4); layer++)
             {
                 float r = w.RotorRadius * (1f - .19f * layer);
                 float start = spin - layer * 1.12f;

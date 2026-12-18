@@ -42,24 +42,26 @@ jobs:
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
           grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
       - name: Prepare the fixed-step video recorder
-        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]') || contains(github.event.head_commit.message, '[ink-memory-movie]') || contains(github.event.head_commit.message, '[ink-lossless-contact]') || contains(github.event.head_commit.message, '[ink-ward-footprint]') || contains(github.event.head_commit.message, '[ink-f2-raster-trial]'))
+        if: github.event_name == 'push' && ((contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-wind]')) || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]') || contains(github.event.head_commit.message, '[ink-memory-movie]') || contains(github.event.head_commit.message, '[ink-lossless-contact]') || contains(github.event.head_commit.message, '[ink-ward-footprint]') || contains(github.event.head_commit.message, '[ink-f2-raster-trial]'))
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
       - name: Capture three hands-free encounters at fixed 60 Hz
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-wind]'))
         working-directory: lingguan-ink
         run: |
           set -euo pipefail
           exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
           export LIBGL_ALWAYS_SOFTWARE=1
-          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/trial.avi" --quit-after 900 -- --ink-preview > "$RUNNER_TEMP/movie.log" 2>&1 || { tail -50 "$RUNNER_TEMP/movie.log"; exit 1; }
+          mode=--ink-preview; frames=900
+          if [[ "${{ contains(github.event.head_commit.message, '[ink-wind]') }}" = true ]]; then mode=--ink-wind-preview; frames=150; fi
+          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/trial.avi" --quit-after "$frames" -- "$mode" > "$RUNNER_TEMP/movie.log" 2>&1 || { tail -50 "$RUNNER_TEMP/movie.log"; exit 1; }
           tail -20 "$RUNNER_TEMP/movie.log"
           ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/trial.avi" -c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$RUNNER_TEMP/Lingguan-Ink-Three-Arts.mp4"
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Three-Arts.mp4"
           if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/movie.log"; then exit 1; fi
       - name: Save preview with this run
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-wind]'))
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Lingguan-Ink-Three-Arts

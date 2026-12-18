@@ -368,6 +368,12 @@ public sealed partial class CombatSimulation
         AdvanceJourneyClock();
         if (World.HitstopTimer > 0f)
         {
+            // The journey clock also advances on frozen frames. Honour the end of a boss warning.
+            if (_bossArrival && _arrivalAt > 0 && Journey != null && Journey.Ticks >= _arrivalAt)
+            {
+                if (!World.BossSpawned) SpawnBoss(ArrivalPosition);
+                _arrivalAt = 0; _arrival = default; _beaconQueued = _bossArrival = false;
+            }
             World.HitstopTimer = Mathf.Max(0f, World.HitstopTimer - rawDt);
             HitstopTime += rawDt;
             UpdateCamera(rawDt);

@@ -33,7 +33,7 @@ public partial class InkGame : Node2D
     private bool _prevF2;
     private bool _prevF6;
     private bool _prevF7;
-    private int _previewFrame = -1;
+    private int _previewFrame = -1, _windMovie = -1;
     private int _shot = -1;
     private string _shotDir = "";
     private int _renderBench = -1;
@@ -79,6 +79,7 @@ public partial class InkGame : Node2D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-preview") >= 0)
             _previewFrame = 0;
         var userArgs = OS.GetCmdlineUserArgs();
+        if (System.Array.IndexOf(userArgs, "--ink-wind-preview") >= 0) _windMovie = 0;
         if (System.Array.IndexOf(userArgs, "--ink-benchmark") >= 0)
             RunBatch(() => InkBench.Benchmark());
         if (System.Array.IndexOf(userArgs, "--ink-soak") >= 0)
@@ -509,6 +510,24 @@ public partial class InkGame : Node2D
                 if (phase == 239 && slice < 3)
                     GD.Print($"PREVIEW {slice}: casts={Sim.Meter.Casts[5 + slice]} damage={Sim.Meter.Damage[5 + slice]} kills={Sim.World.KillCount}");
             }
+        }
+        if (_windMovie >= 0)
+        {
+            int phase = _windMovie++ % 150;
+            if (phase == 0)
+            {
+                _lab.Reset(); _lab.PracticePack(0, 114);
+                _lab.AutoSlash = _lab.Assist = _lab.Reinforcements = false;
+                _lab.World.ManualOpen = false;
+                for(int i = 0; i < 26; ++i)
+                    _lab.World.Enemies.Add(new EnemyState {
+                        Id = ++_lab.World.NextEnemyId, Kind = EnemyKind.Wisp,
+                        Hp = 120, MaxHp = 120, Radius = 14, Speed = 42,
+                        Pos = new Vector2(100 + i / 4 * 62, (i % 4 - 1.5f) * 53),
+                        AttackCooldown = 10 });
+                BindSession(_lab);
+            }
+            frame = new InputFrame { AimDir = Vector2.Right, LightPressed = phase == 12 || phase == 31, HeavyPressed = phase == 48 };
         }
         if (_growthPreview >= 0) frame = GrowthPreviewInput();
         var view = GetViewport().GetVisibleRect().Size;
