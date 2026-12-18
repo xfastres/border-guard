@@ -47,6 +47,81 @@ internal static class InkAutoChecks
         isolated.AutoDash=true; isolated.Reset(); Check(isolated.AutoDash,"restart lost session access preference");
     }
 
+    // Small collision fixture: use normal startup/socket/Step. The target's real HP
+    // and the existing cast meter distinguish a paid J from a swing that simply started.
+    private static (CombatSimulation run, EnemyState foe) FlyingRoom(float reach, bool learned = true, bool light = true)
+    {
+        var s = new CombatSimulation { AutoSlash = light, AutoHeavy = false };
+        s.BeginGrowthRun(97);
+        Check(s.ChooseGrowthStarter(SwordSchool.ReturnEdge), "learned flying fixture starter");
+        if (learned)
+        {
+            s.World.ManualOpen = true;
+            Check(s.MoveInkCard(InkCards.Starter(SwordSchool.ReturnEdge), ActionSlot.Flying), "learned flying fixture socket");
+            s.World.ManualOpen = false;
+        }
+        s.World.Enemies.Clear();
+        return (s, Foe(s, Vector2.Left * reach));
+    }
+
+    private static void LearnedFlyingPace()
+    {
+        var (near, foe) = FlyingRoom(100);
+        near.Step(Dt, default);
+        Check(foe.Hp < foe.MaxHp && near.Meter.AutoDamage[(int)HitSource.Light] > 0f &&
+            Cast(near, HitSource.Flying) == 0 && near.World.Hero.FlyingCooldown == 0f,
+            "learned auto E launched before the first near J had a beat");
+        for (int i = 0; i < 24 && Cast(near, HitSource.Flying) == 0; ++i) Ticks(near, 1);
+        Check(Auto(near, HitSource.Flying) == 1 && near.World.FlyingSwords.Count == 8,
+            "learned auto E did not resume with its original fan");
+
+        var (manual, _) = FlyingRoom(100);
+        manual.World.Hero.AttackCooldown = 1f; // no paid J yet
+        Ticks(manual, 1);
+        Check(Cast(manual, HitSource.Flying) == 0, "test did not enter a pending E");
+        manual.Step(Dt, new InputFrame { FlyingPressed = true, AimDir = Vector2.Right });
+        Vector2 mean = Vector2.Zero;
+        foreach (var blade in manual.World.FlyingSwords) mean += blade.Vel.Normalized();
+        Check(Cast(manual, HitSource.Flying) == 1 && Auto(manual, HitSource.Flying) == 0 &&
+            manual.World.FlyingSwords.Count == 8 && mean.Normalized().Dot(Vector2.Right) > .98f &&
+            MathF.Abs(manual.World.Hero.FlyingCooldown - 2.9f) < .001f, "manual E stolen or delayed during the hold");
+        Ticks(manual, 2);
+        Check(Cast(manual, HitSource.Flying) == 1, "auto E bypassed the shared manual cooldown");
+
+        foreach (var (distance, learned, light, blades) in
+            new[] { (300f, true, true, 8), (100f, true, false, 8), (100f, false, true, 1) })
+        {
+            var (unchanged, _) = FlyingRoom(distance, learned, light);
+            Ticks(unchanged, 1);
+            Check(Auto(unchanged, HitSource.Flying) == 1 && unchanged.World.FlyingSwords.Count == blades,
+                "far, independent or empty E was wrongly delayed");
+        }
+
+        var (exit, close) = FlyingRoom(100);
+        exit.World.Hero.AttackCooldown = 1f;
+        Ticks(exit, 1);
+        close.Pos = Vector2.Left * 300;
+        Ticks(exit, 1);
+        Check(Auto(exit, HitSource.Flying) == 1, "auto E held after the only near target left");
+
+        var (cap, original) = FlyingRoom(100);
+        cap.World.Hero.AttackCooldown = 1f;
+        Ticks(cap, 1);
+        cap.World.ManualOpen = true;
+        Ticks(cap, 64);
+        Check(cap.Journey!.Ticks == 1 && Cast(cap, HitSource.Flying) == 0, "book pause used the E hold");
+        cap.World.ManualOpen = false;
+        Ticks(cap, 11);
+        original.Pos = Vector2.Left * 300;
+        Foe(cap, Vector2.Down * 100);
+        Ticks(cap, 12);
+        Check(cap.Journey.Ticks == 24 && Cast(cap, HitSource.Flying) == 0, "auto E fired before the cap");
+        Ticks(cap, 1);
+        Check(cap.Journey.Ticks == 25 && Auto(cap, HitSource.Flying) == 1 && Cast(cap, HitSource.Light) == 0,
+            "auto E exceeded 24 live ticks when the target changed and J was still unavailable");
+        GD.Print("INK LEARNED AUTO E PASS near actual J damage, manual direction/shared cooldown, far/empty/independent, exit, paused 24-tick cap");
+    }
+
     private static CombatSimulation DodgeRoom()
     {
         var s=Room(); s.Assist=false; s.AutoDash=true;
@@ -138,7 +213,7 @@ internal static class InkAutoChecks
     }
     public static void Run()
     {
-        AttackChoices(); Safety(); Ultimate(); JourneyThreats();
+        AttackChoices(); LearnedFlyingPace(); Safety(); Ultimate(); JourneyThreats();
         GD.Print("INK AUTO PASS: five individual switches; hand/auto shared cooldowns, aim and intent; defensive route/landing guards; pause and lab isolation.");
     }
 }

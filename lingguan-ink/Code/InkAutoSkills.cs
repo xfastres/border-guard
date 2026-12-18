@@ -5,6 +5,27 @@ namespace LingguanInk;
 // Choices belong to this session. Resetting a run doesn't reset access preferences; the lab is separate.
 public sealed partial class CombatSimulation
 {
+    private const int LearnedAutoEWaitTicks = 24;
+    private int _learnedAutoEDeadline;
+    private float _learnedAutoELightDamage;
+
+    private bool HoldLearnedAutoE()
+    {
+        if (!AutoSlash || !GrowthActive ||
+            Journey is not { } clock || World.Manual.EquippedCards(ActionSlot.Flying).Count == 0 ||
+            FindTarget(152f * World.Hero.RangeMult + 12f, true) == null) return false;
+
+        // One bounded melee beat per ready E, using the live Journey clock;
+        // losing/swapping targets neither renews it nor holds a ranged-only cast.
+        float lightDamage = Meter.Damage[(int)HitSource.Light];
+        if (_learnedAutoEDeadline == 0)
+        {
+            _learnedAutoEDeadline = clock.Ticks + LearnedAutoEWaitTicks;
+            _learnedAutoELightDamage = lightDamage;
+        }
+        return clock.Ticks < _learnedAutoEDeadline && lightDamage <= _learnedAutoELightDamage;
+    }
+
     public bool AutoHeavy { get; set; } = true;
     public bool AutoFlying { get; set; } = true;
     public bool AutoDash { get; set; }

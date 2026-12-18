@@ -82,6 +82,7 @@ public sealed partial class CombatSimulation
 
     public void Reset()
     {
+        _learnedAutoEDeadline = 0;
         World.Manual.EndCards();
         _castUltSchools = null;
         ClearJourney();
@@ -521,7 +522,7 @@ public sealed partial class CombatSimulation
             if (forming && FindTarget(510f) != null) _reserveTime += dt;
             if (h.FlyingCooldown <= 0f && (World.FlyingBufferTimer > 0f ||
                 (AutoFlying && !forming && World.Form == null &&
-                 (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
+                 (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null && !HoldLearnedAutoE())))
             {
                 bool automatic = World.FlyingBufferTimer <= 0f;
                 if (!automatic && _bufFlying.LengthSquared() > 0.01f) h.AimDir = _bufFlying;
@@ -954,6 +955,7 @@ public sealed partial class CombatSimulation
 
     private void ExecuteFlyingSwords(bool automatic)
     {
+        _learnedAutoEDeadline = 0;
         Meter.Cast(HitSource.Flying, automatic);
         var h = World.Hero;
         var primary = World.Manual.Primary(ActionSlot.Flying);
