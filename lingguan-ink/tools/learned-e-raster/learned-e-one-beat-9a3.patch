@@ -1,0 +1,72 @@
+diff --git a/lingguan-ink/Code/InkAutoSkills.cs b/lingguan-ink/Code/InkAutoSkills.cs
+--- a/lingguan-ink/Code/InkAutoSkills.cs
++++ b/lingguan-ink/Code/InkAutoSkills.cs
+@@ -5,6 +5,29 @@
+ // Choices belong to this session. Resetting a run doesn't reset access preferences; the lab is separate.
+ public sealed partial class CombatSimulation
+ {
++    internal const string LearnedAutoEOption = "--learned-auto-e-after-light";
++    internal bool LearnedAutoEAfterLight { get; set; }
++    private const int LearnedAutoEWaitTicks = 24;
++    private int _learnedAutoEDeadline;
++    private float _learnedAutoELightDamage;
++
++    private bool HoldLearnedAutoE()
++    {
++        if (!LearnedAutoEAfterLight || !AutoSlash || !GrowthActive ||
++            Journey is not { } clock || World.Manual.EquippedCards(ActionSlot.Flying).Count == 0 ||
++            FindTarget(152f * World.Hero.RangeMult + 12f, true) == null) return false;
++
++        // One bounded melee beat per ready E, using the live Journey clock;
++        // losing/swapping targets neither renews it nor holds a ranged-only cast.
++        float lightDamage = Meter.Damage[(int)HitSource.Light];
++        if (_learnedAutoEDeadline == 0)
++        {
++            _learnedAutoEDeadline = clock.Ticks + LearnedAutoEWaitTicks;
++            _learnedAutoELightDamage = lightDamage;
++        }
++        return clock.Ticks < _learnedAutoEDeadline && lightDamage <= _learnedAutoELightDamage;
++    }
++
+     public bool AutoHeavy { get; set; } = true;
+     public bool AutoFlying { get; set; } = true;
+     public bool AutoDash { get; set; }
+diff --git a/lingguan-ink/Code/InkGame.cs b/lingguan-ink/Code/InkGame.cs
+--- a/lingguan-ink/Code/InkGame.cs
++++ b/lingguan-ink/Code/InkGame.cs
+@@ -44,6 +44,7 @@
+     public override void _Ready()
+     {
+         _camera = GetNode<Camera2D>("WorldCamera");
++        _run.LearnedAutoEAfterLight = System.Array.IndexOf(OS.GetCmdlineUserArgs(), CombatSimulation.LearnedAutoEOption) >= 0;
+         _ground = GetNode<InkGroundRenderer>("GroundLayer");
+         _actors = GetNode<InkActorRenderer>("ActorLayer");
+         _vfx = GetNode<InkVfxRenderer>("VfxGlowLayer");
+diff --git a/lingguan-ink/Code/CombatSimulation.cs b/lingguan-ink/Code/CombatSimulation.cs
+--- a/lingguan-ink/Code/CombatSimulation.cs
++++ b/lingguan-ink/Code/CombatSimulation.cs
+@@ -82,6 +82,7 @@
+ 
+     public void Reset()
+     {
++        _learnedAutoEDeadline = 0;
+         World.Manual.EndCards();
+         _castUltSchools = null;
+         ClearJourney();
+@@ -521,7 +522,7 @@
+             if (forming && FindTarget(510f) != null) _reserveTime += dt;
+             if (h.FlyingCooldown <= 0f && (World.FlyingBufferTimer > 0f ||
+                 (AutoFlying && !forming && World.Form == null &&
+-                 (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null)))
++                 (AutoSlash || input.LightHeld || input.LightPressed) && FindTarget(510f) != null && !HoldLearnedAutoE())))
+             {
+                 bool automatic = World.FlyingBufferTimer <= 0f;
+                 if (!automatic && _bufFlying.LengthSquared() > 0.01f) h.AimDir = _bufFlying;
+@@ -954,6 +955,7 @@
+ 
+     private void ExecuteFlyingSwords(bool automatic)
+     {
++        _learnedAutoEDeadline = 0;
+         Meter.Cast(HitSource.Flying, automatic);
+         var h = World.Hero;
+         var primary = World.Manual.Primary(ActionSlot.Flying);

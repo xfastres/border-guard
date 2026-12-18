@@ -1,0 +1,62 @@
+name: Ink · optional 9a3 learned E native stills
+on:
+  push:
+    branches: [feat/ink-gameplay-growth]
+permissions:
+  contents: read
+jobs:
+  learned-e-raster:
+    if: github.repository == 'xfastres/border-guard' && contains(github.event.head_commit.message, '[ink-learned-e-raster]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - name: Check out only the reviewed diagnostic sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: .ink-learned-e-tools
+          sparse-checkout: lingguan-ink/tools/learned-e-raster
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check out the pinned original game source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 9a3d4487deb3e395ba2fbe4dda01245f42b6ffe0
+          path: .ink-learned-e-base
+          sparse-checkout: lingguan-ink
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify official Godot Mono and install display utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk libgl1-mesa-dri python3-pil xvfb xauth > /dev/null
+          engine="$RUNNER_TEMP/ink-learned-e-engine"
+          mkdir "$engine"
+          archive=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 \
+            -o "$engine/$archive" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$archive"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $engine/$archive" | sha256sum -c -
+          unzip -q "$engine/$archive" -d "$engine"
+          exe="$engine/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          dotnet_exe="$(readlink -f "$(command -v dotnet)")"
+          printf 'GODOT_MONO=%s\nGODOT_FEED=%s\nDOTNET_EXE=%s\nDOTNET_ROOT=%s\n' \
+            "$exe" "$(dirname "$exe")/GodotSharp/Tools/nupkgs" "$dotnet_exe" "$(dirname "$dotnet_exe")" >> "$GITHUB_ENV"
+      - name: Frame and redact four original game stills before staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          kit="$GITHUB_WORKSPACE/.ink-learned-e-tools/lingguan-ink/tools/learned-e-raster"
+          (cd "$kit"; /usr/bin/python3 -B -m unittest -q test_seal)
+          timeout 540 xvfb-run -a -s '-screen 0 1280x720x24' /bin/bash "$kit/run.sh" \
+            "$GITHUB_WORKSPACE/.ink-learned-e-base" "$RUNNER_TEMP/ink-learned-e-raw"
+      - name: Store only allowlisted native stills and numeric receipt
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Learned-E-9a3-Native-Check
+          path: ${{ runner.temp }}/ink-learned-e-raw/approved/
+          if-no-files-found: error
+          retention-days: 3

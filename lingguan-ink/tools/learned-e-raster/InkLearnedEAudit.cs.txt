@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+namespace LingguanInk;
+
+// Scratch-only meter: nested damage inherits the actual E producer while it is paying.
+// Residual burn without a producer record is deliberately not credited to E.
+public sealed partial class CombatSimulation
+{
+    private string? _learnedAuditOrigin;
+    internal Action<EnemyState,HitSource,bool,float,string?>? LearnedAuditDamage;
+    internal Action<HitSource,bool>? LearnedAuditCast;
+    private readonly record struct LearnedAuditScope(CombatSimulation Sim,string? Previous):IDisposable
+    {
+        public void Dispose()=>Sim._learnedAuditOrigin=Previous;
+    }
+    private LearnedAuditScope LearnAuditOrigin(string? source)
+    {
+        var prev=_learnedAuditOrigin;
+        if(source!=null)_learnedAuditOrigin=source;
+        return new(this,prev);
+    }
+}
+
+public partial class InkGame
+{
+    /* WARD_PILOT */
+
+    private static void ECheck(bool ok,string message)
+    {
+        if(!ok)throw new InvalidOperationException("R12 LEARNED E "+message);
+    }
+    private static void ELog(string type,object value)=>GD.Print("LEARNED_E_"+type+" "+JsonSerializer.Serialize(value));
+    private static float[] EPoint(Vector2 v)=>[v.X,v.Y];
+    private sealed record ERawHit(int Tick,int Id,string Kind,string Source,string? Origin,bool Auto,float HpBefore,float HpAfter);
+    private sealed record EArm(string Mode,string StartTag,int Learn,int Anchor,int Wave,int FirstJ,int K,int FoundLinks);
+
+    private static readonly System.Reflection.PropertyInfo? CleanFlag =
+        typeof(CombatSimulation).GetProperty("LearnedAutoEAfterLight",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    private static readonly System.Reflection.FieldInfo? CleanDeadline =
+        typeof(CombatSimulation).GetField("_learnedAutoEDeadline",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    private static int Deadline(CombatSimulation sim) => (int?)CleanDeadline?.GetValue(sim)??0;
+
+    private EArm LearnedEAuditOne(int seed,SwordSchool school,string mode,int captureAge=-1)
+    {
+        var s=_run;
+        bool far=mode.StartsWith("far",StringComparison.Ordinal);
+        bool manual=mode.StartsWith("manual",StringComparison.Ordinal);
+        bool mid=mode.StartsWith("mid",StringComparison.Ordinal);
+        bool bare=mode.StartsWith("bare",StringComparison.Ordinal);
+        bool guardHasExisted=false;
+        bool trial=mode.EndsWith("wait",StringComparison.Ordinal);
+        CleanFlag?.SetValue(s,false); // identical normal default history until this ready pocket
+        s.BeginGrowthRun(seed);
+        ECheck(Deadline(s)==0,"new session inherited old ready hold");
+        ECheck(s.ChooseGrowthStarter(school),"actual starter");
+        foreach(ActionSlot a in Enum.GetValues<ActionSlot>())
+            s.SetAutoSkill(a,a is ActionSlot.Light or ActionSlot.Heavy or ActionSlot.Flying);
+        s.VisibleHalf=new(800f,450f);
+        var w=s.World;var h=w.Hero;var j=s.Journey!;var book=w.Manual;
+        int card=(int)school*3+1, learn=-1, anchor=-1, firstJ=-1, firstWave=-1, actualK=-1, orderK=-1, slotBursts=0;
+        int anchorJ=-1, nearJ=-1, attackableAtFirstJ=-1, lanternGlow=0, lightning=0, echoes=0, maxSwords=0, firstWithin=-1;
+        int holdStart=-1,holdRelease=-1;
+        int bareBeforeLearn=0,openingBare=-1,openingBareSwords=-1,waveBeforeAnchor=-1,kBeforeAnchor=-1;
+        string? release=null;
+        bool? waveAuto=null;
+        int beforeBurst=0;
+        string startTag="";
+        var roster=new HashSet<int>();var close=new HashSet<int>();var connects=new HashSet<int>();
+        var hits=new List<ERawHit>();
+        bool Visible(Vector2 p)
+        {
+            var d=(p-w.CameraPos).Abs();return d.X<=s.VisibleHalf.X&&d.Y<=s.VisibleHalf.Y;
+        }
+        EnemyState[] Alive(Func<EnemyState,bool> can) =>
+            w.Enemies.Where(e=>!e.Dead&&e.Hp>0&&Visible(e.Pos)&&can(e)).OrderBy(e=>e.Id).ToArray();
+        object Snapshot(EnemyState e)=>new{id=e.Id,kind=e.Kind.ToString(),hp=e.Hp,pos=EPoint(e.Pos),
+            dist=h.Pos.DistanceTo(e.Pos),stagger=e.StaggerTimer,kb=EPoint(e.KnockbackVel)};
+        bool CanNextLight(EnemyState e,Vector2 aim)
+        {
+            int step=h.ComboResetTimer<=1f/60f?0:h.ComboStep;
+            float radius=(step switch{0=>144f,1=>154f,2=>162f,_=>196f})*h.RangeMult+14f;
+            float arc=(step switch{0=>148f,1=>160f,2=>175f,_=>330f})*.5f;
+            Vector2 offset=e.Pos-(h.Pos+aim*14f);
+            return offset.Length()<=radius+e.Radius &&
+                (offset.LengthSquared()<=36f*36f||Mathf.Abs(Mathf.Wrap(offset.Angle()-aim.Angle(),-Mathf.Pi,Mathf.Pi))<=Mathf.DegToRad(arc));
+        }
+
+        s.LearnedAuditCast=(source,automatic)=>
+        {
+            if(anchor<0)
+            {
+                if(learn<0&&source==HitSource.Flying&&automatic&&book.EquippedCards(ActionSlot.Flying).Count==0)
+                {
+                    bareBeforeLearn++;
+                    if(openingBare<0)openingBare=j.Ticks;
+                }
+                return;
+            }
+            if(source==HitSource.Flying&&waveAuto==null)waveAuto=automatic;
+            ELog("ACTION",new{seed,school=school.ToString(),mode,t=j.Ticks,source=source.ToString(),automatic,
+                aim=EPoint(h.AimDir),cooldown=h.FlyingCooldown});
+        };
+        s.LearnedAuditDamage=(e,source,automatic,amount,origin)=>
+        {
+            if(anchor<0)return;
+            hits.Add(new(j.Ticks,e.Id,e.Kind.ToString(),source.ToString(),origin,automatic,e.Hp+amount,e.Hp));
+            if(source==HitSource.Light)
+            {
+                connects.Add(s.Meter.Casts[(int)HitSource.Light]);
+                if(firstJ<0)
+                {
+                    firstJ=j.Ticks;
+                    attackableAtFirstJ=Alive(x=>CanNextLight(x,h.AimDir)).Length;
+                }
+                if(anchorJ<0&&roster.Contains(e.Id))anchorJ=j.Ticks;
+                if(nearJ<0&&close.Contains(e.Id))nearJ=j.Ticks;
+            }
+        };
+
+        const int limit=220*60;
+        while(j.Ticks<limit&&!w.GameOver&&!w.Victory)
+        {
+            int t=j.Ticks;
+            if(w.ManualOpen)
+            {
+                while(s.GrowthPending>0)
+                {
+                    var offer=s.GrowthOffer??throw new InvalidOperationException("real reward missing");
+                    bool take=learn<0&&offer.Rows.Contains(card);
+                    int[] realRows=offer.Rows.ToArray();
+                    if(take)
+                    {
+                        ECheck(s.AcceptGrowth(card)&&book.RankOf(card)==1&&
+                            book.EquippedSlot(card)==ActionSlot.Flying&&book.EquippedSlot(InkCards.Starter(school))==ActionSlot.Light,
+                            "offered card did not learn and naturally socket into Flying");
+                        if(bare)
+                        {
+                            ECheck(s.MoveInkCard(card,null)&&book.RankOf(card)==1&&book.EquippedCards(ActionSlot.Flying).Count==0,
+                                "actual reserve button did not yield a bare E slot");
+                        }
+                        learn=t;
+                        ELog("LEARN",new{seed,school=school.ToString(),mode,t,level=h.Level,earnedKills=w.KillCount,id=card,
+                            name=InkCards.Name(card),rows=realRows,slots=book.EquippedCards(ActionSlot.Flying).ToArray()});
+                    }
+                    else ECheck(s.SkipGrowth(),"ordinary pass choice");
+                    // Resolved draft, with any remaining legitimate choices still open.
+                }
+                w.ManualOpen=false;
+            }
+            var hand=MovieHand(s); // unchanged real Ward pilot steering/aim/dodge, no free rewards
+            bool askE=false;
+            if(learn>=0&&anchor<0&&t>learn&&h.DashTimer<=0&&h.FlyingCooldown<=1f/60f&&!hand.DashPressed)
+            {
+                var near=Alive(e=>e.Pos.DistanceSquaredTo(h.Pos)<=190f*190f);
+                bool confirmFar = near.Length==0 && Alive(e=>e.Pos.DistanceSquaredTo(h.Pos)<=480f*480f).Length>=2;
+                if(far ? confirmFar : near.Any(e=>e.Pos.DistanceSquaredTo(h.Pos)<=MathF.Pow(152f*h.RangeMult+12f,2)))
+                {
+                    anchor=t;askE=manual;beforeBurst=book.CardBursts;
+                    waveBeforeAnchor=s.Meter.Casts[(int)HitSource.Flying];
+                    kBeforeAnchor=s.Meter.Casts[(int)HitSource.Heavy];
+                    CleanFlag?.SetValue(s,trial); // only the optional rule begins here, not a new game state
+                    ECheck(bareBeforeLearn>0&&openingBareSwords==1,"no real normal directional bare E before learning");
+                    if(mid&&!trial)s.SetAutoSkill(ActionSlot.Flying,false);
+                    foreach(var e in near)close.Add(e.Id);
+                    var cohort=Alive(e=>e.Pos.DistanceSquaredTo(h.Pos)<=360f*360f);
+                    foreach(var e in cohort)roster.Add(e.Id);
+                    var what=new{t,learn,level=h.Level,hp=h.Hp,combo=h.ComboStep,hero=EPoint(h.Pos),cdE=h.FlyingCooldown,cdK=h.HeavyCooldown,
+                        enemy=cohort.Select(Snapshot).ToArray(),close=near.Select(e=>e.Id).ToArray(),
+                        cards=book.EquippedCards(ActionSlot.Flying).ToArray(),phase=j.Phase.ToString(),
+                        waveBeforeAnchor,bareBeforeLearn,openingBare,openingBareSwords,kBeforeAnchor};
+                    startTag=JsonSerializer.Serialize(what);
+                    ELog("ANCHOR",new{seed,school=school.ToString(),mode,state=what});
+                }
+            }
+            if(mid&&anchor>=0&&t==anchor+1)
+            {
+                guardHasExisted=Deadline(s)>j.Ticks;
+                ECheck(h.FlyingCooldown<=0&&s.Meter.Casts[(int)HitSource.Flying]==waveBeforeAnchor,"mid-hold ready E had already spent");
+                if(trial)ECheck(guardHasExisted,"test did not enter the actual ready hold before the explicit E");
+                s.SetAutoSkill(ActionSlot.Flying,true);
+                askE=true; // production explicit input buffer, not a direct Execute call.
+                ELog("MID_ORDER",new{seed,school=school.ToString(),mode,t,hold=guardHasExisted});
+            }
+            // Real hands-off AutoLight and AutoE once the identical natural pocket is reached;
+            // never change their aiming, input-latched flags, or world target state.
+            var frame=new InputFrame{Move=hand.Move,AimDir=hand.AimDir,DashPressed=hand.DashPressed,
+                LightHeld=false,FlyingPressed=askE}; // all Light before and after the pivot is default AutoLight
+            s.Step(1d/60d,frame);
+            ECheck(j.Ticks==t+1,"real input replay paused");
+            if(openingBareSwords<0&&openingBare==j.Ticks)
+            {
+                openingBareSwords=w.FlyingSwords.Count(x=>x.AimLocked);
+                ELog("OPENING_BARE",new{seed,school=school.ToString(),mode,t=j.Ticks,count=openingBareSwords,automatic=true,learn});
+            }
+            if(holdStart<0&&Deadline(s)>0)
+            {
+                holdStart=Deadline(s)-24;
+                ECheck(Deadline(s)==j.Ticks+24,"beyond the absolute 24-tick live boundary");
+            }
+            if(holdStart>0&&firstWave<0&&s.Meter.Casts[(int)HitSource.Flying]>waveBeforeAnchor)
+            {
+                holdRelease=j.Ticks;
+                release=waveAuto==true?"auto":"explicit";
+                ECheck(Deadline(s)==0,"actual E did not release ready-charge state");
+            }
+            if(anchor>=0)
+            {
+                var age=j.Ticks-anchor;
+                if(firstWave<0&&s.Meter.Casts[(int)HitSource.Flying]>waveBeforeAnchor)
+                {firstWave=j.Ticks;ELog("CAST",new{seed,school=school.ToString(),mode,t=j.Ticks,
+                    cd=h.FlyingCooldown,visibleSwords=w.FlyingSwords.Count,
+                    types=w.FlyingSwords.Select(sword=>new{school=sword.School.ToString(),
+                        sword.HasThunder,sword.HasLantern,sword.PiercesLeft}).ToArray()});}
+                if(actualK<0&&s.Meter.Casts[(int)HitSource.Heavy]>kBeforeAnchor)actualK=j.Ticks;
+                var inRange=Alive(e=>CanNextLight(e,hand.AimDir));
+                if(age>=18&&firstWithin<0&&inRange.Length>0)firstWithin=j.Ticks;
+                maxSwords=Math.Max(maxSwords,w.FlyingSwords.Count);
+                lightning=Math.Max(lightning,w.LightningBolts.Count);
+                echoes=Math.Max(echoes,w.Slashes.Count(x=>x.IsShadow));
+                lanternGlow=Math.Max(lanternGlow,w.ShockRings.Count(x=>x.Lotus));
+                if(age is 1 or 6 or 12 or 18 or 30 or 54 or 81)
+                {
+                    var near=Alive(x=>x.Pos.DistanceSquaredTo(h.Pos)<=190f*190f);
+                    ELog("SAMPLE",new{seed,school=school.ToString(),mode,t=j.Ticks,age,hp=h.Hp,hero=EPoint(h.Pos),
+                        closeAlive=Alive(x=>close.Contains(x.Id)).Select(Snapshot).ToArray(),cohortAlive=Alive(x=>roster.Contains(x.Id)).Select(x=>x.Id).ToArray(),
+                        within190=near.Select(x=>x.Id).ToArray(),reachableJ=inRange.Select(x=>x.Id).ToArray(),
+                        facing=EPoint(hand.AimDir),hpActual=h.Hp,lightning=w.LightningBolts.Count,lotus=w.ShockRings.Count(x=>x.Lotus),
+                        swords=w.FlyingSwords.Count,shadowArcs=w.Slashes.Count(x=>x.IsShadow),kReady=h.HeavyCooldown<=0,
+                        castsK=s.Meter.Casts[(int)HitSource.Heavy]-kBeforeAnchor});
+                }
+                slotBursts=book.CardBursts-beforeBurst;
+                if(age>=120||age==captureAge)break;
+            }
+            w.AudioEvents.Clear(); // headless output only, not a mix test
+        }
+        s.LearnedAuditDamage=null;s.LearnedAuditCast=null;
+        foreach(var e in hits.Where(x=>x.Tick-anchor<=34||x.Origin!=null||x.Source=="Heavy"))
+            ELog("HIT",new{seed,school=school.ToString(),mode,tracked=roster.Contains(e.Id),nearAtStart=close.Contains(e.Id),hit=e});
+        ELog("END",new{seed,school=school.ToString(),mode,card,learn,anchor,firstWave,firstWithin,firstJ,anchorJ,attackableAtFirstJ,
+            orderK,actualK,nearJ,openingBare,openingBareSwords,bareBeforeLearn,waveBeforeAnchor,waveAuto,holdStart,holdRelease,release,lightConnects=connects.Count,
+            slotBursts,maxSwords,lightning,echoes,lotus=lanternGlow,
+            waveLinks=hits.Count(x=>x.Origin=="wave"&&x.Source!="Flying"),cardHits=hits.Count(x=>x.Origin=="learned-card"),
+            trackedK=hits.Count(x=>x.Source=="Heavy"&&roster.Contains(x.Id)),totalK=hits.Count(x=>x.Source=="Heavy"),
+            endedAt=j.Ticks,hp=h.Hp,kills=w.KillCount});
+        return new(mode,startTag,learn,anchor,firstWave,firstJ,actualK,slotBursts);
+    }
+
+    private void RunLearnedEAudit()
+    {
+        ECheck(_camera.GetParent()==this&&_actors.GetParent()==this&&_vfx.GetParent()==this&&_danger.GetParent()==this,
+            "not the real Main scene");
+        bool red=Array.Exists(OS.GetCmdlineUserArgs(),a=>a=="--learned-proof-red-only");
+        int matched=0, meaningful=0;
+        foreach(int seed in red?new[]{97}:new[]{97,20261217})
+        foreach(SwordSchool school in red?new[]{SwordSchool.ReturnEdge}:Enum.GetValues<SwordSchool>())
+        foreach(string context in red?new[]{"auto"}:new[]{"auto","manual","far","mid","bare"})
+        {
+            var baseline=LearnedEAuditOne(seed,school,context+"-base");
+            var wait=LearnedEAuditOne(seed,school,context+"-wait");
+            ECheck(baseline.Learn>0&&baseline.Anchor>baseline.Learn&&baseline.StartTag==wait.StartTag&&
+                baseline.Learn==wait.Learn&&baseline.Anchor==wait.Anchor&&baseline.Wave>baseline.Anchor&&wait.Wave>wait.Anchor,
+                "no exact naturally earned matched opening");
+            if(context=="auto")
+            {
+                ECheck(wait.Wave>=baseline.Wave&&wait.Wave-baseline.Wave<=24,"auto-only guard added >24 live ticks");
+                if(baseline.Wave<wait.Wave&&wait.FirstJ>wait.Anchor&&wait.FirstJ<wait.Wave)meaningful++;
+            }
+            else
+                ECheck(baseline.Wave==wait.Wave,"explicit/real far/empty-socket E changed its time");
+            if(context=="mid")
+                ECheck(wait.Wave>=wait.Anchor+2&&wait.Wave<=wait.Anchor+8,"mid-hold explicit E abandoned or exceeded ordinary hitstop");
+            ++matched;
+        }
+        ECheck(meaningful>0,"no genuine near first J gained a beat after the real default opener");
+        GD.Print($"R15 LEARNED AFTER BARE PASS matched={matched}; real default openers; first J before delayed E={meaningful}; no raster");
+    }
+}
