@@ -14,7 +14,8 @@
  * - 允许字段映射。
  */
 
-import type { ImportBatch, School, TrialRecord } from '../types/domain';
+import type { ImportBatch, RunIdentity, School, TrialRecord, DamageChannel } from '../types/domain';
+import { DAMAGE_CHANNELS } from '../types/domain';
 import { MODE_BASELINE, PRESET_BASELINE } from '../data/gameBaseline';
 import { uid } from './util';
 
@@ -96,31 +97,97 @@ const NUMERIC_FIELDS = new Set([
 
 const REQUIRED_FIELDS: StandardField[] = ['seed', 'preset', 'mode', 'kills', 'seconds', 'clear'];
 
-/** 从文件名或内容推断数据版本。 */
-export function detectDataVersion(fileName: string, text: string): string {
-  // 批量平衡输出自带 schema 版本，优先使用，避免与 commit SHA 混淆
-  const schemaJson = text.match(/"schema_version"\s*:\s*(\d+)/);
-  if (schemaJson) return `balance-schema-${schemaJson[1]}`;
-  const schemaCsv = text.match(/^schema,id,seed/m);
-  if (schemaCsv) {
-    const firstRow = text.split(/\r?\n/)[1] ?? '';
-    const v = firstRow.split(',')[0]?.trim();
-    if (v && /^\d+$/.test(v)) return `balance-schema-${v}`;
-    return 'balance-schema-unknown';
+/**
+ * 运行身份识别。
+ *
+ * 修复的根本问题：
+ *   过去 detectDataVersion 用 `/[0-9a-f]{7,40}/i` 匹配文件名，
+ *   而 `ink-smoke-run-50204349908-5422207....log` 里的 50204349908
+ *   是 GitHub Actions 的运行编号（一串十进制数字），不是提交 SHA。
+ *   正则先匹配到它，于是把运行编号当成了游戏版本。
+ *
+ * 这里把各类「版本」彻底分开，任何一项无法识别就留空，界面显示「未知」。
+ */
+export function detectRunIdentity(fileName: string, text: string): RunIdentity {
+  const id: RunIdentity = {};
+
+  // 1. 提交 SHA：只信任 run-manifest.json 的 git_commit 键，或文件名里的十六进制段。
+  //
+  //    刻意不用 `commit[:=\s]+xxx` 这种宽松匹配：Actions 日志开头有
+  //    「Commit: b8a594ea...」这样一行，那是 GitHub runner 自身仓库的提交，
+  //    四份日志里完全相同，会让所有批次被识别成同一个游戏版本。
+  const commitFromText = text.match(/"git_commit"\s*:\s*"([0-9a-f]{7,40})"/i);
+  if (commitFromText && /[a-f]/i.test(commitFromText[1])) {
+    id.gameCommit = commitFromText[1].toLowerCase();
   }
-  const fromName = fileName.match(/[0-9a-f]{7,40}/i);
-  if (fromName) return fromName[0].toLowerCase().slice(0, 40);
-  const fromText = text.match(/commit[:\s]+([0-9a-f]{7,40})/i);
-  if (fromText) return fromText[1].toLowerCase();
+
+  // 2. GitHub Actions 运行编号：文件名形如 `ink-smoke-run-<数字>-<sha>.log`
+  const runFromName = fileName.match(/(?:^|[-_])run-(\d{6,})(?=[-_])/i);
+  if (runFromName) {
+    id.actionsRunId = runFromName[1];
+  }
+
+  // 3. 文件名里的 SHA：形如 `ink-smoke-run-<数字>-<40位hex>.log`
+  if (!id.gameCommit) {
+    const shaFromName = fileName.match(/[-_]([0-9a-f]{7,40})\.[A-Za-z0-9]+$/i);
+    // 只有含字母的才可能是 SHA；纯数字是运行编号。
+    if (shaFromName && /[a-f]/i.test(shaFromName[1])) {
+      id.gameCommit = shaFromName[1].toLowerCase();
+    }
+  }
+
+  // 4. 数据 schema 版本：来自内容，不来自文件名。
+  const schemaJson = text.match(/"schema_version"\s*:\s*(\d+)/);
+  if (schemaJson) {
+    id.dataSchemaVersion = Number(schemaJson[1]);
+  } else {
+    const schemaCsv = text.match(/^schema,id,seed/m);
+    if (schemaCsv) {
+      const firstRow = text.split(/\r?\n/)[1] ?? '';
+      const v = firstRow.split(',')[0]?.trim();
+      if (v && /^\d+$/.test(v)) id.dataSchemaVersion = Number(v);
+    }
+  }
+
+  // 5. Godot 引擎版本。
+  const godot = text.match(/"godot_version"\s*:\s*"([^"]+)"/) ?? text.match(/Godot[^\n]*?(\d+\.\d+\.\d+)/i);
+  if (godot) id.godotVersion = godot[1];
+
+  // 6. 批次运行 ID 与生成时间（run-manifest.json）。
+  const runId = text.match(/"run_id"\s*:\s*"([^"]+)"/);
+  if (runId) id.batchRunId = runId[1];
+  const createdAt = text.match(/"created_at"\s*:\s*"([^"]+)"/);
+  if (createdAt) id.createdAt = createdAt[1];
+
+  const rate = text.match(/"simulation_rate"\s*:\s*(\d+)/);
+  if (rate) id.simulationRate = Number(rate[1]);
+  const observe = text.match(/"observe_frames"\s*:\s*(\d+)/);
+  if (observe) id.observeFrames = Number(observe[1]);
+  const mini = text.match(/"mini"\s*:\s*(true|false)/);
+  if (mini) id.mini = mini[1] === 'true';
+
+  // 7. 构建版本：当前游戏侧没有输出，不猜测。
+  return id;
+}
+
+/**
+ * 从文件名或内容推断数据版本（兼容旧字段）。
+ *
+ * 新代码应使用 detectRunIdentity。保留这个函数是为了不破坏既有调用点，
+ * 但它现在只返回真正可信的提交 SHA，绝不返回运行编号。
+ */
+export function detectDataVersion(fileName: string, text: string): string {
+  const id = detectRunIdentity(fileName, text);
+  if (id.gameCommit) return id.gameCommit;
+  if (id.dataSchemaVersion !== undefined) return `balance-schema-${id.dataSchemaVersion}`;
   return 'unknown';
 }
 
-/** 推断游戏版本。 */
+/** 推断游戏版本（兼容旧字段）。 */
 export function detectGameVersion(fileName: string, text: string): string {
-  const m = text.match(/Godot[^\n]*?(\d+\.\d+\.\d+)/i);
-  if (m) return `godot-${m[1]}`;
-  const v = fileName.match(/v(\d+[.\d]*)/i);
-  if (v) return `v${v[1]}`;
+  const id = detectRunIdentity(fileName, text);
+  if (id.gameCommit) return id.gameCommit;
+  if (id.godotVersion) return `godot-${id.godotVersion}`;
   return 'unknown';
 }
 
@@ -157,8 +224,8 @@ interface RawRow {
  * 把一行原始键值转换成统一记录。
  * mapping 允许把源字段名映射到标准字段名。
  */
-/** balance schema v2 的列名（与 InkBench.WriteCsv 一致）。 */
-export const BALANCE_COLUMNS = [
+/** balance schema 2 的列名（与 InkBench.WriteCsv 一致）。 */
+export const BALANCE_COLUMNS_V2 = [
   'schema', 'id', 'seed', 'preset', 'scene', 'fixture', 'strategy', 'aim', 'success',
   'frames', 'combat_s', 'hitstop_s', 'end', 'kills', 'peak', 'damage', 'taken',
   'light_damage', 'indirect_damage', 'light_casts', 'heavy_casts', 'flying_casts',
@@ -166,6 +233,50 @@ export const BALANCE_COLUMNS = [
   'heavy_idle_s', 'flying_idle_s', 'formation_casts', 'first_formation_s',
   'formation_gap_s', 'formation_gaps', 'proj_peak', 'fx_peak',
 ] as const;
+
+/**
+ * balance schema 3 的列名（与 InkBench.WriteCsv 一致）。
+ *
+ * 与 schema 2 的差别：
+ * - 移除 light_damage / indirect_damage，改为十三个 damage_* 列（每个命中来源一列）。
+ * - 新增 auto_light / auto_heavy / auto_flying（damage_* 中由自动施放造成的部分）。
+ */
+export const BALANCE_COLUMNS_V3 = [
+  'schema', 'id', 'seed', 'preset', 'scene', 'fixture', 'strategy', 'aim', 'success',
+  'frames', 'combat_s', 'hitstop_s', 'end', 'kills', 'peak', 'damage', 'taken',
+  'damage_light', 'damage_heavy', 'damage_dash', 'damage_flying', 'damage_ult',
+  'damage_net', 'damage_garden', 'damage_fault', 'damage_chain', 'damage_echo',
+  'damage_burn', 'damage_ring', 'damage_lotus',
+  'auto_light', 'auto_heavy', 'auto_flying',
+  'light_casts', 'heavy_casts', 'flying_casts', 'light_auto', 'heavy_auto', 'flying_auto',
+  'light_whiff', 'heavy_whiff', 'flying_whiff', 'heavy_idle_s', 'flying_idle_s',
+  'formation_casts', 'first_formation_s', 'formation_gap_s', 'formation_gaps',
+  'proj_peak', 'fx_peak',
+] as const;
+
+/** 兼容旧调用点：默认指向 schema 2。 */
+export const BALANCE_COLUMNS = BALANCE_COLUMNS_V2;
+
+/** schema 3 的 damage_* 列名到 DamageChannel 的映射。 */
+const DAMAGE_COLUMN_MAP: Record<string, DamageChannel> = Object.fromEntries(
+  DAMAGE_CHANNELS.map((c) => [`damage_${c}`, c]),
+) as Record<string, DamageChannel>;
+
+/** 根据表头判断这是 schema 2 还是 schema 3。 */
+export function balanceSchemaOf(values: Record<string, unknown>): 2 | 3 {
+  // schema 3 的标志：存在任一 damage_* 列（schema 2 只有 light_damage / indirect_damage）
+  for (const k of Object.keys(values)) {
+    if (k.startsWith('damage_') && k !== 'damage_light' && k in DAMAGE_COLUMN_MAP) {
+      // damage_light 在 schema 2 里是「普攻伤害」，在 schema 3 里是十三个来源之一。
+      // 只有 schema 3 才有 damage_heavy / damage_flying 等列。
+      if (k !== 'damage_light') return 3;
+    }
+  }
+  if ('damage_heavy' in values || 'damage_net' in values || 'damage_echo' in values) return 3;
+  const s = toNumber(values.schema);
+  if (s === 3) return 3;
+  return 2;
+}
 
 const BALANCE_REQUIRED = ['seed', 'preset', 'strategy', 'frames', 'combat_s', 'end', 'kills'] as const;
 
@@ -230,18 +341,57 @@ function buildBalanceRecord(
 
   if (preset < 1 || preset > 6) warnings.push(`预设编号 ${preset} 超出已知范围 1~6。`);
 
+  // 按实际 schema 选择列集，否则 schema 3 的 damage_* 列会被当成未知字段丢进 extra。
+  const schema = balanceSchemaOf(values);
+  const columns: readonly string[] = schema === 3 ? BALANCE_COLUMNS_V3 : BALANCE_COLUMNS_V2;
+
   const raw: Record<string, string> = {};
-  for (const col of BALANCE_COLUMNS) {
+  for (const col of columns) {
     const v = values[col];
     raw[col] = v === null || v === undefined ? '' : String(v);
   }
 
-  const known = new Set<string>(BALANCE_COLUMNS as readonly string[]);
+  const known = new Set<string>(columns);
   const extra: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(values)) {
     if (known.has(k)) continue;
     if (typeof v === 'number' || typeof v === 'string') extra[k] = v;
     else if (v !== null && v !== undefined) extra[k] = JSON.stringify(v);
+  }
+
+  // schema 3：把十三个 damage_* 列解析成 damageChannels，并校验它们之和等于 damage。
+  let damageChannels: TrialRecord['damageChannels'];
+  let autoChannels: TrialRecord['autoChannels'];
+  let lightDamage: number;
+  if (schema === 3) {
+    damageChannels = {};
+    let sum = 0;
+    for (const [col, channel] of Object.entries(DAMAGE_COLUMN_MAP)) {
+      const v = optionalNumber(values[col]);
+      if (v !== undefined) {
+        damageChannels[channel] = v;
+        sum += v;
+      }
+    }
+    // schema 3 的 damage_light 就是普攻伤害；schema 2 用的是 light_damage
+    lightDamage = damageChannels.light ?? 0;
+    const total = optionalNumber(values.damage);
+    if (total !== undefined && Math.abs(sum - total) > 0.05) {
+      warnings.push(
+        `十三个伤害来源之和 ${sum.toFixed(3)} 与 damage ${total.toFixed(3)} 不一致（差 ${(sum - total).toFixed(3)}）。`,
+      );
+    }
+    const al = optionalNumber(values.auto_light);
+    const ah = optionalNumber(values.auto_heavy);
+    const af = optionalNumber(values.auto_flying);
+    if (al !== undefined || ah !== undefined || af !== undefined) {
+      autoChannels = {};
+      if (al !== undefined) autoChannels.light = al;
+      if (ah !== undefined) autoChannels.heavy = ah;
+      if (af !== undefined) autoChannels.flying = af;
+    }
+  } else {
+    lightDamage = optionalNumber(values.light_damage) ?? 0;
   }
 
   const record: TrialRecord = {
@@ -260,7 +410,7 @@ function buildBalanceRecord(
     // 只有结局为 clear 才算清场；清场时间取战斗秒数
     clear: end === 'clear' ? combatSeconds : 0,
     damage: optionalNumber(values.damage) ?? 0,
-    lightDamage: optionalNumber(values.light_damage) ?? 0,
+    lightDamage,
     heavyCasts: optionalNumber(values.heavy_casts) ?? 0,
     flyingCasts: optionalNumber(values.flying_casts) ?? 0,
     packSize: 0,
@@ -271,7 +421,7 @@ function buildBalanceRecord(
     // 演武场夹具行必须标记出来，不能被当成正式数据
     isFixture: ctx.isFixture || truthyFlag(values.fixture),
 
-    shape: 'balance-v2',
+    shape: schema === 3 ? 'balance-v3' : 'balance-v2',
     fightId: optionalString(values.id),
     scene: optionalString(values.scene),
     strategy,
@@ -298,6 +448,8 @@ function buildBalanceRecord(
     peak: optionalNumber(values.peak),
     projPeak: optionalNumber(values.proj_peak),
     fxPeak: optionalNumber(values.fx_peak),
+    damageChannels,
+    autoChannels,
     balanceRaw: raw,
   };
 
@@ -408,6 +560,7 @@ export function parseInkTrialLog(
   options: { isFixture?: boolean } = {},
 ): ParseResult {
   const lines = text.split(/\r?\n/);
+  const runIdentity = detectRunIdentity(fileName, text);
   const dataVersion = detectDataVersion(fileName, text);
   const gameVersion = detectGameVersion(fileName, text);
   const records: TrialRecord[] = [];
@@ -458,6 +611,7 @@ export function parseInkTrialLog(
       importedAt: Date.now(),
       dataVersion,
       gameVersion,
+      runIdentity,
       recordCount: records.length,
       warnings,
       errorLines: failures.length,
@@ -475,6 +629,7 @@ export function parseCsv(
   fileName: string,
   options: { isFixture?: boolean; mapping?: FieldMapping } = {},
 ): ParseResult {
+  const runIdentity = detectRunIdentity(fileName, text);
   const dataVersion = detectDataVersion(fileName, text);
   const gameVersion = detectGameVersion(fileName, text);
   const rows = splitCsv(text);
@@ -518,6 +673,7 @@ export function parseCsv(
       importedAt: Date.now(),
       dataVersion,
       gameVersion,
+      runIdentity,
       recordCount: records.length,
       warnings,
       errorLines: failures.length,
@@ -535,6 +691,7 @@ export function parseJson(
   fileName: string,
   options: { isFixture?: boolean; mapping?: FieldMapping; jsonl?: boolean } = {},
 ): ParseResult {
+  const runIdentity = detectRunIdentity(fileName, text);
   const dataVersion = detectDataVersion(fileName, text);
   const gameVersion = detectGameVersion(fileName, text);
   const records: TrialRecord[] = [];
@@ -562,9 +719,16 @@ export function parseJson(
         if (Array.isArray(obj.records)) rawRows = obj.records;
         else if (Array.isArray(obj.trials)) rawRows = obj.trials;
         else if (Array.isArray(obj.data)) rawRows = obj.data;
-        else if (Array.isArray(obj.groups)) {
-          // balance-summary.json 是汇总文件，不是逐行数据，不能当成战斗记录导入
-          warnings.push('这是汇总文件（含 groups），不是逐行战斗数据，无法导入为记录。');
+        else if (Array.isArray(obj.groups) || (obj.goals && typeof obj.goals === 'object')) {
+          // balance-summary.json 是汇总文件（schema 2 用 groups，schema 3 用 goals），
+          // 不是逐行数据，不能当成战斗记录导入
+          warnings.push('这是汇总文件（balance-summary.json），不是逐行战斗数据，无法导入为记录。');
+        } else if ('seed_list' in obj || 'sample_count' in obj) {
+          // run-manifest.json：只有运行元数据，没有战斗记录
+          warnings.push('这是运行清单（run-manifest.json），只包含批次信息，没有可导入的战斗记录。');
+        } else if (Array.isArray(obj.anomalies) && !('combat_s' in obj)) {
+          // anomalies.json：异常清单，不是战斗记录
+          warnings.push('这是异常清单（anomalies.json），不是逐行战斗数据，无法导入为记录。');
         } else if (typeof obj.schema_version === 'number' && 'combat_s' in obj) {
           // balance-example.json：单行真实数据
           rawRows = [obj];
@@ -572,7 +736,7 @@ export function parseJson(
           warnings.push('JSON 对象中没有找到 records / trials / data 数组。');
         }
         if (typeof obj.dataVersion === 'string') {
-          return finishJson(rawRows, { ...options, dataVersion: obj.dataVersion, gameVersion, fileName, warnings, failures, records });
+          return finishJson(rawRows, { ...options, dataVersion: obj.dataVersion, gameVersion, runIdentity, fileName, warnings, failures, records });
         }
       } else {
         warnings.push('JSON 顶层既不是数组也不是对象。');
@@ -582,7 +746,7 @@ export function parseJson(
     }
   }
 
-  return finishJson(rawRows, { ...options, dataVersion, gameVersion, fileName, warnings, failures, records });
+  return finishJson(rawRows, { ...options, dataVersion, gameVersion, runIdentity, fileName, warnings, failures, records });
 }
 
 function finishJson(
@@ -592,6 +756,7 @@ function finishJson(
     mapping?: FieldMapping;
     dataVersion: string;
     gameVersion: string;
+    runIdentity: RunIdentity;
     fileName: string;
     warnings: string[];
     failures: ParseResult['failures'];
@@ -629,6 +794,7 @@ function finishJson(
       importedAt: Date.now(),
       dataVersion: ctx.dataVersion,
       gameVersion: ctx.gameVersion,
+      runIdentity: ctx.runIdentity,
       recordCount: ctx.records.length,
       warnings: ctx.warnings,
       errorLines: ctx.failures.length,
@@ -726,9 +892,11 @@ export function splitCsv(text: string): string[][] {
 
 /** 导出为 CSV。 */
 export function toCsv(records: readonly TrialRecord[]): string {
-  // 批量平衡记录按原始列导出，保证往返无损（空单元格仍然为空）
-  if (records.length > 0 && records.every((r) => r.shape === 'balance-v2' && r.balanceRaw)) {
-    const cols = [...BALANCE_COLUMNS];
+  // 批量平衡记录按原始列导出，保证往返无损（空单元格仍然为空）。
+  // schema 2 与 schema 3 的列集不同，按实际形态选择，不能混用。
+  if (records.length > 0 && records.every((r) => (r.shape === 'balance-v2' || r.shape === 'balance-v3') && r.balanceRaw)) {
+    const isV3 = records.every((r) => r.shape === 'balance-v3');
+    const cols = [...(isV3 ? BALANCE_COLUMNS_V3 : BALANCE_COLUMNS_V2)];
     const esc = (v: unknown) => {
       const s = String(v ?? '');
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

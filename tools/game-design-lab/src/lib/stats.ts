@@ -245,25 +245,46 @@ export function histogram(values: readonly number[], binCount = 10): Bin[] {
   return bins;
 }
 
-/** 成功率：清场（clear > 0）占比。 */
+/**
+ * 成功率：清场（clear > 0）占比。
+ *
+ * @deprecated 这是旧的「用 clear > 0 当作所有场景成功标准」的实现。
+ *   它对 Boss 场景和生存场景会给出错误结果（一局成功击杀 Boss 的对局
+ *   clear 是 0，会被算成失败）。新代码必须使用 lib/metrics.ts 的
+ *   goalOutcome / goalSummary，它们按场景目标分别计算。
+ *   保留这个函数只是为了让旧测试不失败。
+ */
 export function successRate(records: readonly TrialRecord[]): number {
   if (records.length === 0) return NaN;
   const ok = records.filter((r) => r.clear > 0).length;
   return ok / records.length;
 }
 
-/** 平均有效伤害。 */
+/**
+ * 平均有效伤害。
+ *
+ * @deprecated 应使用 metrics.ts 的 metricOf(records, 'damage')，
+ *   它会正确区分「没有达成前提」与「数据缺失」。
+ */
 export function meanDamage(records: readonly TrialRecord[]): number {
   return mean(records.map((r) => r.damage));
 }
 
-/** 平均 DPS（伤害 / 战斗秒数）。 */
+/**
+ * 平均 DPS（伤害 / 战斗秒数）。
+ *
+ * @deprecated 应使用 metrics.ts 的 metricOf(records, 'dps')。
+ */
 export function meanDps(records: readonly TrialRecord[]): number {
   const values = records.filter((r) => r.seconds > 0).map((r) => r.damage / r.seconds);
   return mean(values);
 }
 
-/** 普攻伤害占比。 */
+/**
+ * 普攻伤害占比。
+ *
+ * @deprecated 应使用 metrics.ts 的 metricOf(records, 'lightShare')。
+ */
 export function lightShare(records: readonly TrialRecord[]): number {
   const total = records.reduce((s, r) => s + r.damage, 0);
   if (total <= 0) return NaN;

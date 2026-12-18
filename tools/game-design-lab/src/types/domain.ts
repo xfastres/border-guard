@@ -656,20 +656,31 @@ export interface TrialRecord {
   /** 是否测试夹具数据。 */
   isFixture: boolean;
 
-  // ── 批量平衡输出（balance schema v2）专用字段；INK TRIAL 记录没有这些字段 ──
+  // ── 批量平衡输出专用字段；INK TRIAL 记录没有这些字段 ──
   /** 数据形态。缺省视为 INK TRIAL。 */
-  shape?: 'ink-trial' | 'balance-v2';
+  shape?: 'ink-trial' | 'balance-v2' | 'balance-v3';
   /** 战斗唯一 ID（seed:preset:scene:strategy）。 */
   fightId?: string;
   /** 场景 ID。 */
   scene?: string;
-  /** 操作策略 ID（slash / assist / cast / preempt / face / dense / gather / dodge / heavy）。 */
+  /**
+   * 操作策略 ID。
+   * schema 2/3 是字符串（slash / assist / cast / preempt / face / dense / gather / dodge / heavy）；
+   * INK TRIAL 没有这个字段，用 mode 编号表示。
+   */
   strategy?: string;
   /** 瞄准方式。 */
   aim?: string;
-  /** 结局：clear / boss / survived / death / timeout。 */
+  /**
+   * 战斗结局：clear / boss / survived / death / timeout。
+   * INK TRIAL 没有这个字段，由 clear 是否大于 0 推导（只可能是 clear 或 unknown）。
+   */
   end?: string;
-  /** 场景的成功条件。 */
+  /**
+   * 场景的成功条件：clear / boss / survive。
+   * 这是「这一局的胜利标准」，与 end（实际发生了什么）是两件事。
+   * 缺失时按 clear 处理（INK TRIAL 的固定敌群）。
+   */
   success?: string;
   /** 实际运行的逻辑步数。 */
   frames?: number;
@@ -677,7 +688,7 @@ export interface TrialRecord {
   hitstopSeconds?: number;
   /** 主角承伤。 */
   taken?: number;
-  /** 间接伤害（剑影、落雷、灼烧等）。 */
+  /** 间接伤害。schema 2 专有；schema 3 已拆分为独立伤害列，此字段不再出现。 */
   indirectDamage?: number;
   /** 普攻施放次数。 */
   lightCasts?: number;
@@ -703,17 +714,73 @@ export interface TrialRecord {
   peak?: number;
   projPeak?: number;
   fxPeak?: number;
+
+  /**
+   * schema 3 的十三个伤害来源列。
+   * schema 3 移除了 indirect_damage（它把重击、飞剑、组合技、灼烧等全部混在一起），
+   * 改为每个命中来源一列，十三列之和等于 damage。
+   * schema 2 的记录没有这些字段。
+   */
+  damageChannels?: Partial<Record<DamageChannel, number>>;
+  /** schema 3 的自动施放伤害（damage_* 中由自动施放造成的部分）。 */
+  autoChannels?: Partial<Record<'light' | 'heavy' | 'flying', number>>;
+
   /** balance.csv 的原始列值，用于无损导出。 */
   balanceRaw?: Record<string, string>;
 }
+
+/**
+ * schema 3 的十三个伤害来源。
+ * 顺序与 InkBench.WriteCsv 的 damage_* 列一致。
+ */
+export const DAMAGE_CHANNELS = [
+  'light',
+  'heavy',
+  'dash',
+  'flying',
+  'ult',
+  'net',
+  'garden',
+  'fault',
+  'chain',
+  'echo',
+  'burn',
+  'ring',
+  'lotus',
+] as const;
+
+export type DamageChannel = (typeof DAMAGE_CHANNELS)[number];
+
+export const DAMAGE_CHANNEL_NAME: Record<DamageChannel, string> = {
+  light: '普攻',
+  heavy: '重击',
+  dash: '闪避',
+  flying: '飞剑',
+  ult: '绝技',
+  net: '九霄雷剑',
+  garden: '焚天剑阵',
+  fault: '天雷地火',
+  chain: '连锁闪电',
+  echo: '剑影',
+  burn: '灼烧',
+  ring: '火环',
+  lotus: '火莲',
+};
 
 /** 导入批次。 */
 export interface ImportBatch {
   id: string;
   fileName: string;
   importedAt: number;
+  /**
+   * 数据版本（兼容旧字段）。
+   * 新代码应使用 runIdentity 里的分项，不要把不同含义的版本混成一个字符串。
+   */
   dataVersion: string;
+  /** 游戏版本（兼容旧字段）。新代码应使用 runIdentity.gameCommit。 */
   gameVersion: string;
+  /** 这一批的运行身份，各项分开记录，互不混淆。 */
+  runIdentity: RunIdentity;
   recordCount: number;
   /** 解析过程中的警告。 */
   warnings: string[];
@@ -724,6 +791,88 @@ export interface ImportBatch {
   /** 格式。 */
   format: 'ink-trial-log' | 'csv' | 'json' | 'jsonl';
 }
+
+/**
+ * 运行身份：把过去混在一个「版本」字符串里的东西拆开。
+ *
+ * 这些是不同的事实，任何一项都不能冒充另一项：
+ * - gameCommit：游戏仓库的提交 SHA（40 位十六进制）。
+ * - actionsRunId：GitHub Actions 的运行编号（一串十进制数字，例如 50204349908）。
+ * - dataSchemaVersion：批量平衡输出的 schema 版本（2 / 3）。
+ * - godotVersion：Godot 引擎版本（4.7.2）。
+ * - buildVersion：构建版本号（目前游戏侧没有输出）。
+ * - batchRunId：批次自己的运行 ID（run-manifest.json 的 run_id）。
+ * - createdAt：批次生成时间（run-manifest.json 的 created_at）。
+ *
+ * 无法识别时一律是 undefined，界面显示「未知」，禁止猜测。
+ */
+export interface RunIdentity {
+  gameCommit?: string;
+  actionsRunId?: string;
+  dataSchemaVersion?: number;
+  godotVersion?: string;
+  buildVersion?: string;
+  batchRunId?: string;
+  createdAt?: string;
+  /** 模拟帧率（逻辑步每秒）。 */
+  simulationRate?: number;
+  /** 逻辑步数上限。 */
+  observeFrames?: number;
+  /** 是否 mini 批次。 */
+  mini?: boolean;
+}
+
+/** 战斗结局。 */
+export type FightEnd = 'clear' | 'boss' | 'survived' | 'death' | 'timeout';
+
+export const FIGHT_ENDS: FightEnd[] = ['clear', 'boss', 'survived', 'death', 'timeout'];
+
+export const END_NAME: Record<FightEnd, string> = {
+  clear: '清场',
+  boss: '击杀首领',
+  survived: '存活',
+  death: '阵亡',
+  timeout: '超时',
+};
+
+/**
+ * 场景目标：这一局的胜利标准。
+ * 与 FightEnd（实际发生了什么）是两件事：一局 boss 场景的结局可能是 timeout，
+ * 它的目标是 boss。
+ */
+export type SceneGoal = 'clear' | 'boss' | 'survive';
+
+export const SCENE_GOALS: SceneGoal[] = ['clear', 'boss', 'survive'];
+
+export const GOAL_NAME: Record<SceneGoal, string> = {
+  clear: '清场',
+  boss: '击杀首领',
+  survive: '生存',
+};
+
+/** 场景目标对应的成功结局。 */
+export const GOAL_SUCCESS_END: Record<SceneGoal, FightEnd> = {
+  clear: 'clear',
+  boss: 'boss',
+  survive: 'survived',
+};
+
+/**
+ * 哪些场景属于哪个目标（data-schema.json 的 goals 段）。
+ * 用于在缺少 success 列时按场景名推断目标。
+ */
+export const SCENE_GOAL_BY_NAME: Record<string, SceneGoal> = {
+  dense: 'clear',
+  spread: 'clear',
+  tough: 'clear',
+  mixed: 'clear',
+  surround: 'clear',
+  column: 'clear',
+  ranged: 'clear',
+  elite: 'clear',
+  boss: 'boss',
+  trickle: 'survive',
+};
 
 /** 校验问题。 */
 export interface ValidationIssue {
