@@ -111,7 +111,19 @@ public static class InkJourneySmoke
         var forced=Start(41);j=forced.Journey!;
         for(int i=0;i<InkJourney.FinaleTicks;i++)j.AdvanceClock();
         Wait(forced,1);Check(!j.WasEarly && j.BossBegun && forced.World.KillCount==0 && forced.IsJourneyBossArrival,"forced stage");
-        Wait(forced,122);Check(forced.World.ActiveBoss!=null,"forced boss missing");
+        // The starting pack is still live in this clock-jump fixture. Auto slashes
+        // can earn a draft during the warning; resume without advancing the paused clock.
+        for (int frame = 0; frame < 122; frame++)
+        {
+            if (forced.World.ManualOpen && forced.GrowthPending > 0)
+            {
+                GD.Print($"FORCED BOSS: draft paused at tick {j.Ticks}, kills {forced.World.KillCount}");
+                while (forced.GrowthPending > 0) forced.SkipGrowth();
+                forced.World.ManualOpen = false;
+            }
+            Wait(forced,1);
+        }
+        Check(forced.World.ActiveBoss!=null,$"forced boss missing ticks={j.Ticks} paused={forced.World.ManualOpen} stop={forced.World.HitstopTimer} deaths={forced.World.GameOver}");
         var count=forced.Meter.Spawned;Wait(forced,10);Check(forced.Meter.Spawned==count,"duplicate final boss");
         var ledger=Start(82);ledger.Invincible=true;
         for(int i=0;i<16*60;i++) { if(ledger.World.ManualOpen) { while(ledger.GrowthPending>0)ledger.SkipGrowth(); ledger.World.ManualOpen=false; } ledger.Step(1f/60f,default); }  foreach(var window in ledger.JourneyWindows) Check(window.OtherRemoved==0,"unexplained enemy loss");
