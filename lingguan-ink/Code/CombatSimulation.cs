@@ -24,6 +24,13 @@ public sealed partial class CombatSimulation
 
     private readonly List<Action> _delayedActions = new();
     private readonly List<(float delay, Action action)> _scheduled = new();
+    private readonly List<SwordSchool> _waveSchools = new(3);
+    private readonly Stack<InkParticle> _particlePool = new();
+    private readonly Stack<DamageNumber> _numberPool = new();
+    private static readonly SwordSchool[] ThunderOnly = { SwordSchool.Thunder };
+    private static readonly SwordSchool[] LanternOnly = { SwordSchool.Lantern };
+    private static readonly string[] PlainDamage = new string[480];
+    private static readonly string[] CritDamage = new string[480];
     private float _simBacklog;
     private const float FixedDt = 1f / 60f;
 
@@ -1000,21 +1007,34 @@ public sealed partial class CombatSimulation
         return false;
     }
 
+    private static string DamageText(int dmg, bool isCrit)
+    {
+        if ((uint)dmg < 480)
+        {
+            var table = isCrit ? CritDamage : PlainDamage;
+            return table[dmg] ??= isCrit ? dmg + "!" : dmg.ToString();
+        }
+        return isCrit ? dmg + "!" : dmg.ToString();
+    }
+
     private void SpawnDamageNumber(Vector2 pos, int dmg, SwordSchool school, bool isCrit)
     {
-        if (World.DamageNumbers.Count > 110) World.DamageNumbers.RemoveAt(0);
-        Color col = isCrit ? new Color(1.0f, 0.86f, 0.36f) : SwordManual.SchoolCore(school);
-        World.DamageNumbers.Add(new DamageNumber
+        if (World.DamageNumbers.Count > 110)
         {
-            Pos = pos,
-            Vel = new Vector2((float)(_fx.NextDouble() * 68 - 34), isCrit ? -135f : -98f),
-            Text = isCrit ? $"{dmg}!" : dmg.ToString(),
-            Color = col,
-            Age = 0f,
-            Duration = isCrit ? 0.72f : 0.56f,
-            Scale = isCrit ? 1.32f : 0.95f,
-            IsCrit = isCrit
-        });
+            var expired = World.DamageNumbers[0];
+            World.DamageNumbers.RemoveAt(0);
+            _numberPool.Push(expired);
+        }
+        var number = _numberPool.Count > 0 ? _numberPool.Pop() : new DamageNumber();
+        number.Pos = pos;
+        number.Vel = new Vector2((float)(_fx.NextDouble() * 68 - 34), isCrit ? -135f : -98f);
+        number.Text = DamageText(dmg, isCrit);
+        number.Color = isCrit ? new Color(1.0f, 0.86f, 0.36f) : SwordManual.SchoolCore(school);
+        number.Age = 0f;
+        number.Duration = isCrit ? 0.72f : 0.56f;
+        number.Scale = isCrit ? 1.32f : 0.95f;
+        number.IsCrit = isCrit;
+        World.DamageNumbers.Add(number);
     }
 
     private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir)
@@ -1151,8 +1171,6 @@ public sealed partial class CombatSimulation
     {
         var visited = new HashSet<int> { source.Id };
         Vector2 from = source.Pos;
-        var thunderOnly = new[] { SwordSchool.Thunder };
-
         for (int j = 0; j < jumps; j++)
         {
             EnemyState? best = null;
@@ -1171,7 +1189,7 @@ public sealed partial class CombatSimulation
             if (best == null) break;
             visited.Add(best.Id);
             SpawnLightningBolt(from, best.Pos, 4.2f, SwordManual.SchoolPrimary(SwordSchool.Thunder));
-            DamageEnemy(best, dmg, (best.Pos - from).Normalized() * 120f, (best.Pos - from).Angle(), thunderOnly, grantIntent: false, triggerChain: false);
+            DamageEnemy(best, dmg, (best.Pos - from).Normalized() * 120f, (best.Pos - from).Angle(), ThunderOnly, grantIntent: false, triggerChain: false);
             from = best.Pos;
         }
         World.EmitAudio("thunder");
@@ -1225,7 +1243,6 @@ public sealed partial class CombatSimulation
         });
         SpawnBurstParticles(mine.Pos, SwordManual.SchoolPrimary(SwordSchool.Thunder), 12, 320f, additive: true);
 
-        var thunderOnly = new[] { SwordSchool.Thunder };
         for (int i = 0; i < World.Enemies.Count; i++)
         {
             var e = World.Enemies[i];
@@ -1233,7 +1250,7 @@ public sealed partial class CombatSimulation
             if (e.Pos.DistanceSquaredTo(mine.Pos) <= (mine.Radius + e.Radius) * (mine.Radius + e.Radius))
             {
                 Vector2 dir = (e.Pos - mine.Pos).Normalized();
-                DamageEnemy(e, mine.Damage, dir * 280f, dir.Angle(), thunderOnly, grantIntent: true, triggerChain: false, source: HitSource.Step);
+                DamageEnemy(e, mine.Damage, dir * 280f, dir.Angle(), ThunderOnly, grantIntent: true, triggerChain: false, source: HitSource.Step);
             }
         }
 
@@ -1315,9 +1332,10 @@ public sealed partial class CombatSimulation
                     DetonateThunderMine(mine);
             }
 
-            var list = new List<SwordSchool> { w.School };
-            if (w.HasThunder && !list.Contains(SwordSchool.Thunder)) list.Add(SwordSchool.Thunder);
-            if (w.HasLantern && !list.Contains(SwordSchool.Lantern)) list.Add(SwordSchool.Lantern);
+            _waveSchools.Clear();
+            _waveSchools.Add(w.School);
+            if (w.HasThunder && !_waveSchools.Contains(SwordSchool.Thunder)) _waveSchools.Add(SwordSchool.Thunder);
+            if (w.HasLantern && !_waveSchools.Contains(SwordSchool.Lantern)) _waveSchools.Add(SwordSchool.Lantern);
 
             for (int eIdx = 0; eIdx < World.Enemies.Count; eIdx++)
             {
@@ -1326,7 +1344,7 @@ public sealed partial class CombatSimulation
                 if (e.Pos.DistanceSquaredTo(w.Pos) <= (w.Radius * 0.72f + e.Radius) * (w.Radius * 0.72f + e.Radius))
                 {
                     w.HitIds.Add(e.Id);
-                    DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), list, grantIntent: true, triggerChain: true, source: HitSource.Heavy);
+                    DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy);
                 }
             }
 
@@ -1426,7 +1444,6 @@ public sealed partial class CombatSimulation
 
     private void UpdateFireRings(float dt)
     {
-        var lanternOnly = new[] { SwordSchool.Lantern };
         for (int i = World.FireRings.Count - 1; i >= 0; i--)
         {
             var ring = World.FireRings[i];
@@ -1443,7 +1460,7 @@ public sealed partial class CombatSimulation
                     var e = World.Enemies[eIdx];
                     if (e.Dead) continue;
                     if (e.Pos.DistanceSquaredTo(ring.Pos) <= (ring.Radius + e.Radius) * (ring.Radius + e.Radius))
-                        DamageEnemy(e, ring.DamagePerTick, Vector2.Zero, 0f, lanternOnly, grantIntent: false, triggerChain: false);
+                        DamageEnemy(e, ring.DamagePerTick, Vector2.Zero, 0f, LanternOnly, grantIntent: false, triggerChain: false);
                 }
             }
             if (ring.Age >= ring.Duration) World.FireRings.RemoveAt(i);
@@ -1613,7 +1630,6 @@ public sealed partial class CombatSimulation
     private void UpdateEnemies(float dt)
     {
         var hero = World.Hero;
-        var lanternOnly = new[] { SwordSchool.Lantern };
 
         for (int i = World.Enemies.Count - 1; i >= 0; i--)
         {
@@ -1636,7 +1652,7 @@ public sealed partial class CombatSimulation
                 if (e.BurnTickTimer <= 0f)
                 {
                     e.BurnTickTimer = 0.42f;
-                    DamageEnemy(e, 11f * hero.DamageMult, Vector2.Zero, 0f, lanternOnly, grantIntent: false, triggerChain: false);
+                    DamageEnemy(e, 11f * hero.DamageMult, Vector2.Zero, 0f, LanternOnly, grantIntent: false, triggerChain: false);
                     if (e.Dead) { World.Enemies.RemoveAt(i); continue; }
                 }
             }
@@ -1873,7 +1889,13 @@ public sealed partial class CombatSimulation
             dn.Age += dt;
             dn.Pos += dn.Vel * dt;
             dn.Vel.Y += 290f * dt; // Crisp gravity bounce!
-            if (dn.Age >= dn.Duration) World.DamageNumbers.RemoveAt(i);
+            if (dn.Age >= dn.Duration)
+            {
+                int last = World.DamageNumbers.Count - 1;
+                World.DamageNumbers[i] = World.DamageNumbers[last];
+                World.DamageNumbers.RemoveAt(last);
+                _numberPool.Push(dn);
+            }
         }
         for (int i = World.LightningBolts.Count - 1; i >= 0; i--)
         {
@@ -1896,7 +1918,13 @@ public sealed partial class CombatSimulation
             p.Age += dt;
             p.Pos += p.Vel * dt;
             p.Vel = p.Vel.Lerp(Vector2.Zero, 1f - Mathf.Exp(-6.5f * dt));
-            if (p.Age >= p.Duration) World.Particles.RemoveAt(i);
+            if (p.Age >= p.Duration)
+            {
+                int last = World.Particles.Count - 1;
+                World.Particles[i] = World.Particles[last];
+                World.Particles.RemoveAt(last);
+                _particlePool.Push(p);
+            }
         }
         for (int i = World.Stains.Count - 1; i >= 0; i--)
         {
@@ -1921,17 +1949,16 @@ public sealed partial class CombatSimulation
         {
             float a = (float)(_fx.NextDouble() * Math.PI * 2.0);
             float spd = speed * (0.4f + (float)_fx.NextDouble() * 0.85f);
-            World.Particles.Add(new InkParticle
-            {
-                Pos = pos,
-                Vel = Vector2.FromAngle(a) * spd,
-                Size = additive ? (3.5f + (float)_fx.NextDouble() * 4.5f) : (4.5f + (float)_fx.NextDouble() * 6.5f),
-                Age = 0f,
-                Duration = 0.22f + (float)_fx.NextDouble() * 0.24f,
-                Color = color,
-                Additive = additive,
-                Elongated = additive
-            });
+            var particle = _particlePool.Count > 0 ? _particlePool.Pop() : new InkParticle();
+            particle.Pos = pos;
+            particle.Vel = Vector2.FromAngle(a) * spd;
+            particle.Size = additive ? (3.5f + (float)_fx.NextDouble() * 4.5f) : (4.5f + (float)_fx.NextDouble() * 6.5f);
+            particle.Age = 0f;
+            particle.Duration = 0.22f + (float)_fx.NextDouble() * 0.24f;
+            particle.Color = color;
+            particle.Additive = additive;
+            particle.Elongated = additive;
+            World.Particles.Add(particle);
         }
     }
 

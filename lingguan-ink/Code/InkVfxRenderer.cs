@@ -6,6 +6,7 @@ namespace LingguanInk;
 public partial class InkVfxRenderer : Node2D
 {
     private CombatWorld? _world;
+    private readonly Vector2[] _cut = new Vector2[4];
 
     public void Bind(CombatWorld world) => _world = world;
 
@@ -52,14 +53,11 @@ public partial class InkVfxRenderer : Node2D
             Vector2 side = new Vector2(-fwd.Y, fwd.X);
 
             // Main razor cut streak + subtle perpendicular star cross
-            Vector2[] cut =
-            {
-                hf.Pos + fwd * len,
-                hf.Pos + side * thick,
-                hf.Pos - fwd * len,
-                hf.Pos - side * thick
-            };
-            DrawColoredPolygon(cut, new Color(hf.Tint.R, hf.Tint.G, hf.Tint.B, fade * 0.85f));
+            _cut[0] = hf.Pos + fwd * len;
+            _cut[1] = hf.Pos + side * thick;
+            _cut[2] = hf.Pos - fwd * len;
+            _cut[3] = hf.Pos - side * thick;
+            DrawColoredPolygon(_cut, new Color(hf.Tint.R, hf.Tint.G, hf.Tint.B, fade * 0.85f));
             DrawLine(hf.Pos - fwd * (len * 0.85f), hf.Pos + fwd * (len * 0.85f), new Color(1f, 1f, 1f, fade), Mathf.Max(1.5f, thick * 0.42f), true);
             DrawLine(hf.Pos - side * (len * 0.35f), hf.Pos + side * (len * 0.35f), new Color(1f, 1f, 1f, fade * 0.85f), 2.0f, true);
         }

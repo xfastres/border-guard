@@ -32,6 +32,11 @@ public partial class InkHud : CanvasLayer
     private readonly Label[] _manualDescLabels = new Label[4];
 
     public bool ShowMeter;
+    private int _shownHp = int.MinValue, _shownMax = int.MinValue, _shownIntent = int.MinValue;
+    private int _shownLevel = int.MinValue, _shownXp = int.MinValue, _shownXpNext = int.MinValue;
+    private int _shownKills = int.MinValue, _shownAlive = int.MinValue, _shownCombo = int.MinValue;
+    private bool _shownUlt, _shownAuto, _shownLab, _shownLow;
+    private string _shownNext = "";
     private Label _manualTitle = null!, _manualHint = null!, _formula = null!, _next = null!;
     private PanelContainer _meterPanel = null!;
     private Label _meterText = null!;
@@ -437,17 +442,38 @@ public partial class InkHud : CanvasLayer
 
         float hpPct = Mathf.Clamp(h.Hp / h.MaxHp, 0f, 1f);
         _hpFill.Size = new Vector2(296f * hpPct, 18f);
-        _hpText.Text = $"气血 {Mathf.CeilToInt(h.Hp)} / {Mathf.CeilToInt(h.MaxHp)}";
+        int hp = Mathf.CeilToInt(h.Hp);
+        int maxHp = Mathf.CeilToInt(h.MaxHp);
+        if (hp != _shownHp || maxHp != _shownMax)
+        {
+            _shownHp = hp;
+            _shownMax = maxHp;
+            _hpText.Text = $"气血 {hp} / {maxHp}";
+        }
 
         float intentPct = Mathf.Clamp(h.Intent / h.MaxIntent, 0f, 1f);
         _intentFill.Size = new Vector2(296f * intentPct, 14f);
         bool ultReady = h.Intent >= h.MaxIntent;
+        int intentShown = Mathf.FloorToInt(intentPct * 100f);
         _intentFill.Color = ultReady ? new Color(1.0f, 0.82f, 0.30f, 1f) : SwordManual.SchoolPrimary(w.Manual.Primary(ActionSlot.Light));
-        _intentText.Text = ultReady ? "剑意已满！按 Q 释放「万剑归宗」" : $"剑意 {Mathf.FloorToInt(intentPct * 100f)}%  (斩妖蓄满按 Q)";
+        if (ultReady != _shownUlt || intentShown != _shownIntent)
+        {
+            _shownUlt = ultReady;
+            _shownIntent = intentShown;
+            _intentText.Text = ultReady ? "剑意已满！按 Q 释放「万剑归宗」" : $"剑意 {intentShown}%  (斩妖蓄满按 Q)";
+        }
 
         float xpPct = Mathf.Clamp(h.Xp / Mathf.Max(1f, h.XpToNext), 0f, 1f);
         _xpFill.Size = new Vector2(296f * xpPct, 12f);
-        _xpText.Text = $"境界 Lv.{h.Level}  ·  灵魄 {Mathf.FloorToInt(h.Xp)} / {Mathf.RoundToInt(h.XpToNext)}";
+        int xp = Mathf.FloorToInt(h.Xp);
+        int xpNext = Mathf.RoundToInt(h.XpToNext);
+        if (h.Level != _shownLevel || xp != _shownXp || xpNext != _shownXpNext)
+        {
+            _shownLevel = h.Level;
+            _shownXp = xp;
+            _shownXpNext = xpNext;
+            _xpText.Text = $"境界 Lv.{h.Level}  ·  灵魄 {xp} / {xpNext}";
+        }
 
         string bossHint = w.ActiveBoss != null
             ? "首领激战中！"
@@ -455,14 +481,35 @@ public partial class InkHud : CanvasLayer
         if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
         _hint.Text = _sim.Lab ? "Tab 演武设置   /   1–6 换谱   /   B 首领   /   F3 监控"
             : "Tab 剑谱   /   F2 低特效   /   F3 监控   /   F4 演武场   /   R 重来";
-        _next.Text = _sim.Next is Technique next
+        string nextText = _sim.Next is Technique next
             ? $"第四斩  ·  {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
             : "飞剑叠两派，第四斩起阵";
-        if (!_sim.Lab && _sim.Insight > 0) _next.Text += $"     Tab  悟道 ×{_sim.Insight}";
-        _mode.Text = _sim.AutoSlash ? "T  自动  /  左键接管" : "T  手动  /  左键 J";
+        if (!_sim.Lab && _sim.Insight > 0) nextText += $"     Tab  悟道 ×{_sim.Insight}";
+        if (nextText != _shownNext)
+        {
+            _shownNext = nextText;
+            _next.Text = nextText;
+        }
+        if (_sim.AutoSlash != _shownAuto)
+        {
+            _shownAuto = _sim.AutoSlash;
+            _mode.Text = _sim.AutoSlash ? "T  自动  /  左键接管" : "T  手动  /  左键 J";
+        }
         RefreshMeter(_sim);
-        _statsLabel.Text = $"斩妖 {w.KillCount}  ·  场上 {w.Enemies.Count}  ·  {bossHint}" + (w.LowVfx ? " [低特效]" : "");
-        _comboLabel.Text = w.ComboKills >= 5 ? $"{w.ComboKills} 连斩！" : "";
+        if (w.KillCount != _shownKills || w.Enemies.Count != _shownAlive || _sim.Lab != _shownLab || w.LowVfx != _shownLow)
+        {
+            _shownKills = w.KillCount;
+            _shownAlive = w.Enemies.Count;
+            _shownLab = _sim.Lab;
+            _shownLow = w.LowVfx;
+            _statsLabel.Text = $"斩妖 {w.KillCount}  ·  场上 {w.Enemies.Count}  ·  {bossHint}" + (w.LowVfx ? " [低特效]" : "");
+        }
+        int comboShown = w.ComboKills >= 5 ? w.ComboKills : 0;
+        if (comboShown != _shownCombo)
+        {
+            _shownCombo = comboShown;
+            _comboLabel.Text = comboShown > 0 ? $"{comboShown} 连斩！" : "";
+        }
 
         // Boss HP bar
         if (w.ActiveBoss != null && !w.ActiveBoss.Dead)

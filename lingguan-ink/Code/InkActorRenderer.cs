@@ -8,6 +8,7 @@ public partial class InkActorRenderer : Node2D
 {
     private CombatWorld? _world;
     private readonly List<EnemyState> _sortedEnemies = new(256);
+    private static readonly Comparison<EnemyState> ByDepth = (a, b) => a.Pos.Y.CompareTo(b.Pos.Y);
     private Font _calloutFont = null!;
 
     public void Bind(CombatWorld world) => _world = world;
@@ -48,7 +49,7 @@ public partial class InkActorRenderer : Node2D
         _sortedEnemies.Clear();
         for (int i = 0; i < _world.Enemies.Count; i++)
             if (!_world.Enemies[i].Dead) _sortedEnemies.Add(_world.Enemies[i]);
-        _sortedEnemies.Sort((a, b) => a.Pos.Y.CompareTo(b.Pos.Y));
+        _sortedEnemies.Sort(ByDepth);
 
         bool heroDrawn = false;
         float heroY = _world.Hero.Pos.Y;
