@@ -879,7 +879,7 @@ public sealed partial class CombatSimulation
         ArmCounterDodge();
         h.DashCooldown = h.DashMaxCooldown * h.CooldownMult;
         h.DashTimer = 0.16f;
-        h.InvulnTimer = 0.32f;
+        h.InvulnTimer = Mathf.Max(h.InvulnTimer, 0.32f);
         h.DashDir = moveInput.LengthSquared() > 0.01f ? moveInput.Normalized() : h.AimDir;
         h.Squash = 0.76f;
 

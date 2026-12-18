@@ -22,6 +22,7 @@ internal static class InkBookKeyChecks
         }
 
         Need(s.ChooseGrowthStarter(SwordSchool.Thunder), "starter");
+        CheckLightAlias(game, hud, Need);
         var detail = (Label)hud.FindChild("SwordBookDetail", true, false);
         var formula = (Label)hud.FindChild("SwordBookFormula", true, false);
         w.ManualOpen = true;
@@ -87,5 +88,46 @@ internal static class InkBookKeyChecks
         Need(b.EquippedSlot(0) == ActionSlot.Ultimate, "book accepted after the result");
         GD.Print("INK BOOK KEYS PASS real HUD InputEventKey five slots/cancel/reorder/uninstall/echo/draft");
         InkGrowthRewardChecks.Run(game);
+    }
+
+    private static void CheckLightAlias(InkGame game, InkHud hud, Action<bool, string> need)
+    {
+        var sim = game.Sim;
+        var light = hud.GetChildren().OfType<HBoxContainer>()
+            .Single(row => row.GetChildCount() == 5 && row.GetChild(0).GetChildren()
+                .OfType<Label>().Any(label => label.Text == "连斩")).GetChild<Control>(0);
+        var mode = light.GetChildren().OfType<Label>().First();
+        var otherSlots = Enumerable.Range(1, InkCards.SlotCount - 1).Select(i => (ActionSlot)i).ToArray();
+        var autoBefore = otherSlots.Select(sim.AutoSkill).ToArray();
+
+        void T(bool pressed, bool echo = false)
+        {
+            using var e = new InputEventKey { Keycode = Key.T, PhysicalKeycode = Key.T, Pressed = pressed, Echo = echo };
+            Input.ParseInputEvent(e);
+            Input.FlushBufferedEvents();
+            need(Input.IsKeyPressed(Key.T) == pressed, "Godot input did not receive the T edge");
+            game._Process(0);
+        }
+
+        need(sim.AutoSlash, "normal start should still auto-slash");
+        T(true);
+        need(!sim.AutoSlash, "T did not turn automatic basic attacks off");
+        string off = mode.Text;
+        T(true, echo: true);
+        need(!sim.AutoSlash, "held T repeated the toggle");
+        T(false);
+        need(!sim.AutoSlash, "T release toggled light auto mode");
+        T(true);
+        need(sim.AutoSlash, "second T press did not turn automatic basic attacks on");
+        T(false);
+
+        need(autoBefore.SequenceEqual(otherSlots.Select(sim.AutoSkill)), "T changed automatic settings on a different action");
+        need(off == "左键/J" && mode.Text == "左键/J · 自动",
+            $"light aliases must remain visible in both modes; off='{off}' on='{mode.Text}'");
+        float width = mode.GetMinimumSize().X;
+        float available = light.CustomMinimumSize.X - 2 * mode.Position.X;
+        need(mode.GetThemeFontSize("font_size") == 14 && width <= available,
+            $"existing 14px light HUD text overflow: {width:F2}/{available:F2}");
+        GD.Print($"INK LIGHT HUD PASS actual T press/hold/release; 14px logical width {width:F2}/{available:F2}; other auto switches unchanged");
     }
 }

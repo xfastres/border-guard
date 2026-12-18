@@ -527,7 +527,7 @@ public partial class InkHud : CanvasLayer
             _shownNext = nextText;
             _next.Text = nextText;
         }
-        _mode.Text = _sim.AutoSlash ? "自动 / 左键" : "左键 / J";
+        _mode.Text = _sim.AutoSlash ? "左键/J · 自动" : "左键/J";
         RefreshMeter(_sim);
         int comboShown = w.ComboKills >= 5 ? w.ComboKills : 0;
         if (comboShown != _shownCombo)

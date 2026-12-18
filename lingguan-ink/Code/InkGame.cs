@@ -99,7 +99,7 @@ public partial class InkGame : Node2D
         if (System.Array.IndexOf(userArgs, "--ink-balance") >= 0)
             RunBatch(() => InkBench.Balance());
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
-            RunBatch(() => { InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkSmoke.Run(); });
+            RunBatch(() => { InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkUltimateDashChecks.Run(this); InkSmoke.Run(); });
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
             RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
         if (System.Array.IndexOf(userArgs, "--ink-feel") >= 0)
