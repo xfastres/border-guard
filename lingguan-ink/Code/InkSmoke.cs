@@ -61,6 +61,27 @@ internal static class InkSmoke
 
     public static void Run()
     {
+        for (int count = 0; count <= 4; count++)
+        {
+            var chain = new CombatSimulation(true) { Assist = false, Reinforcements = false, AutoSlash = false };
+            chain.World.Enemies.Clear();
+            var fighter = chain.World.Hero;
+            for (int k = 0; k < count; k++)
+            {
+                chain.Step(Dt, new InputFrame { LightPressed = true, AimDir = Vector2.Right });
+                Simulate(chain, 17);
+            }
+            Check(fighter.ComboStep == count % 4, "light count " + count);
+            var behind = Dummy(chain);
+            behind.Pos = fighter.Pos + Vector2.Left * 145f;
+            chain.Step(Dt, new InputFrame { HeavyPressed = true, AimDir = Vector2.Right });
+            Simulate(chain, 1);
+            Check(fighter.ComboStep == 0 && fighter.HeavyCooldown > 0 && chain.World.Waves.Count > 0, "spend chain " + count);
+            var speed = chain.World.Waves[0].Speed;
+            Check(speed == (count switch { 1 => 1120f, 2 => 0f, 3 => 1260f, _ => 880f }), "heavy path " + count);
+            Check((behind.Hp < 50000) == (count == 2), "rear contact " + count);
+        }
+        GD.Print("INK HEAVY LINKS PASS");
         InkDraftChecks.Run();
         InkGrowthChecks.Run();
         InkCardChecks.Run();

@@ -781,6 +781,10 @@ public sealed partial class CombatSimulation
         bool automatic = followThrough || independent;
         Meter.Cast(HitSource.Heavy, automatic);
         var h = World.Hero;
+        // Only a deliberate heavy spends the active light chain.
+        int link = !automatic && h.ComboResetTimer > 0f ? h.ComboStep : 0;
+        if (link != 0) { h.ComboStep = 0; h.ComboResetTimer = 0f; }
+        bool sweep = link == 2;
         var primary = World.Manual.Primary(ActionSlot.Heavy);
         bool hasReturn = World.Manual.Has(ActionSlot.Heavy, SwordSchool.ReturnEdge);
         bool hasThunder = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Thunder);
@@ -795,15 +799,16 @@ public sealed partial class CombatSimulation
             h.LastSwingSign = -h.LastSwingSign;
             h.SwingKind = 4;
             h.Squash = 1.16f;
-            if (!independent) { h.LungeTimer = 0.11f; h.LungeVel = h.AimDir * 360f; }
+            if (!independent) { h.LungeTimer = link == 1 ? 0.15f : sweep ? 0f : 0.11f;
+                h.LungeVel = h.AimDir * (link == 1 ? 910f : 360f); }
         }
 
         float angle = h.AimDir.Angle();
         World.Slashes.Add(new SlashArcVfx
         {
-            Pos = h.Pos + h.AimDir * 24f,
+            Pos = sweep ? h.Pos : h.Pos + h.AimDir * 24f,
             CenterAngle = angle,
-            ArcSpan = Mathf.DegToRad(175f),
+            ArcSpan = sweep ? Mathf.Tau : Mathf.DegToRad(175f),
             Radius = 185f * h.RangeMult,
             Thickness = 46f,
             SwingSign = h.LastSwingSign,
@@ -817,21 +822,22 @@ public sealed partial class CombatSimulation
 
         World.ShockRings.Add(new ShockRingVfx
         {
-            Pos = h.Pos + h.AimDir * 26f,
+            Pos = sweep ? h.Pos : h.Pos + h.AimDir * 26f,
             StartRadius = 24f,
-            EndRadius = 165f * h.RangeMult,
+            EndRadius = (sweep ? 185f : 165f) * h.RangeMult,
             Age = 0f,
             Duration = 0.24f,
             Color = SwordManual.SchoolPrimary(primary),
             Width = 3.4f,
             ArcCenter = angle,
-            ArcSpan = Mathf.DegToRad(150f)
+            ArcSpan = sweep ? Mathf.Tau : Mathf.DegToRad(150f)
         });
 
         float dmg = 72f * h.DamageMult;
         float rad = (hasLantern ? 142f : 128f) * h.RangeMult;
 
         var volley = new Volley(hasReturn ? 2 : 1);
+        int firstWave = World.Waves.Count;
         if (hasReturn)
         {
             SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, automatic);
@@ -840,6 +846,25 @@ public sealed partial class CombatSimulation
         else
         {
             SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir, primary, hasThunder, hasLantern, dmg, rad, automatic);
+        }
+
+        // Keep the original school, cast, volley and once-per-target checks.
+        for (int i = firstWave; i < World.Waves.Count; i++)
+        {
+            var wave = World.Waves[i];
+            switch (link)
+            {
+                case 1: // Chase: short cutting path along the lunge.
+                    wave.Speed = 1120f; wave.Duration = 0.22f; wave.Radius *= 0.84f;
+                    break;
+                case 2: // Sweep: strike around the cast origin, including behind the hero.
+                    wave.Pos = h.Pos; wave.Speed = 0f; wave.Duration = 0.14f;
+                    wave.Radius = 185f * h.RangeMult / 0.72f;
+                    break;
+                case 3: // Rift: longer and wider piercing crescent.
+                    wave.Speed = 1260f; wave.Duration = 0.82f; wave.Radius *= 1.3f;
+                    break;
+            }
         }
 
         AddDirectionalShake(h.AimDir, 0.36f);
@@ -1645,7 +1670,8 @@ public sealed partial class CombatSimulation
                 {
                     int seen = w.HitIds.Count;
                     w.HitIds.Add(e.Id);
-                    DamageEnemy(e, w.Damage, w.Dir * 390f, w.Dir.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic);
+                    var push = w.Speed == 0f ? (e.Pos - w.Pos).Normalized() : w.Dir;
+                    DamageEnemy(e, w.Damage, push * 390f, push.Angle(), _waveSchools, grantIntent: true, triggerChain: true, source: HitSource.Heavy, automatic: w.Automatic);
                     if (seen == 0 && !_presentationCrit) World.EmitAudio("hit_heavy");
                 }
             }

@@ -1,7 +1,7 @@
 name: Ink prototype · build and smoke
 on:
   push:
-    branches: [rebuild/ink-prototype, feat/ink-gameplay-growth]
+    branches: [rebuild/ink-prototype, feat/ink-gameplay-growth, prototype/ink-heavy-links]
     paths: ['lingguan-ink/**', '.github/workflows/ink-smoke.yml']
   workflow_dispatch:
     inputs:

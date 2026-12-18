@@ -571,6 +571,10 @@ public partial class InkHud : CanvasLayer
             _slotSchoolLabels[i].Text = i switch
             {
                 0 => w.Manual.FormatSlotSchools(ActionSlot.Light),
+                1 when cdRatios[i] <= 0f => h.ComboStep switch
+                {
+                    1 => "一式 · 追风", 2 => "二式 · 回天", 3 => "三式 · 裂空", _ => "破岳"
+                },
                 4 => ultReady ? "就绪" : $"{intentShown}%",
                 _ when cdRatios[i] <= 0f => "就绪",
                 _ => $"{(i == 1 ? h.HeavyCooldown : i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
