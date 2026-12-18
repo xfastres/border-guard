@@ -125,10 +125,14 @@ public partial class InkActorRenderer : Node2D
     {
         if (kind == EnemyKind.Wisp) return new Vector2[]
             {
-                p + new Vector2(0f, -24f * sy),
-                p + new Vector2(13f * sx, -13f * sy),
+                p + new Vector2(-15f * sx, -27f * sy),
+                p + new Vector2(-4f * sx, -21f * sy),
+                p + new Vector2(4f * sx, -21f * sy),
+                p + new Vector2(15f * sx, -27f * sy),
+                p + new Vector2(12f * sx, -11f * sy),
                 p + new Vector2(15f * sx + sway * 0.4f, 3f),
-                p + new Vector2(5f * sx + sway, 7f),
+                p + new Vector2(4f * sx + sway, 2f),
+                p + new Vector2(sway, 9f),
                 p + new Vector2(-4f * sx + sway * 0.7f, 2f),
                 p + new Vector2(-14f * sx + sway * 0.4f, 5f),
                 p + new Vector2(-13f * sx, -13f * sy)
@@ -244,8 +248,8 @@ public partial class InkActorRenderer : Node2D
         float p = swinging ? 1f - h.AttackAnimTimer / dur : 1f;
         int kind = h.SwingKind;
         int sign = h.LastSwingSign >= 0 ? 1 : -1;
-        bool heavy = kind == 4;
-        bool finisher = kind == 3;
+        bool heavy = swinging && kind == 4;
+        bool finisher = swinging && kind == 3;
         float amp = heavy ? 1.35f : finisher ? 1.22f : kind == 2 ? 1.08f : kind == 1 ? 0.96f : 0.82f;
 
         // Use the resolved attack, including buffered aim. Turning stays smooth between swings.
@@ -275,7 +279,7 @@ public partial class InkActorRenderer : Node2D
             torque = Mathf.Lerp(0.2f, -0.28f, u) * sign * amp;
         }
 
-        float bob = Mathf.Sin(h.WalkPhase * 2f) * (h.Vel.Length() > 25f && !swinging ? 2.2f : 0f)
+        float bob = Mathf.Sin(h.WalkPhase * 2f) * (h.Vel.Length() > 25f ? 2.2f : 0f)
                   + Mathf.Sin(h.BreathPhase) * 0.8f;
         bool hurtFlash = h.HurtFlashTimer > 0f;
         float faceX = Mathf.Cos(facing) >= 0f ? 1f : -1f;
@@ -289,55 +293,72 @@ public partial class InkActorRenderer : Node2D
         DrawCircle(Vector2.Zero, heavy ? 18f : 15f, new Color(0.01f, 0.01f, 0.02f, 0.58f));
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
 
-        DrawTaperedRibbon(h.Ponytail.Points, 5.6f, 1.2f, new Color(0.07f, 0.08f, 0.12f), new Color(0.16f, 0.18f, 0.26f, 0.8f));
-        DrawTaperedRibbon(h.RibbonA.Points, 4.8f, 0.7f, new Color(0.86f, 0.14f, 0.2f), new Color(1f, 0.46f, 0.36f, 0.9f));
-        DrawTaperedRibbon(h.RibbonB.Points, 3.8f, 0.5f, new Color(0.72f, 0.1f, 0.16f, 0.95f), new Color(0.96f, 0.34f, 0.28f, 0.85f));
-
         float plant = swinging && p < split ? (1f - p / split) : 0f;
         Vector2 aim = Vector2.FromAngle(facing);
-        Vector2 foot = h.Pos;
-        float stride = Mathf.Sin(h.WalkPhase) * (h.Vel.Length() > 40f && !swinging ? 5f : 0f);
-        float stance = heavy ? 8f : finisher && swinging ? 7f : 5.5f;
-        Vector2 hip = foot + aim * (plant * (heavy ? 9f : finisher ? 7f : 4f))
-            + new Vector2(torque * 2.4f, -12f + h.CrouchOffset * 0.45f - bob * 0.25f);
-        DrawLine(hip + new Vector2(-3f, 2f), foot + new Vector2(-stance - stride, 1f), lining, 4.4f, true);
-        DrawLine(hip + new Vector2(3f, 2f), foot + new Vector2(stance * 0.8f + stride, 1f), new Color(0.1f, 0.12f, 0.18f), 4.2f, true);
-        DrawCircle(foot + new Vector2(-stance - stride, 2f), 2.3f, ink);
-        DrawCircle(foot + new Vector2(stance * 0.8f + stride, 2f), 2.3f, ink);
-
-        float bodyRot = torque * 0.38f;
-        Vector2 shoulder = hip + Rot(new Vector2(sign * (2.5f + plant * 4f), -15f), bodyRot);
-        Vector2 hemLag = (-h.Vel * 0.02f - aim * plant * 8f).LimitLength(14f);
-        Vector2[] skirt =
+        Vector2 travel = h.Vel.Normalized();
+        float run = Mathf.Clamp(h.Vel.Length() / 270f, 0f, 1f);
+        float stride = Mathf.Sin(h.WalkPhase) * run;
+        Vector2 hip = h.Pos + aim * (plant * (heavy ? 9f : finisher ? 7f : 4f))
+            + new Vector2(stride * 1.8f, -19f + h.CrouchOffset * 0.55f - bob * 0.5f);
+        for (int leg = -1; leg <= 1; leg += 2)
         {
-            hip + Rot(new Vector2(-8f, -2f), bodyRot),
-            hip + Rot(new Vector2(8f, -2f), bodyRot),
-            hip + new Vector2(13f, 12f) + hemLag,
-            hip + new Vector2(0f, 15f) + hemLag * 1.1f,
-            hip + new Vector2(-13f, 12f) + hemLag
-        };
-        DrawColoredPolygon(skirt, robeShade);
-        Vector2[] tunic =
-        {
-            shoulder + Rot(new Vector2(-9f, 2f), bodyRot),
-            shoulder + Rot(new Vector2(9f, 2f), bodyRot),
-            hip + Rot(new Vector2(7f, 2f), bodyRot),
-            hip + Rot(new Vector2(-7f, 2f), bodyRot)
-        };
-        DrawColoredPolygon(tunic, robeMain);
-        DrawPolyline(new[] { skirt[0], skirt[4], skirt[3], skirt[2], skirt[1], tunic[1], tunic[0], skirt[0] }, ink, 1.8f, true);
-        DrawLine(hip + Rot(new Vector2(-6f, -1f), bodyRot), hip + Rot(new Vector2(6f, -1f), bodyRot), lining, 3.2f, true);
-        DrawLine(shoulder + new Vector2(faceX * -2f, 4f), hip + new Vector2(faceX * 3f, 8f) + hemLag * 0.4f, new Color(0.9f, 0.16f, 0.22f), 2.2f, true);
+            float lift = Mathf.Max(0, leg * Mathf.Cos(h.WalkPhase)) * run;
+            Vector2 boot = h.Pos + new Vector2(leg * (6f + plant * 3f), 1f - lift * 6f)
+                + travel * (stride * leg * 11f) + aim * (leg * plant * 7f);
+            Vector2 knee = hip.Lerp(boot, 0.48f) + travel * (lift * 6f) + new Vector2(leg*2, -2);
+            DrawLine(hip, knee, lining, 7f, true);
+            DrawLine(knee, boot, ink, 5f, true);
+            DrawLine(boot, boot + new Vector2(faceX*4f, 1f), lining, 4f, true);
+        }
 
-        Vector2 head = shoulder + Rot(new Vector2(sign * -1.5f, -10f), bodyRot * 0.4f);
-        DrawCircle(head, 8.2f, new Color(0.07f, 0.08f, 0.12f));
-        DrawCircle(head + new Vector2(faceX * 2.1f, 1.5f), 5.2f, new Color(0.97f, 0.93f, 0.9f));
-        DrawArc(head, 8.2f, 0f, Mathf.Tau, 16, ink, 1.5f, true);
-        DrawCircle(head + new Vector2(-faceX * 3.6f, -4.8f), 2.8f, new Color(0.92f, 0.18f, 0.24f));
+        // Rotate the shoulder line across the hips; the free arm counters the blade.
+        float bodyRot = torque * 0.44f;
+        Vector2 shoulder = hip + new Vector2(0, -19f + plant*4f)
+            + aim * (plant * 7f) + travel * (run * 5f) + new Vector2(torque*5f, 0);
+        Vector2 head = shoulder + new Vector2(aim.X*2f, -10f);
+        Vector2 tie = head + new Vector2(-aim.X*5f, -6f);
+        Vector2 hemLag = (-h.Vel * 0.036f - aim * plant * 11f).LimitLength(17f);
+        hemLag.Y *= 0.4f;
+        Color red = new(0.9f, 0.12f, 0.17f);
+        Color gold = new(0.92f, 0.71f, 0.38f);
+        DrawSetTransform(tie - h.Ponytail.Points[0], 0f, Vector2.One);
+        DrawTaperedRibbon(h.Ponytail.Points, 9f, 1.5f, ink, new Color(.19f,.2f,.31f));
+        DrawTaperedRibbon(h.RibbonA.Points, 5.2f, 0.7f, red, new Color(1f, 0.46f, 0.36f, 0.9f));
+        DrawTaperedRibbon(h.RibbonB.Points, 3.8f, 0.5f, new Color(0.72f, 0.1f, 0.16f), red);
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        var freeHand = shoulder + new Vector2(-faceX * (14f + plant*9f), 12f - plant*8f)
+            - travel * (stride * 8f);
+        DrawLine(shoulder, freeHand, robeShade, 8f, true);
+        DrawCircle(freeHand, 3.2f, lining);
+
+        Vector2 hem = hip + new Vector2(-torque*10f, 14f) + hemLag;
+        for (int panel = -1; panel <= 1; panel += 2)
+        {
+            var edge = hem + new Vector2(panel*(16f + plant*5f), panel*stride*3f);
+            var corner = hip + new Vector2(panel*8f, -2);
+            var fold = hem + new Vector2(panel*3f, 3f);
+            DrawColoredPolygon(new[] { hip + Vector2.Up * 2, corner, edge, fold }, panel < 0 ? robeShade : robeMain);
+            DrawLine(corner, edge, lining, 1.7f, true);
+            DrawLine(edge, fold, gold, 1.4f, true);
+        }
+        Vector2 collar = Rot(Vector2.Right * 10, bodyRot);
+        DrawColoredPolygon(new[] { shoulder-collar, shoulder+collar, hip+Vector2.Right*8, hip-Vector2.Right*8 }, robeMain);
+        DrawLine(shoulder-collar, hip+new Vector2(4,-2), robeShade, 3f, true);
+        DrawLine(shoulder+collar, hip-new Vector2(5,1), lining, 2f, true);
+        DrawLine(hip-Vector2.Right*9, hip+Vector2.Right*9, lining, 5f, true);
+        DrawLine(hip, hem + new Vector2(4, 5), red, 3f, true);
+        DrawCircle(hip, 2.5f, gold);
+        DrawCircle(head, 10f, ink);
+        if (aim.Y > -0.55f)
+            DrawCircle(head + new Vector2(aim.X * 4f, 3f), 6f, new Color(.98f,.87f,.78f));
+        DrawCircle(head + Vector2.Up*3f, 8f, new Color(.11f,.12f,.19f));
+        DrawArc(head, 10f, 3.15f, 5.7f, 14, robeShade, 1.5f, true);
+        DrawCircle(tie + Vector2.Up*4f, 5f, ink);
+        DrawLine(tie-Vector2.Right*5, tie+Vector2.Right*4, red, 3.6f, true);
 
         float swordAngle = facing + blade;
         float reach = heavy ? 52f : finisher ? 48f : 42f;
-        Vector2 hand = shoulder + Vector2.FromAngle(swordAngle) * (11f + plant * 3f) + new Vector2(0f, 2f);
+        Vector2 hand = shoulder + Vector2.FromAngle(swordAngle) * (16f + plant * 7f) + new Vector2(0f, 2f);
         if (swinging)
         {
             for (int g = 3; g >= 1; g--)
@@ -348,7 +369,10 @@ public partial class InkActorRenderer : Node2D
                     new Color(aura.R, aura.G, aura.B, 0.16f * g), 2.2f, true);
             }
         }
-        DrawLine(shoulder, hand, robeMain, 3.8f, true);
+        Vector2 elbow = shoulder.Lerp(hand, 0.52f) + Vector2.Down * (5f - plant * 4f);
+        DrawLine(shoulder, elbow, robeShade, 10f, true);
+        DrawLine(elbow, hand, robeMain, 7f, true);
+        DrawCircle(hand, 3.5f, gold);
         Vector2 grip = hand - Vector2.FromAngle(swordAngle) * 7f;
         Vector2 tip = hand + Vector2.FromAngle(swordAngle) * reach;
         Vector2 guard = Vector2.FromAngle(swordAngle + Mathf.Pi * 0.5f);
@@ -396,6 +420,16 @@ public partial class InkActorRenderer : Node2D
         DrawCircle(Vector2.Zero, e.Radius * 0.82f, new Color(0.01f, 0.01f, 0.02f, 0.5f));
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
 
+        if (e.Kind != EnemyKind.Wisp)
+        {
+            Vector2 step = e.Vel.Normalized() * (Mathf.Sin(e.WalkPhase)*e.Radius*0.26f);
+            for (int leg = -1; leg <= 1; leg += 2)
+            {
+                var ankle = e.Pos + new Vector2(e.Radius*leg*0.45f, 9f) + step*leg;
+                DrawLine(e.Pos + new Vector2(leg*5, -6), ankle, new Color(.12f,.1f,.16f), e.Radius*0.38f, true);
+                DrawLine(ankle, ankle + new Vector2(e.FacingX*5,1), new Color(.23f,.18f,.22f), 5f, true);
+            }
+        }
         DrawSetTransform(e.Pos, lean, Vector2.One);
         Vector2 p = new Vector2(e.HitOffset.X, -hop + e.HitOffset.Y * 0.2f);
         Color bodyInk = e.Kind switch
@@ -418,8 +452,12 @@ public partial class InkActorRenderer : Node2D
             DrawPolyline(body, rim, 2.0f, true);
             if (!flash)
             {
-                DrawCircle(p + new Vector2(e.FacingX * 4f - 3f, -13f * sy), 2.4f, new Color(1f, 0.24f, 0.34f));
-                DrawCircle(p + new Vector2(e.FacingX * 4f + 3f, -13f * sy), 2.4f, new Color(1f, 0.24f, 0.34f));
+                var mask = p + new Vector2(e.FacingX*2, -13f*sy);
+                DrawColoredPolygon(new[] { mask+new Vector2(-11,-5), mask+new Vector2(0,-2),
+                    mask+new Vector2(11,-5), mask+new Vector2(0,10) }, new Color(.42f,.32f,.37f));
+                for (int side = -1; side <= 1; side += 2)
+                    DrawLine(mask+new Vector2(side*8,-1), mask+new Vector2(side*2,2),
+                        new Color(1f,.26f,.15f), 2.5f, true);
             }
         }
         else if (e.Kind == EnemyKind.Charger)
@@ -438,6 +476,14 @@ public partial class InkActorRenderer : Node2D
             DrawPolyline(body, flash ? Colors.White : new Color(0.88f, 0.34f, 0.26f, 0.92f), 2.8f, true);
             if (!flash)
             {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var pauldron = p + new Vector2(20*side, -27);
+                    DrawColoredPolygon(new[] {pauldron + new Vector2(-11*side,-4), pauldron + new Vector2(6*side,-10),
+                        pauldron + new Vector2(12*side,6), pauldron + new Vector2(-6*side,10)}, new Color(.33f,.2f,.21f));
+                    DrawLine(pauldron + new Vector2(-8*side,0), pauldron + new Vector2(8*side,-5), new Color(.73f,.45f,.29f),2f,true);
+                    DrawLine(p+new Vector2(6*side,-10), p+new Vector2(20*side,-14), new Color(.48f,.31f,.25f),3f,true);
+                }
                 DrawCircle(p + new Vector2(0, -21f * sy), 6.5f, new Color(0.95f, 0.28f, 0.22f, 0.85f));
                 DrawCircle(p + new Vector2(-7f, -35f * sy), 3.4f, new Color(1.0f, 0.55f, 0.25f));
                 DrawCircle(p + new Vector2(7f, -35f * sy), 3.4f, new Color(1.0f, 0.55f, 0.25f));

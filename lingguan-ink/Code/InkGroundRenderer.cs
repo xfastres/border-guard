@@ -9,6 +9,116 @@ public partial class InkGroundRenderer : Node2D
 
     public void Bind(CombatWorld world) => _world = world;
 
+    // One seamless courtyard tile. All weathering is baked once, never sampled in the combat loop.
+    private ImageTexture? _slate;
+    private static ImageTexture BakeSlate()
+    {
+        const int size = 1024;
+        var rgb = new byte[size * size * 3];
+        var wash = new float[size * size];
+        for (int step = 256; step >= 2; step /= 2)
+        {
+            int mask = size / step - 1;
+            float Sample(int x, int y) => (Hash2((x & mask) + step, (y & mask) - step) & 255) / 255f - 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                int iy = y / step;
+                float v = (y % step) / (float)step;
+                v *= v * (3 - 2 * v);
+                for (int x = 0; x < size; x += step)
+                {
+                    int ix = x / step;
+                    float left = Mathf.Lerp(Sample(ix, iy), Sample(ix, iy + 1), v);
+                    float right = Mathf.Lerp(Sample(ix + 1, iy), Sample(ix + 1, iy + 1), v);
+                    for (int j = 0; j < step; j++)
+                    {
+                        float u = j / (float)step;
+                        wash[y * size + x + j] += Mathf.Lerp(left, right, u*u*(3-2*u)) * (step >= 64 ? 9f : 4f);
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < wash.Length; i++)
+        {
+            int y = i / size, row = y / 128, x = (i % size + (row % 2) * 128) % size;
+            float grain = (Hash2(x, y) & 255) / 255f;
+            float stone = (Hash2(x / 256, row) & 7) * 0.7f;
+            float edge = Math.Min(x % 256, y % 128);
+            float seam = edge < 2 ? -9f + grain * 4f : edge < 4 ? 5f * grain : 0f;
+            float value = 28f + wash[i] + stone + seam + grain * 3f;
+            rgb[3*i] = (byte)Math.Max(10f, value * 0.79f);
+            rgb[3*i+1] = (byte)Math.Max(13f, value * 1.06f);
+            rgb[3*i+2] = (byte)Math.Max(18f, value * 1.36f);
+        }
+        using var image = Image.CreateFromData(size, size, false, Image.Format.Rgb8, rgb);
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    // Flush inlays use subdued, broken strokes to distinguish them from combat telegraphs.
+    private void DrawInlay(Vector2 center)
+    {
+        DrawSetTransform(center, 0f, new Vector2(1f, 0.68f));
+        Color brass = new(0.68f, 0.56f, 0.34f, 0.28f);
+        Color cut = new(0.02f, 0.04f, 0.08f, 0.55f);
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * Mathf.Tau / 8;
+            var dir = Vector2.FromAngle(a);
+            var side = new Vector2(-dir.Y, dir.X);
+            DrawArc(Vector2.Zero, 213, a+0.04f, a+0.75f, 16, cut, 5f, true);
+            DrawArc(Vector2.Zero, 212, a+0.04f, a+0.75f, 16, brass, 1.7f, true);
+            DrawArc(Vector2.Zero, 167, a+0.07f, a+0.72f, 16, brass, 1.3f, true);
+            DrawLine(dir*167, dir*220, cut, 5f);
+            for (int j = 0; j < 3; j++)
+            {
+                var p = dir * (178 + j * 10);
+                var gap = side * ((i & (1 << j)) == 0 ? 0 : 5);
+                DrawLine(p-side*22, p-gap, brass, 4f);
+                DrawLine(p+gap, p+side*22, brass, 4f);
+            }
+            var tip = dir * (i % 2 == 0 ? 152 : 106);
+            DrawColoredPolygon(new[] { tip, dir*53 + side*19, dir*24 }, cut);
+            DrawPolyline(new[] { dir*53 + side*19, tip, dir*53 - side*19 }, brass, 1.8f, true);
+        }
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+    }
+
+    private void DrawCourt(Vector2 cam, Vector2 extent, bool simple)
+    {
+        _slate ??= BakeSlate();
+        for (float y = Mathf.Floor((cam.Y - extent.Y)/704f)*704; y < cam.Y + extent.Y; y += 704)
+            for (float x = Mathf.Floor((cam.X - extent.X)/1024f)*1024; x < cam.X + extent.X; x += 1024)
+                DrawTextureRect(_slate, new Rect2(x, y, 1024, 704), false);
+
+        var origin = new Vector2(Mathf.Round(cam.X/2048)*2048, Mathf.Round(cam.Y/1408)*1408);
+        for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+        {
+            Vector2 center = origin + new Vector2(x*2048, y*1408);
+            if (Mathf.Abs(center.X-cam.X) < extent.X+224 && Mathf.Abs(center.Y-cam.Y) < extent.Y+160)
+                DrawInlay(center);
+        }
+        if (simple) return;
+        for (int y = Mathf.FloorToInt((cam.Y-extent.Y)/240); y <= (cam.Y+extent.Y)/240; y++)
+        for (int x = Mathf.FloorToInt((cam.X-extent.X)/320); x <= (cam.X+extent.X)/320; x++)
+        {
+            uint h = Hash2(x+117, y-41);
+            Vector2 c = new(x*320 + 30 + (h & 255), y*240 + 40 + ((h >> 8) & 127));
+            var a = Vector2.FromAngle((h >> 16) * 0.013f);
+            var b = new Vector2(-a.Y, a.X);
+            DrawPolyline(new[] { c-a*38, c-a*8+b*4, c, c+a*16+b*5, c+a*27+b*3 },
+                new Color(0.02f,0.04f,0.07f,0.45f),1.3f,true);
+            for (int j = 0; j < 4; j++)
+            {
+                Vector2 p = c + a*(j*j*5-22) + b*(j%2==0 ? -8 : 12);
+                Vector2 stem = Vector2.FromAngle((h%29)+j*2.5f) * (5+j);
+                var cross = new Vector2(-stem.Y, stem.X)*0.36f;
+                DrawColoredPolygon(new[] {p-stem, p+cross, p+stem, p-cross},
+                    new Color(0.55f,0.25f+j*0.045f,0.12f,0.38f));
+            }
+        }
+    }
+
     public override void _Draw()
     {
         if (_world == null) return;
@@ -18,50 +128,7 @@ public partial class InkGroundRenderer : Node2D
         float halfW = viewSize.X * 0.62f;
         float halfH = viewSize.Y * 0.62f;
 
-        // 1. Base dark ink-slate flagstones tiled infinitely
-        const float tileW = 240f;
-        const float tileH = 180f;
-        int minX = Mathf.FloorToInt((cam.X - halfW) / tileW) - 1;
-        int maxX = Mathf.CeilToInt((cam.X + halfW) / tileW) + 1;
-        int minY = Mathf.FloorToInt((cam.Y - halfH) / tileH) - 1;
-        int maxY = Mathf.CeilToInt((cam.Y + halfH) / tileH) + 1;
-
-        var groutColor = new Color(0.032f, 0.038f, 0.058f, 1f);
-
-        for (int ty = minY; ty <= maxY; ty++)
-        {
-            float rowOffset = (ty & 1) == 0 ? 0f : tileW * 0.5f;
-            for (int tx = minX; tx <= maxX; tx++)
-            {
-                uint h = Hash2(tx, ty);
-                float tone = (h & 255) / 255f;
-                var rect = new Rect2(tx * tileW + rowOffset, ty * tileH, tileW + 1.5f, tileH + 1.5f);
-
-                Color stone = new Color(
-                    0.058f + tone * 0.012f,
-                    0.066f + tone * 0.01f,
-                    0.09f + tone * 0.012f,
-                    1f);
-
-                DrawRect(rect, stone, true);
-                if ((h & 15) == 0)
-                    DrawCircle(rect.GetCenter(), 48f, new Color(0.03f, 0.035f, 0.05f, 0.12f));
-
-                if ((h & 31) == 3)
-                {
-                    Vector2 c = rect.GetCenter();
-                    DrawLine(c + new Vector2(-18, -6), c + new Vector2(6, 4), new Color(groutColor.R, groutColor.G, groutColor.B, 0.55f), 1.1f);
-                    DrawLine(c + new Vector2(6, 4), c + new Vector2(16, -2), new Color(groutColor.R, groutColor.G, groutColor.B, 0.4f), 0.8f);
-                }
-                else if ((h & 63) == 9)
-                {
-                    Vector2 leaf = rect.Position + new Vector2(40f, 28f);
-                    DrawColoredPolygon(new[] { leaf, leaf + new Vector2(7f, 2f), leaf + new Vector2(2f, 5f) }, new Color(0.2f, 0.16f, 0.1f, 0.35f));
-                }
-                else if ((h & 31) == 11)
-                    DrawCircle(rect.End + new Vector2(-18f, -14f), 10f, new Color(0.02f, 0.02f, 0.03f, 0.18f));
-            }
-        }
+        DrawCourt(cam, new Vector2(halfW, halfH), _world.LowVfx);
 
         // 2. Sparse ancient stone lanterns / broken border steles as spatial landmarks
         const float cell = 560f;
@@ -140,9 +207,10 @@ public partial class InkGroundRenderer : Node2D
     private void DrawStoneLantern(Vector2 pos, float t)
     {
         float flicker = 0.92f + Mathf.Sin(t * 7.3f) * 0.08f;
-        // Warm amber pool on dark flagstones
-        DrawCircle(pos, 118f * flicker, new Color(0.95f, 0.48f, 0.16f, 0.05f));
-        DrawCircle(pos, 64f * flicker, new Color(1.00f, 0.58f, 0.22f, 0.09f));
+        DrawSetTransform(pos, 0f, new Vector2(1f, 0.72f));
+        for (int i = 1; i <= 12; i++)
+            DrawCircle(Vector2.Zero, i*12, new Color(1f, 0.49f, 0.14f, (13-i)*0.003f*flicker));
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
         // Shadow
         DrawSetTransform(pos + new Vector2(4, 10), 0f, new Vector2(1.2f, 0.65f));
         DrawCircle(Vector2.Zero, 18f, new Color(0.01f, 0.01f, 0.02f, 0.55f));
@@ -160,6 +228,9 @@ public partial class InkGroundRenderer : Node2D
             pos + new Vector2(14, -22)
         };
         DrawColoredPolygon(cap, new Color(0.12f, 0.14f, 0.19f, 1f));
+        DrawPolyline(cap, new Color(.45f,.48f,.53f), 1.8f, true);
+        DrawLine(pos+new Vector2(-16,-23), pos+new Vector2(16,-23), new Color(.61f,.44f,.22f), 2f);
+        DrawLine(pos+new Vector2(-10,-6), pos+new Vector2(10,-6), new Color(.41f,.38f,.32f), 2f);
     }
 
     private void DrawWeatheredStele(Vector2 pos)

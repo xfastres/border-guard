@@ -576,9 +576,10 @@ public sealed partial class CombatSimulation
             float targetCrouch = h.AttackAnimTimer > 0f ? 6.5f : (running ? 4.2f : 0f);
             h.CrouchOffset = Mathf.Lerp(h.CrouchOffset, targetCrouch, 1f - Mathf.Exp(-16f * dt));
 
+            // Foot travel continues through auto slashes; sound cadence stays independent.
+            if (spd > 15f) h.WalkPhase += dt * spd * 0.047f;
             if (running)
             {
-                h.WalkPhase += dt * (spd * 0.036f);
                 h.FootstepTimer -= dt;
                 if (h.FootstepTimer <= 0f)
                 {
