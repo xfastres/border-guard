@@ -31,8 +31,17 @@ public sealed partial class CombatSimulation
     private static readonly SwordSchool[] LanternOnly = { SwordSchool.Lantern };
     private static readonly string[] PlainDamage = new string[480];
     private static readonly string[] CritDamage = new string[480];
-    private float _simBacklog;
+    private double _simBacklog;
     private const float FixedDt = 1f / 60f;
+    private const int MaxStepsPerFrame = 3;
+    private bool _edgeLight, _edgeHeavy, _edgeDash, _edgeFlying, _edgeUlt;
+    private bool _aimLocked, _dashLocked;
+    private Vector2 _levelMove, _levelAim, _lockedAim, _lockedDash;
+    private bool _levelLight;
+    public int SampledEdges { get; private set; }
+    public int ConsumedEdges { get; private set; }
+    public int LostEdges { get; private set; }
+    public int PendingEdges => (_edgeLight ? 1 : 0) + (_edgeHeavy ? 1 : 0) + (_edgeDash ? 1 : 0) + (_edgeFlying ? 1 : 0) + (_edgeUlt ? 1 : 0);
 
     public void Reset()
     {
@@ -118,7 +127,9 @@ public sealed partial class CombatSimulation
         World.SurgePhase = 0f;
         World.GameOver = false;
         World.ManualOpen = false;
-        _simBacklog = 0f;
+        _simBacklog = 0;
+        ClearCombatInput(false);
+        SampledEdges = ConsumedEdges = LostEdges = 0;
 
         ResetPractice();
         SpawnRingPack(14, 340f, 520f, includeCharger: false, includeBrute: false);
@@ -150,33 +161,107 @@ public sealed partial class CombatSimulation
         SpawnBoss();
     }
 
-    public void Step(float rawDt, InputFrame input)
+    // Edges survive a render frame that does not run a logic tick. The next tick consumes each edge once.
+    public void CaptureEdge(InputFrame input) => Merge(input);
+
+    public void ClearCombatInput(bool recordLoss = true)
+    {
+        if (recordLoss) LostEdges += PendingEdges;
+        _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
+        _aimLocked = _dashLocked = false;
+        _levelLight = false;
+        _dashMove = Vector2.Zero;
+        World.LightBufferTimer = World.HeavyBufferTimer = World.DashBufferTimer =
+            World.FlyingBufferTimer = World.UltBufferTimer = 0f;
+    }
+
+    public void Step(double rawDt, InputFrame input)
     {
         if (World.ManualOpen)
         {
-            _simBacklog = 0f;
+            _simBacklog = 0;
+            ClearCombatInput(true);
             return;
         }
-        if (rawDt <= 0f) return;
-        if (Lab && Slow) rawDt *= .25f;
+        if (World.GameOver || World.Victory)
+        {
+            ClearCombatInput(true);
+            RunSteps(rawDt, false);
+            return;
+        }
+        Merge(input);
+        RunSteps(rawDt, true);
+    }
+
+    private void RunSteps(double rawDt, bool useLatchedEdges)
+    {
+        if (rawDt <= 0) return;
+        if (Lab && Slow) rawDt *= .25;
         _simBacklog += rawDt;
-        bool edge = true;
         int steps = 0;
-        while (_simBacklog >= FixedDt && steps < 3)
+        while (_simBacklog >= FixedDt && steps < MaxStepsPerFrame)
         {
             _simBacklog -= FixedDt;
-            var tick = edge ? input : new InputFrame
-            {
-                Move = input.Move,
-                AimDir = input.AimDir,
-                LightHeld = input.LightHeld
-            };
-            edge = false;
+            var tick = useLatchedEdges && steps == 0 ? Consume() : Held();
             steps++;
             StepFixed(FixedDt, tick);
         }
-        if (steps == 3) _simBacklog = 0f;
+        // Preserved until the catch-up change: hitting the cap still drops the remainder.
+        if (steps == MaxStepsPerFrame) _simBacklog = 0;
     }
+
+    private void Merge(InputFrame input)
+    {
+        _levelMove = input.Move;
+        _levelAim = input.AimDir;
+        _levelLight = input.LightHeld;
+        Note(input.LightPressed, ref _edgeLight, input.AimDir, false, input.Move);
+        Note(input.HeavyPressed, ref _edgeHeavy, input.AimDir, false, input.Move);
+        Note(input.FlyingPressed, ref _edgeFlying, input.AimDir, false, input.Move);
+        Note(input.UltPressed, ref _edgeUlt, input.AimDir, false, input.Move);
+        Note(input.DashPressed, ref _edgeDash, input.AimDir, true, input.Move);
+    }
+
+    private void Note(bool pressed, ref bool slot, Vector2 aim, bool dash, Vector2 move)
+    {
+        if (!pressed || slot) return;
+        slot = true;
+        SampledEdges++;
+        if (aim.LengthSquared() > 0.01f)
+        {
+            _lockedAim = aim;
+            _aimLocked = true;
+        }
+        if (!dash) return;
+        _lockedDash = move.LengthSquared() > 0.01f ? move : aim;
+        _dashLocked = true;
+    }
+
+    private InputFrame Consume()
+    {
+        ConsumedEdges += PendingEdges;
+        var frame = new InputFrame
+        {
+            Move = _edgeDash && _dashLocked ? _lockedDash : _levelMove,
+            AimDir = _aimLocked ? _lockedAim : _levelAim,
+            LightHeld = _levelLight,
+            LightPressed = _edgeLight,
+            HeavyPressed = _edgeHeavy,
+            DashPressed = _edgeDash,
+            FlyingPressed = _edgeFlying,
+            UltPressed = _edgeUlt
+        };
+        _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
+        _aimLocked = _dashLocked = false;
+        return frame;
+    }
+
+    private InputFrame Held() => new()
+    {
+        Move = _levelMove,
+        AimDir = _levelAim,
+        LightHeld = _levelLight
+    };
 
     private void StepFixed(float rawDt, InputFrame input)
     {

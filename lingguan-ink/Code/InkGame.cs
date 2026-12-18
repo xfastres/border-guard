@@ -60,6 +60,8 @@ public partial class InkGame : Node2D
             RunBatch(() => InkBench.Balance());
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
             RunBatch(InkSmoke.Run);
+        if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
+            RunBatch(InkAudit.RunInput);
         if (System.Array.IndexOf(userArgs, "--ink-render") >= 0)
         {
             _lab.Reset();
@@ -99,6 +101,62 @@ public partial class InkGame : Node2D
         _hud.Bind(Sim);
     }
 
+    public override void _Input(InputEvent @event)
+    {
+        if (Sim.World.ManualOpen || Sim.World.GameOver || Sim.World.Victory) return;
+        Vector2 move = ReadMove();
+        Vector2 aim = ReadAim(move, Input.IsKeyPressed(Key.J) || Input.IsKeyPressed(Key.K));
+        if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        {
+            InputFrame edge = key.Keycode switch
+            {
+                Key.J => new InputFrame { LightPressed = true, Move = move, AimDir = aim },
+                Key.K => new InputFrame { HeavyPressed = true, Move = move, AimDir = aim },
+                Key.Space => new InputFrame { DashPressed = true, Move = move, AimDir = aim },
+                Key.E => new InputFrame { FlyingPressed = true, Move = move, AimDir = aim },
+                Key.Q => new InputFrame { UltPressed = true, Move = move, AimDir = aim },
+                _ => default
+            };
+            if (edge.LightPressed || edge.HeavyPressed || edge.DashPressed || edge.FlyingPressed || edge.UltPressed)
+                Sim.CaptureEdge(edge);
+        }
+        else if (@event is InputEventMouseButton mouse && mouse.Pressed && !_blockMouse)
+        {
+            if (mouse.ButtonIndex == MouseButton.Left)
+                Sim.CaptureEdge(new InputFrame { LightPressed = true, Move = move, AimDir = aim });
+            else if (mouse.ButtonIndex == MouseButton.Right)
+                Sim.CaptureEdge(new InputFrame { HeavyPressed = true, Move = move, AimDir = aim });
+        }
+    }
+
+    private void SyncAttackKeys()
+    {
+        _prevLeftMouse = Input.IsMouseButtonPressed(MouseButton.Left);
+        _prevRightMouse = Input.IsMouseButtonPressed(MouseButton.Right);
+        _prevJ = Input.IsKeyPressed(Key.J);
+        _prevK = Input.IsKeyPressed(Key.K);
+        _prevSpace = Input.IsKeyPressed(Key.Space);
+        _prevE = Input.IsKeyPressed(Key.E);
+        _prevQ = Input.IsKeyPressed(Key.Q);
+    }
+
+    private static Vector2 ReadMove()
+    {
+        Vector2 move = Vector2.Zero;
+        if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y -= 1f;
+        if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y += 1f;
+        if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1f;
+        if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1f;
+        return move;
+    }
+
+    private Vector2 ReadAim(Vector2 move, bool keyAim)
+    {
+        Vector2 toMouse = GetGlobalMousePosition() - Sim.World.Hero.Pos;
+        if (keyAim && move.LengthSquared() > 0.01f) return move.Normalized();
+        return toMouse.LengthSquared() > 4f ? toMouse.Normalized() : Sim.World.Hero.AimDir;
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -106,6 +164,8 @@ public partial class InkGame : Node2D
         bool f4 = Input.IsKeyPressed(Key.F4);
         if (f4 && !_prevF4)
         {
+            _run.ClearCombatInput();
+            _lab.ClearCombatInput();
             if (Sim.Lab) BindSession(_run);
             else
             {
@@ -119,6 +179,7 @@ public partial class InkGame : Node2D
                 _lab.ApplyPreset(4);
                 BindSession(_lab);
             }
+            SyncAttackKeys();
         }
         _prevF4 = f4;
         bool f3 = Input.IsKeyPressed(Key.F3);
@@ -126,10 +187,12 @@ public partial class InkGame : Node2D
         _prevF3 = f3;
 
         bool rDown = Input.IsKeyPressed(Key.R);
-        if (rDown && !_prevR)
+        bool restarted = rDown && !_prevR;
+        if (restarted)
         {
             Sim.Reset();
             if (Sim.Lab) Sim.Reinforcements = true;
+            SyncAttackKeys();
         }
         _prevR = rDown;
 
@@ -162,15 +225,15 @@ public partial class InkGame : Node2D
         for (int i = 0; i < _number.Length; i++)
         {
             bool down = Input.IsKeyPressed((Key)((int)Key.Key1 + i));
-            if (Sim.Lab && down && !_number[i]) Sim.ApplyPreset(i + 1);
+            if (Sim.Lab && down && !_number[i])
+            {
+                Sim.ApplyPreset(i + 1);
+                SyncAttackKeys();
+            }
             _number[i] = down;
         }
 
-        Vector2 move = Vector2.Zero;
-        if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y -= 1f;
-        if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y += 1f;
-        if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1f;
-        if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1f;
+        Vector2 move = ReadMove();
 
         if (Sim.World.ManualOpen) _blockMouse = true;
         else if (!Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
@@ -184,22 +247,18 @@ public partial class InkGame : Node2D
         bool eDown = Input.IsKeyPressed(Key.E);
         bool qDown = Input.IsKeyPressed(Key.Q);
 
-        Vector2 mouseWorld = GetGlobalMousePosition();
-        Vector2 toMouse = mouseWorld - Sim.World.Hero.Pos;
-        Vector2 aimDir = (jDown || kDown) && move.LengthSquared() > 0.01f
-            ? move.Normalized()
-            : (toMouse.LengthSquared() > 4f ? toMouse.Normalized() : Sim.World.Hero.AimDir);
-
+        Vector2 aimDir = ReadAim(move, jDown || kDown);
+        bool suppressEdges = restarted || Sim.World.ManualOpen || Sim.World.GameOver || Sim.World.Victory;
         var frame = new InputFrame
         {
             Move = move,
             AimDir = aimDir,
-            LightHeld = leftMouse || jDown,
-            LightPressed = (leftMouse && !_prevLeftMouse) || (jDown && !_prevJ),
-            HeavyPressed = (rightMouse && !_prevRightMouse) || (kDown && !_prevK),
-            DashPressed = spaceDown && !_prevSpace,
-            FlyingPressed = eDown && !_prevE,
-            UltPressed = qDown && !_prevQ
+            LightHeld = !suppressEdges && (leftMouse || jDown),
+            LightPressed = !suppressEdges && ((leftMouse && !_prevLeftMouse) || (jDown && !_prevJ)),
+            HeavyPressed = !suppressEdges && ((rightMouse && !_prevRightMouse) || (kDown && !_prevK)),
+            DashPressed = !suppressEdges && spaceDown && !_prevSpace,
+            FlyingPressed = !suppressEdges && eDown && !_prevE,
+            UltPressed = !suppressEdges && qDown && !_prevQ
         };
 
         _prevLeftMouse = leftMouse;
