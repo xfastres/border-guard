@@ -11,6 +11,62 @@ public partial class InkVfxRenderer : Node2D
 
     private readonly Vector2[] _lotusCenters = new Vector2[4];
 
+    // Directional flare adapted from PixelFX's Hit spark. See THIRD-PARTY-NOTICES.md.
+    // Draw only an existing contact; leave particles, hitstop and timing to the game.
+    private void DrawHitSpark(HitFlashVfx hit, bool lowFx)
+    {
+        if (hit.Duration <= 0f || hit.Age >= hit.Duration) return;
+        float progress = Mathf.Clamp(hit.Age / hit.Duration, 0f, 1f);
+        float fade = 1f - progress;
+        float snap = Mathf.SmoothStep(0f, .045f, hit.Age);
+        Vector2 forward = Vector2.FromAngle(hit.Angle);
+        Vector2 side = forward.Orthogonal();
+        float reach = hit.Size * Mathf.Lerp(.91f, 1.16f, snap);
+        float width = (hit.IsCrit ? 4.2f : 3.1f) * Mathf.Lerp(1f, .31f, snap);
+        Color chalk = new(.94f, .90f, .81f);
+        Color ink = chalk.Lerp(hit.Tint, .24f + .48f * snap);
+
+        // The forward ray lengthens as the short rear edge burns away.
+        float heel = hit.Size * Mathf.Lerp(.28f, -.28f, snap);
+        Vector2 shoulder = hit.Pos + forward * Mathf.Max(0f, -heel);
+        _cut[0] = hit.Pos + forward * reach;
+        _cut[1] = shoulder + side * width;
+        _cut[2] = hit.Pos - forward * heel;
+        _cut[3] = shoulder - side * width;
+        // For a spent heel, move both shoulders forward into the taper, not onto its start.
+        if (heel <= 0f)
+        {
+            Vector2 row = shoulder + forward * (reach + heel) * .16f;
+            _cut[1] = row + side * width;
+            _cut[3] = row - side * width;
+        }
+        DrawColoredPolygon(_cut, new Color(ink.R, ink.G, ink.B, fade * (.90f - .22f * snap)));
+
+        float split = 1f - Mathf.SmoothStep(.014f, .043f, hit.Age);
+        if (split <= .01f) return;
+        // Normal detail gets the short unequal arms in one sliver, not a second white cross.
+        if (!lowFx)
+        {
+            Vector2 skew = (forward * .38f + side).Normalized();
+            DrawSparkDiamond(hit.Pos, skew, hit.Size * .39f * split, hit.Size * .18f * split,
+                width * .47f, new Color(ink.R, ink.G, ink.B, .60f * split));
+        }
+        float core = (hit.IsCrit ? 4.1f : 2.9f) * (.51f + .49f * split);
+        DrawSparkDiamond(hit.Pos, forward, core * 1.16f, core, core * .74f,
+            new Color(chalk.R, chalk.G, chalk.B, .96f * split));
+    }
+
+    private void DrawSparkDiamond(Vector2 at, Vector2 forward, float front, float back,
+        float width, Color color)
+    {
+        Vector2 side = forward.Orthogonal() * width;
+        _cut[0] = at + forward * front;
+        _cut[1] = at + side;
+        _cut[2] = at - forward * back;
+        _cut[3] = at - side;
+        DrawColoredPolygon(_cut, color);
+    }
+
     private void DrawLotus(ShockRingVfx ring, float radius, float alpha, ref int count, bool simple)
     {
         // Keep the center of every detonation. Only isolated blasts draw a full bloom.
@@ -75,27 +131,9 @@ public partial class InkVfxRenderer : Node2D
         for (int i = 0; i < _world.Slashes.Count; i++)
             DrawSlashCrescent(_world.Slashes[i]);
 
-        // 3. Directional impact slash-flashes (Warm Snow Attack_Hit / ImpactWhite inspired!)
+        // 3. Resolved hit sparks, below actual danger ink.
         for (int i = 0; i < _world.HitFlashes.Count; i++)
-        {
-            var hf = _world.HitFlashes[i];
-            float t = hf.Age / hf.Duration;
-            float fade = 1f - t;
-            float len = hf.Size * (0.75f + t * 0.65f);
-            float thick = (hf.IsCrit ? 8.5f : 5.5f) * fade;
-            if (fade <= 0.04f || thick < 0.8f || len < 2f) continue;
-            Vector2 fwd = Vector2.FromAngle(hf.Angle);
-            Vector2 side = new Vector2(-fwd.Y, fwd.X);
-
-            // Main razor cut streak + subtle perpendicular star cross
-            _cut[0] = hf.Pos + fwd * len;
-            _cut[1] = hf.Pos + side * thick;
-            _cut[2] = hf.Pos - fwd * len;
-            _cut[3] = hf.Pos - side * thick;
-            DrawColoredPolygon(_cut, new Color(hf.Tint.R, hf.Tint.G, hf.Tint.B, fade * 0.85f));
-            DrawLine(hf.Pos - fwd * (len * 0.85f), hf.Pos + fwd * (len * 0.85f), new Color(1f, 1f, 1f, fade), Mathf.Max(1.5f, thick * 0.42f), true);
-            DrawLine(hf.Pos - side * (len * 0.35f), hf.Pos + side * (len * 0.35f), new Color(1f, 1f, 1f, fade * 0.85f), 2.0f, true);
-        }
+            DrawHitSpark(_world.HitFlashes[i], _world.LowVfx);
 
         // 4. Heavy piercing crescent waves
         for (int i = 0; i < _world.Waves.Count; i++)
