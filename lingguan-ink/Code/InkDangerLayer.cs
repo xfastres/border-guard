@@ -10,6 +10,7 @@ public partial class InkDangerLayer : Node2D
     public override void _Draw()
     {
         DrawJourneyDanger();
+        bool v12 = JourneySim?.V12Enabled == true;
         var marker = World.Hero.Pos + Vector2.Up * 83;
         DrawPolyline(new[] { marker + new Vector2(-7, -5), marker, marker + new Vector2(7, -5) },
             new Color(1f, .91f, .64f, .96f), 2.6f, true);
@@ -21,7 +22,8 @@ public partial class InkDangerLayer : Node2D
 
             if (e.Kind == EnemyKind.Charger)
             {
-                DrawChargeLane(e.Pos, (e.TelegraphTarget - e.Pos).Normalized(), 240f, 18f, progress);
+                if (v12) DrawV12ChargeLane(e.Pos, (e.TelegraphTarget - e.Pos).Normalized(), 680f * .28f, e.Radius + 22f, progress);
+                else DrawChargeLane(e.Pos, (e.TelegraphTarget - e.Pos).Normalized(), 240f, 18f, progress);
             }
             else if (e.Kind == EnemyKind.Brute)
             {
@@ -30,7 +32,10 @@ public partial class InkDangerLayer : Node2D
             else if (e.Kind == EnemyKind.Boss)
             {
                 if (e.BossPattern == 0)
-                    DrawChargeLane(e.Pos, (e.TelegraphTarget - e.Pos).Normalized(), 360f, 34f, progress);
+                {
+                    if (v12) DrawV12ChargeLane(e.Pos, (e.TelegraphTarget - e.Pos).Normalized(), 820f * .36f, e.Radius + 22f, progress);
+                    else DrawChargeLane(e.Pos, (e.TelegraphTarget - e.Pos).Normalized(), 360f, 34f, progress);
+                }
                 else if (e.BossPattern == 1)
                     DrawSlamCircle(e.Pos, 195f, progress);
                 else
@@ -40,7 +45,9 @@ public partial class InkDangerLayer : Node2D
                     for (int k = 0; k < cnt; k++)
                     {
                         float off = (k - (cnt - 1) * 0.5f) * 0.28f;
-                        DrawChargeLane(e.Pos, aim.Rotated(off), 340f, 13f, progress);
+                        var dir = aim.Rotated(off);
+                        if (v12) DrawV12ChargeLane(e.Pos + dir * 34, dir, 490f * 1.6f, 42f, progress);
+                        else DrawChargeLane(e.Pos, dir, 340f, 13f, progress);
                     }
                 }
             }
@@ -74,6 +81,16 @@ public partial class InkDangerLayer : Node2D
         DrawLine(origin, origin.Lerp(end, progress), new Color(1.0f, 0.34f, 0.38f, 0.92f), 3.0f, true);
         DrawPolyline(new[] { lane[0], lane[1], lane[2], lane[3], lane[0] },
             new Color(1.0f, 0.26f, 0.32f, 0.72f), 1.8f, true);
+    }
+
+    private void DrawV12ChargeLane(Vector2 origin, Vector2 dir, float length, float radius, float progress)
+    {
+        // Swept reach of the circular contact/shots. Low FX still uses this exact geometry.
+        DrawChargeLane(origin, dir, length, radius, progress);
+        Color rim = new(1f, .26f, .32f, .72f);
+        float angle = dir.Angle();
+        DrawArc(origin, radius, angle + Mathf.Pi / 2, angle + Mathf.Pi * 1.5f, 14, rim, 1.8f, true);
+        DrawArc(origin + dir * length, radius, angle - Mathf.Pi / 2, angle + Mathf.Pi / 2, 14, rim, 1.8f, true);
     }
 
     private void DrawSlamCircle(Vector2 center, float slamR, float progress)

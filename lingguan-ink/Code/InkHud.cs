@@ -22,6 +22,7 @@ public partial class InkHud : CanvasLayer
     private ColorRect _bossHpFill = null!;
     private Label _bossHpLabel = null!;
 
+    private readonly Label[] _slotNames = new Label[5];
     private readonly Label[] _slotSchoolLabels = new Label[5];
     private readonly ColorRect[] _slotCdOverlays = new ColorRect[5];
     private readonly ColorRect[] _slotAccents = new ColorRect[5];
@@ -64,6 +65,8 @@ public partial class InkHud : CanvasLayer
     public void Bind(CombatSimulation sim)
     {
         _sim = sim;
+        string[] names = sim.V12Enabled ? ["发剑", "收剑", "身法", "御剑", "爆发"] : ["连斩", "重击", "闪避", "飞剑", "绝技"];
+        for (int i = 0; i < names.Length; i++) _slotNames[i].Text = names[i];
         Refresh();
     }
 
@@ -248,6 +251,7 @@ public partial class InkHud : CanvasLayer
 
             var nLbl = InkUiTheme.StyleTitle(MakeLabel(names[i], 16, InkUiTheme.XuanWhite), 16, InkUiTheme.XuanWhite);
             nLbl.Position = new Vector2(9, 27);
+            _slotNames[i] = nLbl;
             card.AddChild(nLbl);
 
             var sLbl = MakeLabel(i < 4 ? "回锋" : "积满释放", 13, InkUiTheme.JadeAccent);
@@ -528,14 +532,16 @@ public partial class InkHud : CanvasLayer
 
         float intentPct = Mathf.Clamp(h.Intent / h.MaxIntent, 0f, 1f);
         _intentFill.Size = new Vector2(300f * intentPct, 18f);
-        bool ultReady = h.Intent >= h.MaxIntent;
+        bool ultReady = _sim.V12Enabled ? _sim.V12CanBurst : h.Intent >= h.MaxIntent;
         int intentShown = Mathf.FloorToInt(intentPct * 100f);
         _intentFill.Color = ultReady ? new Color(1.0f, 0.82f, 0.30f, 1f) : SwordManual.SchoolPrimary(w.Manual.Primary(ActionSlot.Light));
         if (ultReady != _shownUlt || intentShown != _shownIntent)
         {
             _shownUlt = ultReady;
             _shownIntent = intentShown;
-            _intentText.Text = ultReady ? "剑意已满    Q  万剑归宗" : $"剑意 {intentShown}%";
+            _intentText.Text = _sim.V12Enabled
+                ? (ultReady ? "剑阵可爆发 · Q 归宗" : $"剑势 {Mathf.FloorToInt(h.Intent)} · 发剑后需 {CombatSimulation.V12BurstCost:0}")
+                : ultReady ? "剑意已满    Q  万剑归宗" : $"剑意 {intentShown}%";
         }
 
         float xpPct = Mathf.Clamp(h.Xp / Mathf.Max(1f, h.XpToNext), 0f, 1f);
@@ -556,24 +562,28 @@ public partial class InkHud : CanvasLayer
         if (_sim.Journey != null) bossHint = _sim.JourneyStatus;
         if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
         string statsText = _sim.Lab ? $"演武场    场上 {w.Enemies.Count}    F4 返回" : bossHint;
+        if (_sim.V12Enabled) statsText = _sim.Lab ? "演武场 · F4 返回" : _sim.V12TideStatus;
         if (statsText != _shownStats) { _shownStats = statsText; _statsLabel.Text = statsText; }
         string hintText = _sim.Lab ? "Tab 调整敌群    1–6 换谱    B 首领"
             : _sim.GrowthPending > 0 ? $"Tab  继续参悟  ×{_sim.GrowthPending}"
             : _sim.Insight > 0 ? $"Tab  选新剑诀    悟道 ×{_sim.Insight}"
             : w.ElapsedTime < 9f ? "WASD 移动    空格闪避    Tab 剑谱" : "Tab  剑谱与操作";
         if (_sim.Journey != null && !_sim.World.ManualOpen && _sim.JourneyHint.Length > 0) hintText += "    ·    " + _sim.JourneyHint;
+        if (_sim.V12Enabled) hintText = _sim.BuildAutoReady
+            ? "剑阵自运 · 任一出招可接管" : "左键发剑 · E改向 · 右键收剑 / 长按收驻剑";
         if (hintText != _shownHint) { _shownHint = hintText; _hint.Text = hintText; }
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
         string nextText = _sim.Next is Technique next
             ? $"第四斩 · {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
             : w.Manual.CardsActive ? "剑谱装有两派，第四斩可引阵" : "飞剑装入两派剑诀，第四斩起阵";
-        _next.Visible = _sim.Next != null && !w.ManualOpen;
+        if (_sim.V12Enabled) nextText = _sim.BuildAutoHint;
+        _next.Visible = (_sim.V12Enabled || _sim.Next != null) && !w.ManualOpen;
         if (nextText != _shownNext)
         {
             _shownNext = nextText;
             _next.Text = nextText;
         }
-        string modeText = _sim.AutoSlash ? "左键/J · 自动" : "左键/J";
+        string modeText = !_sim.V12Enabled && _sim.AutoSlash ? "左键/J · 自动" : "左键/J";
         if (modeText != _shownMode) { _shownMode = modeText; _mode.Text = modeText; }
         RefreshMeter(_sim);
         int comboShown = w.ComboKills >= 5 ? w.ComboKills : 0;
@@ -607,6 +617,11 @@ public partial class InkHud : CanvasLayer
             ultReady ? 0f : (1f - intentPct)
         };
 
+        if (_sim.V12Enabled)
+        {
+            cdRatios[1] = _sim.V12Swords.LongRecallProgress;
+            cdRatios[3] = 0;
+        }
         for (int i = 0; i < 5; i++)
         {
             Color col = i < 4
@@ -628,6 +643,14 @@ public partial class InkHud : CanvasLayer
                 4 => ultReady ? "就绪" : $"{intentShown}%",
                 _ when cdRatios[i] <= 0f => "就绪",
                 _ => $"{(i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
+            };
+            if (_sim.V12Enabled) slotText = i switch
+            {
+                0 => $"{_sim.V12Swords.Ready}/{_sim.V12Swords.Capacity} 剑",
+                1 => _sim.V12Swords.Anchored > 0 ? "长按全收" : "回剑",
+                3 => _sim.V12Swords.Roaming > 0 ? "可改向" : "无游剑",
+                4 => ultReady ? "就绪" : $"{intentShown}%",
+                _ => slotText
             };
             if (slotText != _shownSlotText[i])
             {
@@ -710,6 +733,7 @@ public partial class InkHud : CanvasLayer
         {
             _endBanner.Visible = false;
         }
+        if (_sim.V12Enabled) _endBanner.Visible = false;
         RefreshJournal();
         RefreshMetaArchive();
     }

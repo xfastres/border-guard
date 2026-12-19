@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+internal static class V12Replay
+{
+    private const double Dt = 1d / 60;
+    internal static void Run()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "lingguan-v12-replay-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        try
+        {
+            var failures = new List<string>();
+            Outcome? baselineThunder = null;
+            foreach (var school in Enum.GetValues<SwordSchool>())
+            {
+                var verdict = Play(Path.Combine(path, school.ToString()), 97, school, auto:true, low:false, resume:true);
+                if (school==SwordSchool.Thunder) baselineThunder=verdict;
+                if (verdict.Result != V12Phase.Victory || verdict.AutoAfter < 0 || verdict.PaidAuto <= 0 ||
+                    verdict.ActionsAfterAuto != 0 || verdict.Seconds < 1200 || verdict.Seconds > 1800 ||
+                    verdict.Levels is <25 or >35 || verdict.Choices is <12 or >18 || verdict.Breaks is <2 or >3)
+                    failures.Add("完整自动路线：" + verdict);
+            }
+            var uninterrupted = Play(Path.Combine(path, "uninterrupted"),97,SwordSchool.Thunder,auto:true,low:false,resume:false);
+            if (baselineThunder?.Gameplay != uninterrupted.Gameplay) failures.Add("波末加载改变后续同种子结果：" + uninterrupted.Gameplay);
+            var on = Play(Path.Combine(path, "active"), 97, SwordSchool.Thunder, auto:false, low:false, resume:false);
+            var off = Play(Path.Combine(path, "low"), 97, SwordSchool.Thunder, auto:false, low:true, resume:false);
+            if (on.Result != V12Phase.Victory || off.Result != V12Phase.Victory)
+                failures.Add("手动对照至少一局未通关");
+            if (on.Gameplay != off.Gameplay) failures.Add("低特效改变游戏行为");
+            var lossStore = new V12MetaStore(Path.Combine(path, "defeat"));
+            var lose = V12Run.Begin(new(), 441, SwordSchool.ReturnEdge, lossStore);
+            for (int i=0;i<60*210 && lose.Clock.Phase==V12Phase.Fighting;i++) lose.Step(Dt, default);
+            if (lose.Clock.Phase != V12Phase.Defeat || lossStore.Profile.Runs!=1 || lossStore.Profile.Wins!=0)
+                failures.Add("零输入未成型败局： " + lose.Clock.Phase);
+            else GD.Print($"V12 DEFEAT seconds={lose.Facts.ActiveSeconds} banked={lossStore.Profile.BankedWaves}");
+            var bankStore = new V12MetaStore(Path.Combine(path, "banked-defeat"));
+            var bankRun = V12Run.Begin(new(), 97, SwordSchool.Thunder, bankStore);
+            for (int i=0;i<60*120 && bankRun.Clock.Phase==V12Phase.Fighting;i++) bankRun.Step(Dt, Act(bankRun,i));
+            Require(bankRun.Clock.CanSave && bankStore.Profile.BankedWaves==1, "no earned safe point before the loss case");
+            int kept = bankStore.Profile.Materials;
+            Require(bankRun.Advance(false), "defeat route did not leave banked safety");
+            for (int i=0;i<60*180 && bankRun.Clock.Phase==V12Phase.Fighting;i++) bankRun.Step(Dt,default);
+            Require(bankRun.Clock.Phase==V12Phase.Defeat && bankStore.Active==null && bankStore.Profile.BankedWaves==1 &&
+                bankStore.Profile.Materials==kept && bankStore.Profile.Runs==1, "real defeat lost or repeated the prior wave receipt");
+            var newRun=V12Run.Begin(new(),97,SwordSchool.Lantern,bankStore);
+            Require(newRun.Sim.World.Hero.Level==1 && !newRun.Sim.BuildAutoReady && bankStore.Profile.Materials==kept &&
+                newRun.Growth.Pending==0, "next run incorrectly inherited temporary power or lost materials");
+            GD.Print("V12 CROSS-RUN PASS earned wave receipt retained through actual defeat; new run resets temporary growth");
+            if (failures.Count>0) throw new InvalidOperationException(string.Join("\n", failures));
+            GD.Print("V12 FULL REPLAY PASS");
+        }
+        finally { Directory.Delete(path, true); }
+    }
+
+    private sealed record Outcome(V12Phase Result, int Levels, int Choices, int Breaks, double Seconds,
+        int AutoAfter, int PaidAuto, int ActionsAfterAuto, string Gameplay);
+
+    private static Outcome Play(string dir, int seed, SwordSchool school, bool auto, bool low, bool resume)
+    {
+        var elapsed = Stopwatch.StartNew();
+        var frameMs = new List<double>(120000);
+        var store = new V12MetaStore(dir);
+        var run = V12Run.Begin(new(), seed, school, store);
+        run.Sim.World.LowVfx = low;
+        int autoAfter=-1, actionsAfterAuto=0, paidBeforeAuto=0, resumeCount=0;
+        int previousWave = 0, restSteps = 0;
+        double research = 0;
+        for (int tick=0; tick<60*33*60; tick++)
+        {
+            var sim=run.Sim;
+            if (run.Clock.Phase is V12Phase.Victory or V12Phase.Defeat) break;
+            if (run.Clock.CanSave && run.Clock.CompletedWaves != previousWave)
+            {
+                previousWave = run.Clock.CompletedWaves;
+                var clockBefore=run.Clock.RestTicks;
+                int taken=0;
+                while (run.Growth.Pending>0 && run.Growth.OpenRewards(V12GrowthService.Catalog(sim.World.Manual)))
+                {
+                    var offer=run.Growth.Offer!;
+                    if (resume && resumeCount==0)
+                    {
+                        Require(run.Save(), run.Error);
+                        var saved=store.Active!;
+                        var freshStore=new V12MetaStore(dir);
+                        var fresh=V12Run.Resume(new(), freshStore);
+                        Require(fresh.Growth.OpenRewards(V12GrowthService.Catalog(fresh.Sim.World.Manual)), "reopen saved offer");
+                        Require(fresh.Growth.Offer!.Rows.SequenceEqual(offer.Rows), "offer rerolled");
+                        Require(saved.Wave==fresh.Clock.CompletedWaves && fresh.Clock.RestTicks==clockBefore &&
+                                saved.Facts.Kills==fresh.Facts.Kills && store.Profile.BankedWaves==freshStore.Profile.BankedWaves,
+                                "resumed clock/kill/ledger diverges");
+                        run=fresh; store=freshStore; sim=run.Sim; sim.World.LowVfx=low; resumeCount++;
+                    }
+
+                    var choice = offer.Rows.OrderByDescending(id=>ChoiceWeight(sim.World.Manual,school,id)).First();
+                    Require(V12GrowthService.Choose(run.Growth,sim,choice), "legal award could not be chosen");
+                    taken++;
+                    Require(run.Save(), run.Error);
+                }
+                if (run.Growth.Shards>=3 && sim.World.Hero.Hp<85)
+                    V12GrowthService.Breathe(run.Growth,sim.World.Hero);
+                run.Growth.Close();
+                Require(clockBefore==run.Clock.RestTicks, "research moved rest clock");
+                if (auto && autoAfter<0 && sim.BuildAutoReady)
+                {
+                    autoAfter=run.Clock.CombatTicks/60;
+                    paidBeforeAuto=run.Facts.PaidHits;
+                }
+                research += taken*1.5;
+                GD.Print($"V12 WAVE school={school} low={low} autoCase={auto} wave={previousWave} active={run.Clock.CombatTicks/60d:F2} kills={run.Facts.Kills} level={sim.World.Hero.Level} choice={run.Growth.Resolved} major={run.Growth.Breakthroughs} hp={sim.World.Hero.Hp:F1} auto={sim.BuildAutoReady}");
+            }
+
+            var frame = run.Clock.Phase == V12Phase.Fighting && (!auto || autoAfter<0)
+                ? Act(run, tick) : default;
+            bool manual=frame.LightPressed||frame.LightHeld||frame.HeavyPressed||frame.RecallHeld||frame.FlyingPressed||frame.DashPressed||frame.UltPressed||frame.Move!=Vector2.Zero;
+            if (autoAfter>=0 && manual) actionsAfterAuto++;
+            if (run.Clock.CanSave) restSteps++;
+            long ts=Stopwatch.GetTimestamp();
+            run.Step(Dt, frame);
+            frameMs.Add(Stopwatch.GetElapsedTime(ts).TotalMilliseconds);
+        }
+        var rec = store.Profile.History.FirstOrDefault();
+        bool terminal=run.Clock.Phase is V12Phase.Defeat or V12Phase.Victory;
+        if (terminal) Require(rec!=null && store.Profile.Runs==1 && store.Active==null, "terminal report not durably committed: " + run.Error);
+        var sorted=frameMs.ToArray(); Array.Sort(sorted);
+        double sec=(run.Clock.CombatTicks+restSteps)/60d;
+        var stamp = $"{run.Clock.Phase}:{run.Clock.CombatTicks}:{run.Facts.Kills}:{run.Facts.PaidHits}:{run.Growth.Resolved}:{run.Growth.Breakthroughs}:{run.Sim.World.Hero.Hp:R}";
+        GD.Print($"V12 ROUTE school={school} low={low} autoCase={auto} result={run.Clock.Phase} combat={run.Clock.CombatTicks/60d:F1} rest={restSteps/60d:F1} total={sec:F1} estimatedStudyExcluded={research:F1} credits={store.Profile.BankedWaves} autoAt={autoAfter} paidAfterAuto={run.Facts.PaidHits-paidBeforeAuto} manualAfterAuto={actionsAfterAuto} resumes={resumeCount} perfCPU_p95_ms={sorted[(int)(sorted.Length*.95)]:F3} wall={elapsed.Elapsed.TotalSeconds:F2} stamp={stamp}");
+        return new(run.Clock.Phase,run.Growth.LevelsGained,run.Growth.Resolved,run.Growth.Breakthroughs,sec,
+            autoAfter,run.Facts.PaidHits-paidBeforeAuto,actionsAfterAuto,stamp);
+    }
+
+    private static int ChoiceWeight(SwordManual book, SwordSchool starter, int card)
+    {
+        if (!InkCards.IsCard(card)) return card==V12GrowthRun.Tonic?1:0;
+        int role = card%3, owned=book.RankOf(card);
+        bool roleMissing = !Enumerable.Range(0,InkCards.CardCount).Any(i=>i%3==role && book.RankOf(i)>(role==1?1:0));
+        return (roleMissing && role==1 ? 40 : roleMissing && role==2 ? 32 : 8) +
+            (InkCards.School(card)==starter?4:0) + ((role==1&&owned==1)?6:0);
+    }
+
+    internal static InputFrame Act(V12Run run,int tick)
+    {
+        var sim=run.Sim; var h=sim.World.Hero; var rack=sim.V12Swords;
+        var near=sim.World.Enemies.Where(e=>!e.Dead && e.Hp>0).MinBy(e=>e.Pos.DistanceSquaredTo(h.Pos));
+        if (near==null) return default;
+        var towards=(near.Pos-h.Pos).Normalized();
+        float distance=near.Pos.DistanceTo(h.Pos);
+        bool boss = near.Kind == EnemyKind.Boss;
+        var move = distance<125 ? -towards.Rotated(.45f) : distance>430 ? towards : (tick/120%2==0?towards.Orthogonal():-towards.Orthogonal())*.72f;
+        bool dodge=(near.TelegraphTimer > 0 && near.TelegraphTimer < .14f && distance<250) || distance<45;
+        bool fire = rack.Ready > 0 && tick%6==0;
+        bool steer = rack.Roaming>0 && tick%29==3;
+        bool recall = (rack.Roaming>0 || rack.Anchored>0) && tick%41==25 && !steer;
+        return new InputFrame {Move=move,AimDir=towards,AimWorld=near.Pos+towards*24,
+            LightPressed=fire, HeavyPressed=recall,
+            FlyingPressed=steer, DashPressed=dodge, UltPressed=(boss||sim.World.Enemies.Count>15)&&tick%17==0};
+    }
+
+    private static void Require(bool value,string msg)
+    { if(!value) throw new InvalidOperationException("V12 replay: "+msg); }
+}

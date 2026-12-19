@@ -1,0 +1,129 @@
+using System;
+using System.IO;
+using System.Linq;
+
+namespace LingguanInk;
+
+internal static class V12MetaChecks
+{
+    private static void Need(bool yes, string message) {
+        if (!yes) throw new InvalidOperationException("V12 META: " + message);
+    }
+
+    // All files are synthetic and isolated. Nothing resolves a Godot user:// path.
+    public static void Run()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "ink-v12-fixture-" + Guid.NewGuid().ToString("N"));
+        try { Roundtrip(dir); }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    private static void Roundtrip(string dir)
+    {
+        var m = new V12MetaStore(dir);
+        Need(!Directory.Exists(dir) && m.Active == null, "reading absent store writes files");
+        Need(!m.Research("phantom", "幻谱"), "research granted without combat");
+        var seed = 713; var start = SwordSchool.Thunder;
+        Need(m.BeginRun(seed, start, out var id), m.LastError);
+        Need(!m.BeginRun(12, start, out _) && !m.BuildFacility("forge"), "active trial escaped or used home");
+        var a = m.Active!;
+        var pay = new V12MetaEvidence(9,12,4,3,2,0,51,["引雷"],["chain:net"],7);
+        const string offer = "{\"offer\":[2,5,1],\"rng\":826,\"spent\":false}";
+        Need(m.SaveSafe(id,1,a.Revision,offer,pay), m.LastError);
+        int mats = m.Profile.Materials; var rev = m.Active!.Revision;
+        Need(mats > 0 && !m.SaveSafe(id,1,a.Revision,offer,pay) && mats == m.Profile.Materials,
+            "duplicate safe commit changed bank");
+        Need(!m.SaveSafe(id,3,rev,offer,pay), "skipped wave paid");
+        var r = new V12MetaStore(dir);
+        Need(r.Active!.StateJson==offer && r.Active.Seed==seed && r.Active.Revision==rev, "restart rerolled");
+        const string spent = "{\"offer\":[2,5,1],\"rng\":826,\"spent\":true}";
+        Need(r.SaveSafe(id,1,rev,spent,pay) && r.Profile.Materials==mats, "panel action paid another wave");
+        Need(!m.SaveSafe(id,1,rev,offer,pay) && m.Active!.StateJson==spent, "stale process rolled back choice");
+        Need(!r.FinishRun(id,true,pay,"鸣雷","折影"), "fake boss victory");
+        Need(r.FinishRun(id,false,pay,"鸣雷","折影"), r.LastError);
+        Need(r.Active==null && r.Profile.Materials==mats && r.Profile.Runs==1 && r.Profile.Wins==0, "loss paid unfinished reward");
+        Need(!r.FinishRun(id,false,pay,"鸣雷","折影") && r.Profile.Runs==1, "settled twice");
+        Need(r.Profile.CoreHits==12 && r.Profile.CoreKills==7 && r.Profile.Discoveries.Contains("chain:net"), "missing actual sword history");
+        Need(r.Profile.History[0].PendingEvolution=="折影" && r.Profile.History[0].BuildSummary=="鸣雷", "missing recap");
+
+        int before = r.Profile.Materials, forgeCost=r.BuildCost("forge");
+        Need(forgeCost>0 && r.BuildFacility("forge") && r.Profile.Materials==before-forgeCost,"forge build");
+        Need(r.Forge("照雪", SwordSchool.Lantern) && r.Profile.CoreName=="照雪", "original sword lost its name");
+        Need(!r.Forge(" ", SwordSchool.Lantern), "accepted blank name");
+        Need(r.Profile.CoreHits==12,"forging erased true weapon history");
+        Need(r.AwakenedInscription(0)==null && r.AwakenedInscription(2)==SwordSchool.Lantern,"inscription granted at birth or never awakened");
+
+        for(int i=0;i<2;i++) {
+            Need(r.BeginRun(seed+i+1,start,out var n),r.LastError);
+            Need(r.Active!.Wave==0 && r.Active.StateJson=="{}", "prior run loadout escaped into new run");
+            Need(r.SaveSafe(n,1,0,offer,pay),r.LastError);
+            var boss=pay with {BossKills=1,Kills=10,ActiveSeconds=70};
+            Need(r.FinishRun(n,true,boss,"引雷入鞘","") && r.Profile.Wins==i+1,"boss settlement");
+        }
+        Need(r.BuildFacility("library")&& r.BuildFacility("dao")&&r.BuildFacility("pool"),r.LastError);
+        Need(r.Research("chain:net","照雪雷痕") && r.Profile.NamedArts["chain:net"]=="照雪雷痕","study/name recalled theory");
+        Need(r.Profile.ArtPages["chain:net"].Build.Length>0 && r.Profile.ArtPages["chain:net"].SourceRun!=Guid.Empty, "named recipe lost actual source run");
+        Need(r.Study("chain:net") && !r.Study("chain:net") && r.Profile.Studied.Contains("chain:net"),"study duplicate");
+        int cult = r.Profile.Cultivation, insight = r.Profile.Insight;
+        Need(!r.RecordTrial(new(3,0,2,1)) && r.Profile.Insight==insight && r.Profile.Cultivation==cult,"failed trial ate principal");
+        Need(r.RecordTrial(new(3,1,1,0)) && r.Breakthrough(true),"real sword trial");
+        Need(r.Profile.SwordRealm==1 && r.Profile.CultivationRealm==0,"paths tied together");
+        Need(r.Breakthrough(false) && r.Profile.CultivationRealm==1, "cultivation path unreachable");
+        Need(r.SetRegion(1) && !r.SetRegion(2),"region qualification");
+        Need(r.EquipSupport(SwordSchool.Thunder),r.LastError);
+        Need(r.AwakenedCapacity(0)==1 && r.AwakenedCapacity(3)>1, "support unlocked all damage at birth or never woke");
+        Need(r.Preparation().Support==SwordSchool.Thunder && r.Preparation().Inscription==SwordSchool.Lantern,"preparation not durable");
+        Need(r.SetRegion(0) && r.Preparation().RevisitBonus>0,"high realm old-region benefit missing");
+        var end = new V12MetaStore(dir);
+        Need(end.Profile.Runs==3 && end.Profile.Wins==2 && end.Profile.NamedArts.Count==1 && end.Active==null,"persistence");
+        BackupAndConcurrency(dir);
+        StorageEdges(dir);
+    }
+    private static void BackupAndConcurrency(string directory)
+    {
+        var path=Path.Combine(directory,"durable");
+        var s=new V12MetaStore(path);
+        Need(s.BeginRun(310,SwordSchool.Lantern,out var id),"start backup fixture");
+        const string first="{\"offers\":[3,1,7],\"rng\":3}";
+        const string second="{\"offers\":[7,2,3],\"rng\":9}";
+        var noHits=V12MetaEvidence.Empty;
+        Need(s.SaveSafe(id,1,0,first,noHits),"first boundary");
+        int materials=s.Profile.Materials;
+        Need(s.SaveSafe(id,1,1,second,noHits),"edit reward fixture");
+        File.WriteAllText(s.SavePath,"torn JSON");
+        var resumed=new V12MetaStore(path);
+        Need(resumed.Readable && resumed.Active!.StateJson==second && resumed.Profile.Materials==materials,
+            "torn primary failed recovery of complete reward/bank pair");
+        Need(!resumed.SaveSafe(id,1,1,second,noHits) && resumed.Profile.Materials==materials,
+            "replaying recovered safe choice duplicated materials");
+        var futureBackup=resumed.SavePath+".bak";
+        var backup=File.ReadAllBytes(futureBackup);
+        File.WriteAllText(futureBackup,"{\"version\":1000}");
+        Need(!resumed.SaveSafe(id,1,2,first,noHits) && File.ReadAllText(futureBackup)=="{\"version\":1000}",
+            "older primary clobbered future backup");
+        File.WriteAllBytes(futureBackup,backup);
+        using (File.Open(s.SavePath+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+            Need(!new V12MetaStore(path).SaveSafe(id,1,2,first,noHits),"other instance ignored write lock");
+        Need(resumed.SaveSafe(id,1,2,first,noHits),"lock cannot retry");
+        Need(!Directory.EnumerateFiles(path,"*.tmp-*").Any(),"staged file leak");
+    }
+    private static void StorageEdges(string dir)
+    {
+        var corrupt = Path.Combine(dir,"damaged"); Directory.CreateDirectory(corrupt);
+        var a=new V12MetaStore(corrupt);
+        File.WriteAllText(a.SavePath,"{\"version\":5678}");
+        var stale=new V12MetaStore(corrupt);
+        Need(!stale.BeginRun(0,SwordSchool.Thunder,out _) && File.ReadAllText(a.SavePath)=="{\"version\":5678}","future overwritten");
+        File.WriteAllText(a.SavePath,"{incomplete");
+        Need(!stale.BeginRun(0,SwordSchool.Thunder,out _) && File.ReadAllText(a.SavePath)=="{incomplete","corrupt overwritten");
+        var old=new InkMetaStore(Path.Combine(dir,"legacy-fixture"));
+        var legacy=new InkRunResult(Guid.NewGuid(),InkRunOrigin.Interactive,DateTimeOffset.UnixEpoch.AddDays(1),
+            true,1,"thunder",12,2,4,30,0,[],["引雷"],[new("net",1,1,30,30)],[]);
+        Need(old.TryRecord(legacy).State==InkMetaWriteState.Saved,"invalid legacy fixture");
+        var imported = new V12MetaStore(Path.Combine(dir,"new-legacy-fixture"));
+        byte[] untouched=File.ReadAllBytes(old.SavePath);
+        Need(imported.ImportLegacy(old) && imported.Profile.Runs==1 && imported.Profile.Wins==1,"legacy history not preserved");
+        Need(untouched.SequenceEqual(File.ReadAllBytes(old.SavePath)) && !imported.ImportLegacy(old),"changed legacy file or imported twice");
+        Need(!new V12MetaStore(Path.Combine(dir,"blank-import")).ImportLegacy(new InkMetaStore(Path.Combine(dir,"no-such-old"))),"phantom old history");
+    }
+}

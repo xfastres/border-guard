@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+namespace LingguanInk;
+
+internal sealed record V12HeroSave(float X, float Y, float AimX, float AimY, float Hp, float MaxHp, float Intent,
+    int Level, float Xp, float Damage, float Range, float Recovery, float Speed);
+
+internal sealed record V12SafeSave(int Version, int CombatTicks, int RestTicks, float WorldSeconds,
+    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide);
+
+/// <summary>The one interactive run authority. UI and review drivers use the same transitions.</summary>
+internal sealed class V12Run
+{
+    private readonly V12MetaStore? _store;
+    private readonly Guid _id;
+    private readonly bool _practice;
+    private bool _terminalWritten;
+    private bool _terminalLogged;
+    private int _hits, _returns, _steers, _chains, _bosses, _issued, _swordKills;
+    private double _restFraction;
+    private readonly HashSet<string> _learned = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _rules = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _startingDiscoveries = new(StringComparer.Ordinal);
+    internal V12SessionClock Clock { get; }
+    internal V12GrowthRun Growth { get; }
+    internal CombatSimulation Sim { get; }
+    internal SwordSchool Starter { get; }
+    internal string Error { get; private set; } = "";
+    internal bool Practice => _practice;
+    internal V12MetaTrial TrialResult => new(_issued, _returns, _steers, _chains);
+    internal string[] Discoveries => _store?.Profile.Discoveries.Where(x=>!_startingDiscoveries.Contains(x)).ToArray() ?? _rules.Order(StringComparer.Ordinal).ToArray();
+    internal V12MetaEvidence Facts => new(Sim.World.KillCount, _hits, _returns, _steers, _chains,
+        _bosses, Clock.CombatTicks / V12SessionClock.Hz, _learned.Order(StringComparer.Ordinal).ToArray(), _rules.Order(StringComparer.Ordinal).ToArray(), _swordKills);
+
+    internal static V12Run Begin(CombatSimulation sim, int seed, SwordSchool school, V12MetaStore? store)
+    {
+        Guid id = Guid.Empty;
+        if (store != null && !store.BeginRun(seed, school, out id)) throw new InvalidOperationException(store.LastError);
+        return new V12Run(sim, seed, school, store, id, false);
+    }
+
+    internal static V12Run BeginPractice(CombatSimulation sim, int seed, SwordSchool school) => new(sim, seed, school, null, Guid.Empty, true);
+
+    internal static V12Run Resume(CombatSimulation sim, V12MetaStore store)
+    {
+        var at = store.Active ?? throw new InvalidOperationException("没有待恢复的安全点");
+        if (at.Wave == 0) return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false);
+        var saved = JsonSerializer.Deserialize<V12SafeSave>(at.StateJson)
+            ?? throw new InvalidOperationException("安全点无法解读");
+        if (saved.Version != 1 || !float.IsFinite(saved.WorldSeconds) || saved.WorldSeconds < 0 ||
+            saved.WorldSeconds > saved.CombatTicks / (float)V12SessionClock.Hz + 2 || saved.Tide.Seed != at.Seed || saved.Tide.ClearedWave != at.Wave ||
+            saved.Hero.Level != saved.Growth.LevelsGained + 1 || saved.Tide.TotalKills != at.Facts.Kills)
+            throw new InvalidOperationException("安全点版本、波序或成长记录不一致");
+        return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false, saved, at.Facts);
+    }
+
+    private V12Run(CombatSimulation sim, int seed, SwordSchool starter, V12MetaStore? store, Guid id,
+        bool practice, V12SafeSave? saved = null, V12MetaEvidence? evidence = null)
+    {
+        _store = store; _id = id; _practice = practice; Sim = sim; Starter = starter;
+        Clock = saved == null ? new() : V12SessionClock.Restore(saved.Tide.ClearedWave, saved.CombatTicks, saved.RestTicks);
+        Growth = saved == null ? new(seed) : V12GrowthRun.Restore(saved.Growth);
+        if (store != null) _startingDiscoveries.UnionWith(store.Profile.Discoveries);
+        if (evidence != null)
+        {
+            _hits = evidence.PaidHits; _returns = evidence.ReturnHits; _steers = evidence.SteerHits;
+            _chains = evidence.ChainHits; _bosses = evidence.BossKills; _swordKills = evidence.PaidSwordKills;
+            _learned.UnionWith(evidence.Learned); _rules.UnionWith(evidence.Rules);
+        }
+
+        sim.V12Configure(Clock, seed);
+        if (practice) { sim.PracticePack(16, seed); sim.Invincible = true; }
+        sim.World.Manual.BeginCards(starter);
+        sim.V12SwordReset();
+        sim.V12ResetBuildRuntime();
+        if (store?.Preparation() is { } prep)
+            sim.World.Hero.DamageMult *= 1 + Math.Min(4, prep.RevisitBonus) * .20f;
+        sim.V12SwordAccepted = Accepted;
+        sim.V12SwordPaid = Paid;
+        sim.V12BuildWitness = Witness;
+        sim.V12SwordWantsAnchor = sim.V12BuildWantsAnchor;
+        sim.V12DispatchActions = Dispatch;
+        sim.V12BeforeEnemies = practice ? null : sim.V12TideBeforeStep;
+        sim.V12JudgeDamage = practice ? null : sim.V12TideJudge;
+        sim.V12WaveCleared = practice ? null : sim.V12TideAfterStep;
+        sim.V12IsFinalWave = () => sim.V12TideWave == CombatSimulation.V12TideWaves;
+        sim.V12LevelCost = level => V12GrowthRun.CostToNext(level);
+        sim.V12LevelReached = level =>
+        {
+            if (Growth.RecordLevel(level) == V12GrowthAdvance.Natural)
+                V12GrowthService.Natural(sim.World.Hero);
+        };
+        sim.V12Transition = OnTransition;
+        if (saved == null)
+        {
+            if (!practice) sim.V12TideBegin(seed);
+            Clock.Begin();
+        }
+        else
+        {
+            RestoreHero(saved.Hero);
+            if (!sim.World.Manual.V12RestoreBuild(saved.Book))
+                throw new InvalidOperationException("保存的剑谱含无效的槽位或阶数");
+            sim.World.ElapsedTime = saved.WorldSeconds;
+            sim.V12TideRestore(saved.Tide);
+            Growth.SetSafe(true);
+            sim.V12Swords.SetCapacity(Capacity());
+        }
+    }
+
+    private void Dispatch(float dt, InputFrame frame)
+    {
+        var sim = Sim;
+        bool manual = frame.LightPressed || frame.LightHeld || frame.HeavyPressed || frame.RecallHeld ||
+                      frame.FlyingPressed || frame.DashPressed || frame.UltPressed;
+        var rack = sim.V12Swords;
+        var suggestion = sim.V12BuildSuggest(Clock.CombatTicks, manual, rack.Ready, rack.Roaming, rack.Anchored,
+            sim.World.Hero.Intent >= sim.World.Hero.MaxIntent);
+        V12SwordIntent? auto = suggestion is { } command ? new(command.Slot, command.Target, command.RecallAll) : null;
+        sim.V12SwordTick(dt, new(frame.AimWorld ?? (sim.World.Hero.Pos + frame.AimDir * 300),
+            frame.Move, frame.LightPressed, frame.LightHeld, frame.HeavyPressed, frame.RecallHeld,
+            frame.FlyingPressed, frame.DashPressed, frame.UltPressed), auto);
+    }
+
+    private void Accepted(ActionSlot slot, Vector2 aim, bool automatic, long id)
+    {
+        if (slot == ActionSlot.Light) _issued++;
+        Sim.V12BuildOnCommand(id, slot, aim, automatic);
+    }
+
+    private void Paid(long id, ActionSlot slot, EnemyState enemy, Vector2 contact, bool automatic)
+    {
+        _hits++;
+        if (slot == ActionSlot.Heavy) { _returns++; Growth.Witness("return-thread"); }
+        if (slot == ActionSlot.Flying) { _steers++; Growth.Witness("steer-weave"); }
+        if (enemy.Dead) _swordKills++;
+        Sim.V12BuildOnHit(id, slot, enemy, contact, automatic);
+    }
+
+    private void Witness(string rule)
+    {
+        _chains++;
+        _rules.Add(rule);
+        Growth.Witness(rule);
+    }
+
+    internal void Step(double dt, InputFrame frame)
+    {
+        if (Clock.CanSave)
+        {
+            if (Growth.Paused || !string.IsNullOrEmpty(Error)) return;
+            _restFraction += Math.Min(dt, 8d / V12SessionClock.Hz);
+            while (_restFraction >= 1d / V12SessionClock.Hz && Clock.CanSave)
+            {
+                _restFraction -= 1d / V12SessionClock.Hz;
+                Clock.FixedRestTick(false);
+                Sim.V12StepRest(1f / V12SessionClock.Hz, frame.Move);
+                if (Clock.RestExpired) Advance(false);
+            }
+            return;
+        }
+        Sim.Step(dt, frame);
+    }
+
+    internal bool Advance(bool early)
+    {
+        if (!Clock.CanSave || Growth.Paused || (early && !Sim.V12TideCanChallenge)) return false;
+        if (!Save()) return false;
+        if (!Sim.V12TideAdvance(early) || !Clock.Continue(false)) return false;
+        Growth.SetSafe(false);
+        Sim.V12CanonicalSafeMotion();
+        ClearInput();
+        _restFraction = 0;
+        return true;
+    }
+
+    internal void ClearInput()
+    {
+        Sim.V12ClearInput();
+        Sim.V12SwordClearInput();
+    }
+
+    private void OnTransition(V12Phase phase)
+    {
+        Sim.V12SwordSafePoint();
+        Sim.V12ResetBuildRuntime();
+        ClearInput();
+        if (phase == V12Phase.Resting)
+        {
+            Sim.V12CollectRemainingXp();
+            Sim.V12CanonicalSafeMotion();
+            Growth.SetSafe(true);
+            Sim.V12Swords.SetCapacity(Capacity());
+            var prep = _store?.Preparation();
+            if (prep is not null && _store?.AwakenedInscription(Clock.CompletedWaves) is { } awake &&
+                !_store.AwakenedInscription(Clock.CompletedWaves - 1).HasValue)
+            {
+                Sim.World.Hero.Intent = Math.Min(100, Sim.World.Hero.Intent + (awake == Starter ? 18 : 10));
+            }
+            if (prep?.ResearchedRule is {} rule && Clock.CompletedWaves == 2)
+            {
+                // Reawaken a modest lesson only: this never grants the previous run's cards.
+                if (rule == "return-thread") Sim.World.Hero.RangeMult += .08f;
+                else if (rule == "steer-weave") Sim.World.Hero.CooldownMult *= .96f;
+                else Sim.World.Hero.Intent = Math.Min(100, Sim.World.Hero.Intent + 12);
+            }
+            Save();
+        }
+        else
+        {
+            Growth.SetSafe(false);
+            if (!_terminalLogged) { if (phase == V12Phase.Victory) _bosses++; _terminalLogged = true; }
+            Finish();
+        }
+    }
+
+    private int Capacity() => Math.Min(V12SwordRack.MaxCapacity,
+        (_store?.AwakenedCapacity(Clock.CompletedWaves) ?? 1) + Growth.Breakthroughs);
+
+    internal bool Save()
+    {
+        if (!Clock.CanSave || !Sim.V12TideSafe) return false;
+        ObserveBook();
+        Sim.V12Swords.SetCapacity(Capacity());
+        if (_store == null) { Error = ""; return true; }
+        var checkpoint = new V12SafeSave(1, Clock.CombatTicks, Clock.RestTicks, Sim.World.ElapsedTime, SaveHero(),
+            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture());
+        bool ok = _store.Active is { } current && _store.SaveSafe(_id, Clock.CompletedWaves, current.Revision,
+            JsonSerializer.Serialize(checkpoint), Facts);
+        Error = ok ? "" : _store.LastError;
+        if (!ok && Error.Length == 0) Error = "没有可保存的历练";
+        return ok;
+    }
+
+    internal bool Finish()
+    {
+        if (_terminalWritten) return true;
+        if (Clock.Phase is not (V12Phase.Victory or V12Phase.Defeat)) return false;
+        ObserveBook();
+        if (_store == null) { _terminalWritten = true; return true; }
+        _terminalWritten = _store.FinishRun(_id, Clock.Phase == V12Phase.Victory, Facts,
+            DescribeBook(), EvolutionHint());
+        Error = _terminalWritten ? "" : _store.LastError;
+        return _terminalWritten;
+    }
+
+    private void ObserveBook()
+    {
+        var manual = Sim.World.Manual;
+        for (int id = 0; id < InkCards.RewardCount; id++)
+            if (manual.RankOf(id) > 0) _learned.Add("card-" + id);
+    }
+
+    internal string DescribeBook()
+    {
+        var manual = Sim.World.Manual;
+        return string.Join(" · ", Enumerable.Range(0, InkCards.SlotCount).Select(i =>
+            (ActionSlot)i).Select(slot => (slot, text: string.Join(" → ", manual.EquippedCards(slot)
+                .Select(id => InkCards.Name(id) + " " + manual.RankOf(id)))))
+            .Where(x => x.text.Length > 0).Select(x => V12GrowthService.SlotName(x.slot) + "：" + x.text));
+    }
+
+    internal string EvolutionHint()
+    {
+        var book = Sim.World.Manual;
+        var i = Enumerable.Range(0, InkCards.CardCount).Where(id => book.RankOf(id) > 0 && !book.IsEvolved(id))
+            .OrderByDescending(book.RankOf).DefaultIfEmpty(-1).First();
+        return i < 0 ? "已习剑诀无待补进化" : "下局可试：" + InkCards.Name(i) + "三重并习得" + InkCards.Name(InkCards.Partner(i));
+    }
+
+    private V12HeroSave SaveHero()
+    {
+        var h = Sim.World.Hero;
+        return new(h.Pos.X, h.Pos.Y, h.AimDir.X, h.AimDir.Y, h.Hp, h.MaxHp, h.Intent, h.Level, h.Xp, h.DamageMult, h.RangeMult, h.CooldownMult, h.MoveSpeedMult);
+    }
+
+    private void RestoreHero(V12HeroSave saved)
+    {
+        if (new[] {saved.X,saved.Y,saved.AimX,saved.AimY,saved.Hp,saved.MaxHp,saved.Intent,saved.Xp,saved.Damage,saved.Range,saved.Recovery,saved.Speed}.Any(v=>!float.IsFinite(v)) ||
+            saved.Level < 1 || saved.Hp <= 0 || saved.Hp > saved.MaxHp || saved.MaxHp > 10000 ||
+            saved.Intent < 0 || saved.Intent > 100 || saved.Xp < 0 || saved.Damage <= 0 || saved.Range <= 0 ||
+            saved.Recovery <= 0 || saved.Speed <= 0)
+            throw new InvalidOperationException("保存的角色数据越界");
+        var h = Sim.World.Hero;
+        h.Pos = Sim.World.CameraPos = new Vector2(saved.X, saved.Y);
+        h.AimDir = new Vector2(saved.AimX, saved.AimY).Normalized();
+        if (h.AimDir == Vector2.Zero) h.AimDir = Vector2.Right;
+        h.FacingAngle = h.AimDir.Angle();
+        h.Hp = saved.Hp; h.MaxHp = saved.MaxHp; h.Intent = saved.Intent; h.Level = saved.Level;
+        h.Xp = saved.Xp; h.XpToNext = V12GrowthRun.CostToNext(saved.Level); h.DamageMult = saved.Damage;
+        h.RangeMult = saved.Range; h.CooldownMult = saved.Recovery; h.MoveSpeedMult = saved.Speed;
+        h.RibbonA.Reset(h.Pos); h.RibbonB.Reset(h.Pos); h.Ponytail.Reset(h.Pos);
+    }
+}

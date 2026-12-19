@@ -68,13 +68,11 @@ public partial class InkGame : Node2D
             _run.BeginGrowthRun(GrowthRunSeed());
         }
         else if (tools) _run.Reset();
-        else
-        {
-            _journal = new InkRunJournal(ProjectSettings.GlobalizePath("user://"), CaptureInkBuild);
-            _hud.BindJournal(_journal);
-            BeginJournalRun();
-        }
+        else _run.Reset();
         BindSession(_run);
+        if (!tools) InitV12Entry();
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-v12-entry-check") >= 0)
+            Callable.From(V12CheckEntry).CallDeferred();
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ink-growth-preview") >= 0)
         {
             _run.BeginGrowthRun(97);
@@ -104,6 +102,15 @@ public partial class InkGame : Node2D
             RunBatch(() => InkBench.Balance());
         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
             RunBatch(() => { InkRmbAimChecks.Run(this); InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkUltimateDashChecks.Run(this); InkSmoke.Run(); });
+        if (System.Array.IndexOf(userArgs, "--ink-v12-checks") >= 0)
+            RunBatch(() =>
+            {
+                V12SessionChecks.Run(); CombatSimulation.V12VerifyBossSlam(); GD.Print(V12SwordChecks.Run()); GD.Print(V12BuildChecks.Run());
+                V12TideChecks.Run(); V12GrowthChecks.Run(); V12MetaChecks.Run(); V12HomeChecks.Run(this);
+                GD.Print("INK V1.2 MODULE CHECKS PASS");
+            });
+        if (System.Array.IndexOf(userArgs, "--ink-v12-replay") >= 0)
+            RunBatch(V12Replay.Run);
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
             RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
         if (System.Array.IndexOf(userArgs, "--ink-feel") >= 0)
@@ -168,6 +175,7 @@ public partial class InkGame : Node2D
         _ground.Bind(Sim.World);
         _ground.BindJourney(Sim);
         _actors.Bind(Sim.World);
+        _actors.V12BladeView = Sim.V12Enabled ? Sim.V12Swords : null;
         _vfx.Bind(Sim.World);
         _windAsh.Bind(session, session.IsSwordWind);
         _hud.Bind(Sim);
@@ -175,6 +183,7 @@ public partial class InkGame : Node2D
 
     public override void _Input(InputEvent @event)
     {
+        if (_v12Entry) { V12EntryInput(@event); return; }
         if (Sim.World.ManualOpen || Sim.World.GameOver || Sim.World.Victory) return;
         Vector2 move = ReadMove();
         Vector2 aim = ReadAim(move, Input.IsKeyPressed(Key.J) || Input.IsKeyPressed(Key.K));
@@ -356,6 +365,7 @@ public partial class InkGame : Node2D
 
     public override void _Process(double delta)
     {
+        if (_v12Entry) { V12Process(delta); return; }
         float dt = (float)delta;
 
         bool f4 = Input.IsKeyPressed(Key.F4);

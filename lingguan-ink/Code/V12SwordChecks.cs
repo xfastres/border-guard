@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk;
+
+// Focused fixed-step checks against actual CombatSimulation.DamageEnemy. No damage injections,
+// profile, renderer or dropped assertions. Deliberately stationary training targets isolate trajectories.
+internal static class V12SwordChecks
+{
+    private const float Dt=1f/60f;
+    private static void Must(bool yes,string why) { if(!yes) throw new InvalidOperationException("V12 sword: "+why); }
+    private static CombatSimulation Field(int capacity=1,bool low=false)
+    {
+        var s=new CombatSimulation(); s.Reset(); s.World.Enemies.Clear(); s.World.LowVfx=low;
+        s.World.Rng=new Random(8831); s.World.Hero.CritChance=0; s.World.Hero.Intent=42;
+        s.V12SwordReset(capacity); return s;
+    }
+    private static EnemyState Foe(CombatSimulation sim,int id,Vector2 p)
+    {
+        var e=new EnemyState{Id=id,Kind=EnemyKind.Wisp,Pos=p,Radius=10,Hp=1000,MaxHp=1000,AttackCooldown=99};
+        sim.World.Enemies.Add(e);return e;
+    }
+    private static void Beat(CombatSimulation s,V12SwordInput input=default,V12SwordIntent? auto=null)
+    {
+        s.World.ElapsedTime+=Dt; s.V12SwordTick(Dt,input,auto);
+    }
+    private static void Wait(CombatSimulation s,int ticks,V12SwordInput input=default)
+    {for(int i=0;i<ticks;i++) Beat(s,input);}
+    private static void Fire(CombatSimulation s,Vector2 target,bool held=false)
+    {Beat(s,new(target,FirePressed:true,FireHeld:held));}
+    private static (float rear,float catchDamage,int events) ReturnCut(bool cross,bool low)
+    {
+        var s=Field(low:low); var to=new Vector2(240,0);
+        var cut=Foe(s,1,new(120,70)); var catcher=Foe(s,2,new(56,145)); // outside moving return line
+        var eventIds=new List<long>();
+        s.V12SwordPaid=(id,slot,e,_,automatic)=>{Must(!automatic&&id>0,"incorrect paid contact attribution");eventIds.Add(id);};
+        Fire(s,to); Wait(s,20); Must(cut.Hp==1000 && catcher.Hp==1000,"outgoing sword hit an off-line foe");
+        Beat(s,new(to,RecallPressed:true));
+        if(cross) s.World.Hero.Pos=new(0,140); // Move after issuing recall; the target is the live hand.
+        Wait(s,25);
+        Must(s.V12Swords.Ready==1&&s.V12Swords.Catches==1,"recall never caught");
+        return (1000-cut.Hp,1000-catcher.Hp,eventIds.Count);
+    }
+    private static void Latch()
+    {
+        var s=Field(2); var a=new Vector2(240,20); var b=new Vector2(-220,80);
+        Fire(s,a,true); Wait(s,15,new(b,FireHeld:true));
+        Must(s.V12Swords.Ready==0&&s.V12Swords.FireLatched,"shoot-and-hold did not exhaust the finite magazine");
+        var goal=s.V12Swords.Blades[1].Target;
+        Wait(s,40,new(new(-220,-300),FireHeld:true)); Must(s.V12Swords.Blades[1].Target==goal,"moving mouse re-aimed an existing sword");
+        Beat(s,new(a,FireHeld:true,RecallPressed:true));
+        Wait(s,40,new(b,FireHeld:true)); Must(s.V12Swords.Ready==2&&s.V12Swords.LastActionId==3,"refilled sword refired during the same held press");
+        Beat(s); Fire(s,b);Must(s.V12Swords.Ready==1&&s.V12Swords.LastActionId==4,"fresh press did not rearm");
+        s.V12SwordSafePoint(); var serial=s.V12Swords.LastActionId;
+        Wait(s,10,new(a,FireHeld:true)); Must(s.V12Swords.LastActionId==serial,"unconfirmed UI mouse hold leaked from break");
+    }
+    private static void FastTap()
+    {
+        var s=Field(2); var a=new Vector2(200,0);var b=new Vector2(-160,50);
+        Fire(s,a); Beat(s); Fire(s,b); // A tap shortly before cadencing opens. The mouse then moves.
+        Wait(s,12,new(new(0,-250)));
+        Must(s.V12Swords.Ready==0&&s.V12Swords.Blades[1].Target==b,"tap during cadence vanished or follow-up stole its world point");
+        s.V12SwordSafePoint(); Wait(s,12,new(new(0,-250),FireHeld:true));
+        Must(s.V12Swords.Ready==2,"buffer survived safe boundary");
+    }
+    private static void Pins()
+    {
+        var s=Field(2); var p=Foe(s,10,new(90,0)); var farther=Foe(s,8,new(140,0));
+        s.V12SwordWantsAnchor=slot=>slot==ActionSlot.Light;
+        Fire(s,new(230,0)); Wait(s,13); Must(p.Hp<1000&&farther.Hp==1000&&s.V12Swords.Anchored==1,"first tangible contact must pin before a farther foe");
+        s.V12SwordWantsAnchor=null; Fire(s,new(-140,55)); Wait(s,15);
+        var pinned=s.V12Swords.Blades[0].Pos;
+        Beat(s,new(new(0,-120),SteerPressed:true)); Wait(s,18);
+        Must(s.V12Swords.Blades[0].Pos==pinned&&s.V12Swords.Blades[1].Target==new Vector2(0,-120),"E moved a pin or failed to retarget a roaming blade");
+        Beat(s,new(new(99,70),RecallPressed:true,RecallHeld:true)); Wait(s,5,new(new(99,70),RecallHeld:true));Beat(s);
+        Wait(s,20);Must(s.V12Swords.Ready==1&&s.V12Swords.Anchored==1,"tap recall moved pinned sword");
+        Beat(s,new(new(40,40),RecallPressed:true,RecallHeld:true));Wait(s,17,new(new(40,40),RecallHeld:true));
+        Must(s.V12Swords.Anchored==0&&s.V12Swords.Returning==1,"long recall did not retrieve the pinned blade at threshold");
+        Wait(s,30);Must(s.V12Swords.Ready==2,"long recall failed to return both blades");
+    }
+    private static void ShortRecallAndBoundary()
+    {
+        var s=Field(2); var to=new Vector2(230,0);
+        Fire(s,to); Wait(s,20); Must(s.V12Swords.Pin(0,to),"fixture pin unavailable");
+        Fire(s,new(0,210)); Wait(s,20);
+        var serial=s.V12Swords.LastActionId;
+        // A physical down/up between physics steps: edge true, level already false.
+        Beat(s,new(to,RecallPressed:true,RecallHeld:false));
+        Must(s.V12Swords.Returning==1&&s.V12Swords.Anchored==1&&s.V12Swords.LastActionId==serial+1,
+            "quick K must emit exactly one light recall on the same step");
+        Wait(s,20);Must(s.V12Swords.Ready==1&&s.V12Swords.Anchored==1,"quick K advanced a long recall later");
+        Beat(s,new(to,RecallPressed:true,RecallHeld:true));
+        Wait(s,14,new(to,RecallHeld:true)); // 15 frames held < 0.28 seconds
+        Beat(s);
+        Must(s.V12Swords.Anchored==1&&s.V12Swords.LastActionId==serial+1,"subthreshold K hold recalled a pin");
+        Beat(s,new(to,RecallPressed:true,RecallHeld:true));Wait(s,8,new(to,RecallHeld:true));
+        s.V12SwordSafePoint();
+        Must(s.V12Swords.Ready==2&&s.V12Swords.Roaming+s.V12Swords.Returning+s.V12Swords.Anchored==0&&
+            s.V12Swords.LongRecallProgress==0,"safe boundary did not clear all flight/hold state");
+        Beat(s,new(to,FirePressed:true,RecallHeld:true));Wait(s,30,new(to,RecallHeld:true));Beat(s);
+        Must(s.V12Swords.Roaming==1&&s.V12Swords.Ready==1&&s.V12Swords.LastActionId==serial+2,
+            "K held across safe boundary recalled a next-wave blade");
+        // Switching the view to lab is non-destructive to source state.
+        var actor=new InkActorRenderer();
+        try
+        {
+            actor.V12BladeView=s.V12Swords;
+            Must(actor.V12BladeInHand,"reserve no longer drawn while one real sword is docked");
+            Fire(s,new(-200,0));Must(!actor.V12BladeInHand,"launched the last sword but still painted a blade in hand");
+            actor.V12BladeView=null;Must(actor.V12BladeInHand,"legacy art changed without rack binding");
+        }
+        finally { actor.Free(); }
+    }
+    private static void BurstAndPriority()
+    {
+        var s=Field(); var a=new Vector2(180,0);var b=new Vector2(30,210);
+        var accepted=new List<(ActionSlot slot,bool automatic,long serial)>();
+        s.V12SwordAccepted=(slot,_,automatic,serial)=>accepted.Add((slot,automatic,serial));
+        Beat(s,new(b,BurstPressed:true));Must(s.World.Hero.Intent==42&&accepted.Count==0,"empty Q invented a sword or stole intent");
+        Beat(s,new(a,FirePressed:true),new(ActionSlot.Light,b)); Wait(s,20);
+        Must(accepted.Count==1&&!accepted[0].automatic&&accepted[0].serial==1&&s.V12Swords.Blades[0].Target==a,"auto stole the manual action");
+        var actual=s.V12Swords.Blades[0].Pos;
+        Beat(s,new(b,BurstPressed:true));Must(s.World.Hero.Intent==6&&accepted[^1].slot==ActionSlot.Ultimate,"real deployed burst did not spend intent");
+        Must(s.V12Swords.Blades[0].Previous==actual&&s.V12Swords.Blades[0].Phase==V12BladePhase.Outgoing,"Q fabricated a projectile instead of reusing the owned sword");
+        Wait(s,28);Beat(s,new(a,SteerPressed:true));Must(s.V12Swords.Blades[0].Target==a,"burst destroyed post-Q command authority");
+        for(int i=0;i<12;i++) Beat(s,default,new(ActionSlot.Heavy,b,true));
+        Must(s.V12Swords.Returning==0,"passive guidance instantly erased a manual target");
+        for(int i=0;i<48;i++) Beat(s,default,new(ActionSlot.Heavy,b,true));
+        Must(s.V12Swords.Ready==1&&accepted[^1].automatic,"automatic recall uses same real inventory");
+        Beat(s,default,new(ActionSlot.Light,b));Must(s.V12Swords.Ready==0&&accepted[^1].automatic,"automatic fire duplicated or failed to consume the sword");
+        var last=s.V12Swords.LastActionId;
+        s.V12SwordSafePoint(); Must(s.V12Swords.LastActionId==last&&s.V12Swords.Ready==1,"safe boundary reused an action ID or blade");
+    }
+    private static void Dodge()
+    {
+        var s=Field();
+        Beat(s,new(new(220,0),Move:Vector2.Up,DashPressed:true));var h=s.World.Hero;
+        Must(h.DashDir==Vector2.Up&&h.DashTimer>0&&h.InvulnTimer>0,"dash ignored movement or supplied no actual body motion/iframes");
+        Must(s.World.Counter.Earned==0,"dash button awarded an unearned perfect counter");
+        var last=s.V12Swords.LastActionId;Beat(s,new(new(80,0),Move:Vector2.Right,DashPressed:true));
+        Must(s.V12Swords.LastActionId==last&&h.DashDir==Vector2.Up,"queued automatic or repeat dash bypassed cooldown");
+    }
+    public static string Run()
+    {
+        Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);
+        Must(straight.rear==0&&cross.rear>0,"same recall paid same targets after lateral footwork");
+        Must(cross.catchDamage>0,"close catch slash never paid an off-trajectory foe");
+        Must(ReturnCut(true,true)==cross,"low effects changed collision or paid events");
+        return $"V12 SWORD PASS | 2-slot hold/refill=2 ready, no refire; 1 pin ignores E/tap, long retrieves; manual lease, shared auto resource, controlled Q; return straight/cross {straight.rear}/{cross.rear}; catch arc {cross.catchDamage}; low FX {cross.events} paid contacts identical";
+    }
+}

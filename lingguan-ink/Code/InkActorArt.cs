@@ -422,9 +422,10 @@ internal sealed class InkActorArt : IActorArt
         _canvas.DrawCircle(tie + Vector2.Up*4f, 5f, ink);
         _canvas.DrawLine(tie-Vector2.Right*5, tie+Vector2.Right*4, red, 3.6f, true);
 
+        bool bladeInHand = _canvas is not InkActorRenderer actor || actor.V12BladeInHand;
         float swordAngle = facing + blade;
         float reach = heavy ? 52f : finisher ? 48f : 42f;
-        if (swinging)
+        if (swinging && bladeInHand)
         {
             for (int g = 3; g >= 1; g--)
             {
@@ -437,6 +438,17 @@ internal sealed class InkActorArt : IActorArt
         _canvas.DrawLine(shoulder, elbow, robeShade, 10f, true);
         _canvas.DrawLine(elbow, hand, robeMain, 7f, true);
         _canvas.DrawCircle(hand, 3.5f, gold);
+        if (!bladeInHand)
+        {
+            // Empty hand commands the deployed weapon with a two-finger seal. No phantom sword or ghost arc.
+            Vector2 fingers = (hand - elbow).Normalized();
+            if (fingers.IsZeroApprox()) fingers = aim;
+            Vector2 knuckle = fingers.Orthogonal() * 1.4f;
+            Color skin = new(.98f,.87f,.78f);
+            _canvas.DrawLine(hand+knuckle, hand+knuckle+fingers*7, skin, 2, true);
+            _canvas.DrawLine(hand-knuckle, hand-knuckle+fingers*5, skin, 1.7f, true);
+            return;
+        }
         Vector2 grip = hand - Vector2.FromAngle(swordAngle) * 7f;
         Vector2 tip = hand + Vector2.FromAngle(swordAngle) * reach;
         Vector2 guard = Vector2.FromAngle(swordAngle + Mathf.Pi * 0.5f);

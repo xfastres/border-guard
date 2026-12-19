@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace LingguanInk;
+
+// A wave receipt, its banked materials, actual discoveries and deterministic resume payload are
+// one commit. UI may update the same safe boundary, but never back up the revision or pay again.
+// A new standalone filename keeps the legacy journal intact. Import is explicit and read-only.
+public sealed partial class V12MetaStore
+{
+    public const int Version = 12, FacilityMax = 2;
+    private const int MaxBytes=2*1024*1024, MaxStateBytes=600_000;
+    private static readonly string[] Stations=["dao","forge","pool","library","arena","retreat"];
+    private static readonly JsonSerializerOptions Json = new(){ PropertyNamingPolicy=JsonNamingPolicy.CamelCase,MaxDepth=48 };
+    private readonly string directory;
+    private V12MetaArchive data=new();
+    public V12MetaProfile Profile => data.Profile;
+    public V12MetaCheckpoint? Active => data.Active;
+    public string LastError { get; private set; }="";
+    public string SavePath { get; }
+    public bool Readable { get; private set; }=true;
+
+    public V12MetaStore(string directory)
+    {
+        this.directory=Path.GetFullPath(directory);
+        SavePath=Path.Combine(this.directory, "ink-v12-candidate.json");
+        Reload();
+    }
+
+    public bool Reload()
+    {
+        try { data=Read().State; LastError=""; return Readable=true; }
+        catch(Exception ex) when(StorageFault(ex)) { Readable=false; return Reject("不能读取候选存档："+ex.Message); }
+    }
+
+    private static bool StorageFault(Exception e) => e is IOException or UnauthorizedAccessException or
+        JsonException or NotSupportedException or InvalidDataException or OverflowException;
+    private bool Reject(string reason){LastError=reason;return false;}
+    internal static bool Token(string? s,int max=96) =>
+        !string.IsNullOrWhiteSpace(s) && s.Length<=max && !s.Any(char.IsControl);
+    internal static bool Ids(string[]? a,int limit) => a!=null && a.Length<=limit &&
+        a.All(s=>Token(s)) && a.Distinct(StringComparer.Ordinal).Count()==a.Length;
+    private static bool BoundText(string? text,int max) => text!=null && text.Length<=max &&
+        !text.Any(x=>char.IsControl(x) && x!='\n' && x!='\r' && x!='\t');
+    private static bool StateShape(string? s)
+    {
+        if(s==null || System.Text.Encoding.UTF8.GetByteCount(s)>MaxStateBytes) return false;
+        try { using var d=JsonDocument.Parse(s,new JsonDocumentOptions{MaxDepth=40});return d.RootElement.ValueKind==JsonValueKind.Object; }
+        catch(JsonException){return false;}
+    }
+
+    private enum Status { Missing,Invalid,Valid,Future }
+    private static (Status, V12MetaArchive?) ReadOne(string file)
+    {
+        try {
+            using var stream=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+            if(stream.Length>MaxBytes) throw new IOException("存档超过候选格式上限，原件已保留");
+            using var doc=JsonDocument.Parse(stream,new JsonDocumentOptions{MaxDepth=Json.MaxDepth});
+            var root=doc.RootElement;
+            if(root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("version",out var v) ||
+                v.ValueKind!=JsonValueKind.Number || !v.TryGetInt32(out int version))return(Status.Invalid,null);
+            if(version>Version)return(Status.Future,null);
+            if(version!=Version || !root.TryGetProperty("profile",out var p) || p.ValueKind!=JsonValueKind.Object ||
+               !p.TryGetProperty("runs",out _) || !p.TryGetProperty("facilities",out _) ||
+               !root.TryGetProperty("active",out _))return(Status.Invalid,null);
+            var obj=root.Deserialize<V12MetaArchive>(Json);
+            return obj!=null && Valid(obj) ? (Status.Valid,obj) : (Status.Invalid,null);
+        }
+        catch(FileNotFoundException){return(Status.Missing,null);}
+        catch(DirectoryNotFoundException){return(Status.Missing,null);}
+        catch(JsonException){return(Status.Invalid,null);}
+    }
+    private (V12MetaArchive State, bool MainValid) Read()
+    {
+        var (primary,x)=ReadOne(SavePath);
+        var (backup,y)=ReadOne(SavePath+".bak");
+        if(primary==Status.Future || backup==Status.Future)throw new InvalidDataException("较新版本存档不能降级");
+        if(primary==Status.Valid && backup==Status.Valid)return (x!.Generation>=y!.Generation ? x : y,true);
+        if(primary==Status.Valid)return(x!,true);
+        if(backup==Status.Valid)return(y!,false);
+        if(primary==Status.Missing && backup==Status.Missing)return(new(),false);
+        throw new InvalidDataException("主档和备份均不可用，原件已保留");
+    }
+
+    // Lock covers reading the latest edition and atomic renaming, never the gameplay loop.
+    private bool Edit(Func<V12MetaArchive,bool> change)
+    {
+        string? tmp=null;
+        try {
+            Directory.CreateDirectory(directory);
+            using var guard=File.Open(SavePath+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+            var (current,_)=Read();
+            // Never expose a partly mutated, uncommitted state on failure.
+            data=current; Readable=true; LastError="";
+            var next=JsonSerializer.Deserialize<V12MetaArchive>(JsonSerializer.SerializeToUtf8Bytes(current,Json),Json)!;
+            if(!change(next))return false;
+            next.Generation=checked(current.Generation+1);
+            if(!Valid(next))return Reject("存档内容越界，未写入");
+            byte[] utf8=JsonSerializer.SerializeToUtf8Bytes(next,Json);
+            if(utf8.Length>MaxBytes)throw new IOException("存档已满");
+            // Both replicas represent the same *choice*, not the previous offer. A torn primary
+            // after a successful refresh must not grant a new opportunity. If an interruption
+            // lands between replacements, read the valid snapshot with the higher generation.
+            foreach (string destination in new[] { SavePath+".bak", SavePath }) {
+                tmp=SavePath+".tmp-"+Guid.NewGuid().ToString("N");
+                using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    f.Write(utf8); f.Flush(true);
+                }
+                File.Move(tmp,destination,true);
+                tmp=null;
+            }
+            data=next;
+            return true;
+        }
+        catch(Exception ex) when(StorageFault(ex)){return Reject("保存失败，原档保留："+ex.Message);}
+        finally{if(tmp!=null)try{File.Delete(tmp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+    }
+
+    private static bool Valid(V12MetaArchive a)
+    {
+        var p=a.Profile;
+        if(a.Version!=Version || a.Generation<0 || p==null || p.Materials<0 || p.Cultivation<0 || p.Insight<0 ||
+           p.TrialSeal is <0 or >1 || p.BankedWaves<0 || p.ClosedTrialCount<0 ||
+           p.CultivationRealm is <0 or >3 || p.SwordRealm is <0 or >3 ||
+           p.RegionTier<0 || p.RegionTier>p.CultivationRealm || p.Runs<0 || p.Wins<0 || p.Wins>p.Runs ||
+           p.CoreHits<0 || p.CoreKills<0 || !Token(p.CoreName,24) ||
+           (p.Inscription is {} inscription && !Enum.IsDefined(inscription)) ||
+           (p.Support is {} support && !Enum.IsDefined(support)) ||
+           (p.LastStarter is {} starter && !Enum.IsDefined(starter)) ||
+           p.Vault==null || p.Vault.Length>3 || !p.Vault.All(x=>Enum.IsDefined(x)) ||
+           p.Vault.Distinct().Count()!=p.Vault.Length || (p.Support is {} s&&!p.Vault.Contains(s)) ||
+           p.Facilities==null || p.Facilities.Count!=Stations.Length ||
+           !Stations.All(key=>p.Facilities.TryGetValue(key,out int n)&&n is >=0 and <=FacilityMax) ||
+           p.Facilities["arena"]<1 || p.Facilities["retreat"]<1 ||
+           !Ids(p.Discoveries,512)||!Ids(p.LearnedVerses,512)||!Ids(p.Studied,512) ||
+           p.Studied.Except(p.Discoveries).Any() || p.NamedArts==null || p.NamedArts.Count>128 ||
+           p.NamedArts.Any(x=>!p.Discoveries.Contains(x.Key) || !Token(x.Value,24)) ||
+           p.ArtPages==null || p.ArtPages.Count!=p.NamedArts.Count ||
+           p.ArtPages.Any(x=>!p.NamedArts.ContainsKey(x.Key)||x.Value==null||x.Value.SourceRun==Guid.Empty||x.Value.Rule!=x.Key||!BoundText(x.Value.Build,4096)) ||
+           (p.PreparedArt!=null && !p.NamedArts.ContainsKey(p.PreparedArt)) ||
+           p.History==null || p.History.Count>20 || p.History.Count>p.Runs ||
+           p.History.Any(h=>h==null || h.Id==Guid.Empty || (h.Starter.HasValue && !Enum.IsDefined(h.Starter.Value)) || h.Waves is <0 or >256 ||
+             h.Facts==null || !h.Facts.Sound() || !BoundText(h.BuildSummary,4096) || !BoundText(h.PendingEvolution,1024) ||
+             !Ids(h.NewDiscoveries,256) || h.EndedUtc==default) || p.History.Select(h=>h.Id).Distinct().Count()!=p.History.Count) return false;
+        return a.Active==null || (a.Active.Id!=Guid.Empty && a.Active.Revision>=0 && a.Active.Wave is >=0 and <=256 &&
+            a.Active.Revision>=a.Active.Wave && Enum.IsDefined(a.Active.Starter) &&
+            a.Active.Facts!=null && a.Active.Facts.Sound() && StateShape(a.Active.StateJson) &&
+            Ids(a.Active.NewDiscoveries,256) && !a.Active.NewDiscoveries.Except(p.Discoveries).Any() &&
+            !p.History.Any(h=>h.Id==a.Active.Id));
+    }
+
+    public bool BeginRun(int seed,SwordSchool starter,out Guid id)
+    {
+        Guid proposed=Guid.NewGuid();
+        bool ok=Edit(a=>{
+            if(a.Active!=null)return Reject("已有历练；请从最近的安全点继续");
+            if(!Enum.IsDefined(starter))return Reject("未识别的初始剑式");
+            a.Active=new(proposed,seed,starter,0,0,"{}",V12MetaEvidence.Empty);
+            a.Profile.LastStarter=starter; return true;
+        });
+        id=ok?proposed:Guid.Empty;return ok;
+    }
+
+    public bool SaveSafe(Guid id,int completedWave,int expectedRevision,string stateJson,V12MetaEvidence facts)
+    {
+        return Edit(a=>{
+            var w=a.Active;
+            if(w==null||w.Id!=id||w.Revision!=expectedRevision)return Reject("安全点已经变化，请重载");
+            if(completedWave<w.Wave || completedWave>w.Wave+1 || !StateShape(stateJson) ||
+                facts==null || !facts.Sound() || !facts.Follows(w.Facts))return Reject("波序、证据或恢复内容不一致");
+            if(completedWave>w.Wave) {
+                a.Profile.Materials=checked(a.Profile.Materials+5+Math.Min(completedWave,6));
+                a.Profile.Cultivation=checked(a.Profile.Cultivation+3+Math.Min(completedWave,6));
+                a.Profile.BankedWaves=checked(a.Profile.BankedWaves+1);
+            }
+            var newThisWave=Discover(facts).Except(a.Profile.Discoveries,StringComparer.Ordinal).ToArray();
+            MergeEvidence(a.Profile,w.Facts,facts);
+            a.Active=w with{NewDiscoveries=Union(w.NewDiscoveries,newThisWave),Wave=completedWave,Revision=checked(w.Revision+1),StateJson=stateJson,Facts=facts};
+            return true;
+        });
+    }
+
+    private static string[] Union(IEnumerable<string> a,IEnumerable<string> b) =>
+        a.Concat(b).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    private static IEnumerable<string> Discover(V12MetaEvidence f)
+    {
+        if(f.ReturnHits>=3)yield return "return-thread";
+        if(f.SteerHits>=2)yield return "steer-weave";
+        if(f.ChainHits>=2)yield return "chain-weave";
+        if(f.BossKills>0)yield return "boss-fall";
+        foreach(var id in f.Rules)yield return id;
+    }
+    private static void MergeEvidence(V12MetaProfile p,V12MetaEvidence old,V12MetaEvidence now)
+    {
+        p.CoreHits=checked(p.CoreHits+now.PaidHits-old.PaidHits);
+        p.CoreKills=checked(p.CoreKills+now.PaidSwordKills-old.PaidSwordKills);
+        var discoveries=Union(p.Discoveries,Discover(now));
+        p.Insight=checked(p.Insight+discoveries.Length-p.Discoveries.Length);
+        p.Discoveries=discoveries;
+        p.LearnedVerses=Union(p.LearnedVerses,now.Learned);
+    }
+
+    public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution)
+    {
+        int observedRevision=Active?.Revision??-1;
+        return Edit(a=>{
+            var w=a.Active;
+            if(w==null||w.Id!=id||w.Revision!=observedRevision)return Reject("本局已结算或恢复点已变化");
+            if(facts==null||!facts.Sound()||!facts.Follows(w.Facts)|| (won&&facts.BossKills<1) ||
+               !BoundText(buildSummary,4096) || !BoundText(pendingEvolution,1024))return Reject("缺少真实结算依据");
+            var p=a.Profile;
+            // A discovery banked at wave-end is not "new again" on the recap.
+            var newAtFinish=Discover(facts).Except(p.Discoveries,StringComparer.Ordinal).Distinct().ToArray();
+            MergeEvidence(p,w.Facts,facts);
+            if(won) {
+                p.Wins=checked(p.Wins+1); p.Materials=checked(p.Materials+8);
+                p.Cultivation=checked(p.Cultivation+6);
+            }
+            p.Runs=checked(p.Runs+1);
+            p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,w.Wave,facts,buildSummary,pendingEvolution,Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow));
+            if(p.History.Count>20)p.History.RemoveAt(20);
+            a.Active=null; return true;
+        });
+    }
+}

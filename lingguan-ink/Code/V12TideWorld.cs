@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk;
+
+public sealed partial class CombatSimulation
+{
+    public const int V12TideWaves=15;
+    private V12TidePlan _v12Plan;
+    private readonly List<V12TideArrival> _v12March=new(32);
+    private int _v12Group,_v12Next,_v12Born,_v12StartKills,_v12Retreated,_v12TotalTicks;
+    private bool _v12Early,_v12Rallied,_v12StandardPromised;
+    internal Vector2? V12TideBeacon {get;private set;}
+    private EnemyState? _v12Objective;
+    private float _v12Armor;
+    internal bool V12TideActive=>V12TideWave>0;
+    internal int V12TideWave=>_v12Plan.Wave;
+    internal int V12TideBudget {get;private set;}
+    internal int V12TidePending=>_v12March.Count;
+    internal int V12TideWaveTicks {get;private set;}
+    internal int V12TideCombatTicks=>_v12TotalTicks;
+    internal int V12TideWaveKills=>Math.Max(0,World.KillCount-_v12StartKills);
+    internal int V12TideBorn=>_v12Born;
+    internal int V12TideRetreated=>_v12Retreated;
+    internal int V12TideObjectiveId=>_v12Objective?.Id??0;
+    internal bool V12TideSafe {get;private set;}
+    internal bool V12TideCanChallenge=>V12TideSafe && V12TideWave>=4 && V12TideWave<V12TideWaves-1 && !World.GameOver && !World.Victory;
+    internal IReadOnlyList<V12TideArrival> V12TideMarch=>_v12March;
+    internal string V12TideStatus
+    {
+        get
+        {
+            if(!V12TideActive)return "";
+            if(V12TideSafe && V12TideWave<V12TideWaves) return $"第{V12TideWave}潮已破 · 下潮 {new V12TidePlan(V12TideWave+1,_v12Plan.Seed).Name}";
+            string aim=_v12Plan.Kind switch {V12TideKind.Banner => _v12Objective==null?"找出墨旗统领":"斩旗 · 护卫可不杀",
+                V12TideKind.General=> _v12Armor>0?$"可击穿阵衣 {_v12Armor:0}":"击溃墨渊镇关将",
+                _=> $"歼敌 {V12TideWaveKills}/{V12TideBudget}"};
+            if(_v12Group==_v12Plan.Groups && _v12March.Count==0 && _v12Plan.Kind==V12TideKind.Hunt && V12TideBudget-V12TideWaveKills is >0 and <=4)
+            {
+                EnemyState? last=null;float best=float.MaxValue;
+                foreach(var e in World.Enemies) if(!e.Dead) {var dist=e.Pos.DistanceSquaredTo(World.Hero.Pos);if(dist<best){best=dist;last=e;}}
+                if(last!=null && best>280*280)aim+=" · 残敌 "+JourneyCompass(last.Pos-World.Hero.Pos);
+            }
+            if(V12TideBeacon is Vector2 beacon && !_v12Rallied && !_v12StandardPromised)
+                aim+=World.Hero.Pos.DistanceSquaredTo(beacon)<=100*100 ? " · F 鸣烽诱旗" : " · 烽台 "+JourneyCompass(beacon-World.Hero.Pos);
+            return $"第{V12TideWave}/{V12TideWaves}潮 · {_v12Plan.Name} · {aim}";
+        }
+    }
+
+    internal void V12TideBegin(int seed,int wave=1)
+    {
+        if(wave<1 || wave>V12TideWaves)throw new ArgumentOutOfRangeException(nameof(wave));
+        // Legacy Reset()/BeginGrowthRun() stage a procedural ring; never count these
+        // bootstrap actors as receipts or import the old clock- or kill-triggered boss.
+        ClearJourney(); World.Enemies.Clear(); World.ActiveBoss=null;World.BossSpawned=false;
+        V12TideDisarm(); Meter.Spawned=0;
+        _v12TotalTicks=0;_v12Early=false;V12TideOpen(seed,wave);
+    }
+
+    private void V12TideOpen(int seed,int wave)
+    {
+        _v12Plan=new(wave,seed); V12TideBudget=_v12Plan.Total;
+        // Combat rolls advance on hits as before, but restart at a deterministic wave
+        // boundary. Drafts and the order plan never consume this stream.
+        uint waveKey=unchecked((uint)seed*2654435761u ^ (uint)wave*2246822519u ^ 0xA4C3812Du);
+        World.Rng=new Random(unchecked((int)(waveKey^(waveKey>>16))));
+        _v12Group=_v12Born=_v12Retreated=V12TideWaveTicks=0;
+        _v12StartKills=World.KillCount;_v12Next=1;_v12Armor=0;
+        _v12Objective=null;_v12March.Clear();V12TideSafe=false;
+        _v12Rallied=_v12StandardPromised=false;
+        V12TideBeacon=_v12Plan.Kind==V12TideKind.Banner?
+            World.Hero.Pos+Vector2.FromAngle(Mathf.DegToRad((int)(waveKey%360)))*280f:null;
+    }
+
+    // Optional map event: spend position and telegraph time to lure THIS wave's existing
+    // standard to a chosen seam. Never spawns an extra reward farm or changes the kill budget.
+    internal bool V12TideInteract()
+    {
+        if(!V12TideActive || V12TideSafe || World.Victory || World.GameOver || World.ManualOpen ||
+            _v12Rallied || _v12StandardPromised || V12TideBeacon is not Vector2 at ||
+            World.Hero.Pos.DistanceSquaredTo(at)>100*100)return false;
+        _v12Rallied=true;_v12Next=V12TideWaveTicks+1;
+        AddCallout(at,"烽起 · 墨旗向此集结",new Color(.94f,.68f,.38f),1.2f);World.EmitAudio("chime");return true;
+    }
+
+    internal bool V12TideAdvance(bool earlyBoss=false)
+    {
+        if(!V12TideSafe || World.GameOver || World.Victory || V12TideWave>=V12TideWaves || (earlyBoss && !V12TideCanChallenge))return false;
+        _v12Early=earlyBoss;
+        V12TideOpen(_v12Plan.Seed,earlyBoss?V12TideWaves:V12TideWave+1);
+        return true;
+    }
+
+    internal V12TideSnapshot V12TideCapture()
+    {
+        if(!V12TideSafe || World.GameOver || World.Victory)throw new InvalidOperationException("Tides save at a completed nonterminal wave only.");
+        return new(_v12Plan.Seed,V12TideWave,_v12Born,V12TideWaveKills,_v12Retreated,_v12TotalTicks,V12TideWaveTicks,_v12Early,Meter.Spawned,World.KillCount,World.NextEnemyId);
+    }
+
+    internal void V12TideRestore(V12TideSnapshot state)
+    {
+        if(state is null || state.ClearedWave<1 || state.ClearedWave>=V12TideWaves || state.Kills<1 ||
+            state.Retreated<0 || state.Born!=(long)state.Kills+state.Retreated ||
+            state.TotalBorn<state.Born || state.TotalKills<state.Kills || state.TotalKills>state.TotalBorn ||
+            state.NextEnemyId<1 || state.CombatTicks<state.WaveTicks || state.WaveTicks<1 || state.Early)
+            throw new ArgumentException("Invalid completed tide",nameof(state));
+        var recorded=new V12TidePlan(state.ClearedWave,state.Seed);
+        if(state.Born>recorded.Total || (recorded.Kind==V12TideKind.Hunt &&
+            (state.Born!=recorded.Total || state.Kills!=state.Born || state.Retreated!=0)))
+            throw new ArgumentException("Incomplete ordinary tide receipt",nameof(state));
+        V12TideBegin(state.Seed,state.ClearedWave);_v12TotalTicks=state.CombatTicks;
+        Meter.Spawned=state.TotalBorn;World.KillCount=state.TotalKills;World.NextEnemyId=state.NextEnemyId;
+        V12TideWaveTicks=state.WaveTicks;_v12Born=state.Born;_v12Retreated=state.Retreated;
+        _v12StartKills=World.KillCount-state.Kills; _v12Group=_v12Plan.Groups;
+        _v12Early=state.Early;V12TideSafe=true;
+    }
+
+    internal void V12TideBeforeStep()
+    {
+        if(!V12TideActive || V12TideSafe || World.Victory || World.GameOver)return;
+        V12TideWaveTicks++;_v12TotalTicks++;
+        for(int i=0;i<_v12March.Count;)
+        {
+            var m=_v12March[i];
+            if(m.Due>V12TideWaveTicks){i++;continue;}
+            _v12March.RemoveAt(i);V12TideLand(m);
+        }
+        int alive=0;foreach(var e in World.Enemies)if(!e.Dead)alive++;
+        // Maximum one outstanding entrance group. Reserve its entire headcount, so load
+        // can delay but never trim an already promised formation.
+        if(_v12Group<_v12Plan.Groups && _v12March.Count==0)
+        {
+            var next=_v12Plan.Order(_v12Group);
+            next=next with { Standard=!_v12StandardPromised && (next.Standard || _v12Rallied) };
+            if(alive+next.Amount<=_v12Plan.Capacity)
+            {
+                if(alive==0) _v12Next=Math.Min(_v12Next,V12TideWaveTicks+24);
+                if(V12TideWaveTicks>=_v12Next)
+                { if(next.Standard)_v12StandardPromised=true; V12TideTell(next);_v12Group++;_v12Next=V12TideWaveTicks+_v12Plan.GapTicks(_v12Group); }
+            }
+        }
+        // Once a formation is spent, ranged remnants must close instead of orbiting a
+        // clear condition. Re-entry retains health, status, id and original kill value.
+        if(_v12Group==_v12Plan.Groups && alive<=5)
+            foreach(var e in World.Enemies)if(!e.Dead)e.StandOff=false;
+        if((V12TideWaveTicks%15)==0)RejoinAbandoned();
+        if(World.ActiveBoss is {} boss && !boss.Dead && V12TideWaveTicks%30==0)
+        {
+            float view=(VisibleHalf.X>1 && VisibleHalf.Y>1?VisibleHalf:new Vector2(640,360)).Length();
+            if(boss.Pos.DistanceSquaredTo(World.Hero.Pos)>MathF.Pow(Math.Max(1900,view+840),2))
+            {
+                // Only offscreen -> offscreen. Never teleport a danger volume on top of a player.
+                var dir=World.Hero.Vel.LengthSquared()>1?World.Hero.Vel.Normalized():Vector2.Right;
+                boss.Pos=World.Hero.Pos+dir*(view+165); boss.ChargeTimer=boss.TelegraphTimer=0;
+                boss.AttackCooldown=1.2f;boss.Vel=boss.KnockbackVel=Vector2.Zero;
+            }
+        }
+    }
+
+    private void V12TideTell(V12TideOrder order)
+    {
+        var half=VisibleHalf.X>100 && VisibleHalf.Y>100?VisibleHalf:new Vector2(640,360);
+        var hero=World.Hero.Pos;var axis=Vector2.FromAngle(Mathf.DegToRad(order.Bearing));
+        bool first=V12TideWave==1 && order.Group==0;
+        int warn=order.General?90:first?60:45;
+        for(int i=0;i<order.Amount;i++)
+        {
+            bool column=order.Shape is V12Formation.Wedge or V12Formation.Spearhead;
+            int lanes=column?1:order.Shape==V12Formation.Crosswind?3:2;
+            int lane=i%lanes;
+            float angle=order.Shape switch {V12Formation.Pincers=>lane==0?-1.12f:1.12f,
+                V12Formation.Crosswind=>lane==0?0f:lane==1?-1.92f:1.64f,
+                V12Formation.Crescent=>lane==0?-.39f:.39f,_=>0f};
+            var dir=axis.Rotated(angle);
+            float edge=Math.Min(half.X/Math.Max(.01f,Math.Abs(dir.X)),half.Y/Math.Max(.01f,Math.Abs(dir.Y)));
+            var gate=hero+dir*Math.Clamp(edge*.87f,230f,550f);
+            if(order.Standard && _v12Rallied && V12TideBeacon is Vector2 beacon)gate=beacon+dir*42f;
+            int rank=i/lanes;
+            float lateral=((rank+1)/2)*((rank%2)==0?-1:1)*27f;
+            var body=order.Shape==V12Formation.Spearhead?
+                gate+dir*(rank/3*38f)+dir.Orthogonal()*((rank%3-1)*34f):
+                gate+dir*(Math.Abs(lateral)*.48f+Math.Max(0,rank-7)*9f)+dir.Orthogonal()*lateral;
+            bool general=order.General && i==order.Amount/2;
+            bool captain=order.Standard && i==order.Amount/2;
+            int stagger=order.Shape switch {V12Formation.Crosswind=>lane*36+rank*3,V12Formation.Spearhead=>rank/3*14, V12Formation.Pincers=>lane*18+rank*3,_=>i*3};
+            var kind=general?EnemyKind.Boss:
+                captain || (V12TideWave>=3 && order.Group%5==3 && i==1) || (order.Shape==V12Formation.Spearhead && i==1 && order.Group%2==0)?EnemyKind.Brute:
+                (V12TideWave>=2 && (i+order.Group)%5==0)?EnemyKind.Charger:EnemyKind.Wisp;
+            _v12March.Add(new(V12TideWaveTicks+warn+(order.General?0:stagger),V12TideWaveTicks,gate,body,kind,captain,general));
+        }
+        if(order.General || order.Standard)
+        {AddCallout(_v12March[0].Gate,order.General?"阵鼓三声 · 将至":"墨旗立 · 统领将至",new Color(.92f,.68f,.39f),1.1f);World.EmitAudio("boss");}
+        else if(first)World.EmitAudio("chime");
+    }
+
+    private void V12TideLand(V12TideArrival m)
+    {
+        if(m.General)
+        {
+            SpawnBoss(m.Body);
+            _v12Objective=World.ActiveBoss;
+            _v12Armor=180f; // finite pool; overflow in the same hit reaches HP
+        }
+        else
+        {
+            var e=CreateEnemy(m.Kind,m.Body); float scale=1f+(V12TideWave-1)*.023f;
+            if(m.Standard){scale*=1.65f;e.Radius*=1.13f;_v12Objective=e;}
+            e.Hp=e.MaxHp*=scale; World.Enemies.Add(e);Meter.Spawned++;
+        }
+        _v12Born++;
+    }
+
+    internal float V12TideJudge(EnemyState e,float offered)
+    {
+        if(!V12TideActive || !ReferenceEquals(e,World.ActiveBoss) || e.Dead || _v12Armor<=0 || offered<=0)return offered;
+        // Guarded hits still transmit 65%; deplete the finite shell before the remainder
+        // crosses. Neither low damage nor a single lethal blow waits for a counterscript.
+        float absorbed=Math.Min(_v12Armor,offered*.35f);_v12Armor-=absorbed;
+        if(_v12Armor<=.001f){_v12Armor=0;AddCallout(e.Pos+Vector2.Up*58,"阵衣贯破",new Color(.94f,.80f,.58f));}
+        return offered-absorbed;
+    }
+
+    internal bool V12TideAfterStep()
+    {
+        if(!V12TideActive || World.GameOver)return false;
+        if(V12TideSafe)return true;
+        bool clear=_v12Plan.Kind switch {
+            V12TideKind.Hunt=>_v12Group==_v12Plan.Groups && _v12March.Count==0 &&
+                _v12Born==V12TideBudget && V12TideWaveKills>=V12TideBudget && CountJourneyAlive()==0,
+            V12TideKind.General=>_v12Objective is {Dead:true},
+            _=>_v12Objective is {Dead:true}
+        };
+        if(!clear)return false;
+        V12TideSafe=true;
+        if(_v12Rallied && _v12Objective is {Dead:true} leader)
+        {
+            SpawnJourneyReward(leader.Pos,42f);
+            AddCallout(leader.Pos+Vector2.Up*45,"破旗酬灵 · 四十二魄",new Color(.77f,.84f,.66f));
+        }
+        V12TideBeacon=null;
+        _v12Retreated=CountJourneyAlive(); // record objective escapes, never credit them as kills
+        if(_v12Retreated>0 || _v12March.Count>0)AddCallout(World.Hero.Pos+Vector2.Up*70,"阵旗已折 · 余部退潮",new Color(.70f,.83f,.82f));
+        World.Enemies.Clear();_v12March.Clear();V12TideDisarm();
+        return true;
+    }
+
+    private void V12TideDisarm()
+    {
+        World.EnemyShots.Clear();_delayedActions.Clear();_scheduled.Clear();
+        _journeyDanger.Clear();_march.Clear();_guards.Clear();
+        World.Waves.Clear();World.FlyingSwords.Clear();World.ThunderMines.Clear();World.FireRings.Clear();
+        World.ShadowEchoes.Clear();World.UltDrops.Clear();World.Form=null;World.Hero.UltActiveTimer=0;
+        World.LightBufferTimer=World.HeavyBufferTimer=World.FlyingBufferTimer=World.DashBufferTimer=World.UltBufferTimer=0;
+    }
+}

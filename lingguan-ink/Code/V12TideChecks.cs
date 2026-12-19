@@ -1,0 +1,99 @@
+using System;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+// Test seam only: exercises the same damage/kill accounting as a landed sword.
+public sealed partial class CombatSimulation
+{
+    internal void V12TideWitnessHit(EnemyState e, float power) =>
+        DamageEnemy(e, power, Vector2.Zero, 0, Array.Empty<SwordSchool>(), false, false, HitSource.Light);
+}
+
+internal static class V12TideChecks
+{
+    static void Require(bool test,string why) { if(!test) throw new InvalidOperationException("V12 TIDE: " + why); }
+    static void Frame(CombatSimulation s)
+    {
+        s.V12TideBeforeStep();
+        s.V12TideAfterStep();
+    }
+    static void FellAll(CombatSimulation s)
+    {
+        foreach(var e in s.World.Enemies.ToArray()) if(!e.Dead) s.V12TideWitnessHit(e,999999);
+        s.World.Enemies.RemoveAll(e=>e.Dead);
+    }
+    internal static void Run()
+    {
+        var s=new CombatSimulation(); s.V12TideBegin(97);
+        Frame(s);
+        Require(s.World.Enemies.Count==0 && s.V12TidePending>0 && !s.V12TideSafe,"unlanded gate counted as an empty field");
+        Require(!s.V12TideAdvance(true),"combat admitted premature challenge");
+        while(!s.V12TideSafe && s.V12TideWaveTicks<15000)
+        { s.V12TideBeforeStep(); FellAll(s); s.V12TideAfterStep(); }
+        Require(s.V12TideSafe && s.V12TideWaveKills==s.V12TideBudget && s.V12TideBudget>12,"ordinary full annihilation");
+        Require(!s.V12TideCanChallenge && !s.V12TideAdvance(true),"first break offered an unearned challenge");
+        int k=s.World.KillCount; var cp=s.V12TideCapture();
+        for(int n=0;n<95;n++)Frame(s);
+        Require(k==s.World.KillCount && cp==s.V12TideCapture(), "safe state is not repeatable");
+        var restored=new CombatSimulation();
+        bool rejected=false;
+        try{ restored.V12TideRestore(cp with {Born=0,Kills=0}); }catch(ArgumentException){rejected=true;}
+        Require(rejected && !restored.V12TideActive,"implausible empty ordinary-wave receipt advanced run");
+        restored.V12TideRestore(cp);
+        Require(restored.V12TideSafe && restored.V12TideWave==s.V12TideWave,"safe checkpoint recovery");
+        Require(s.V12TideAdvance() && restored.V12TideAdvance(),"resume refused next wave");
+        for(int n=0;n<130;n++) {Frame(s); Frame(restored);}
+        Require(s.World.Enemies.Select(e=>(e.Id,e.Kind,e.Pos,e.Speed,e.Hp)).SequenceEqual(restored.World.Enemies.Select(e=>(e.Id,e.Kind,e.Pos,e.Speed,e.Hp))),
+            "restored next wave changed formation");
+        var lost=new CombatSimulation(); lost.V12TideBegin(91);
+        int historicalId=0;
+        for(int n=0;n<12500;n++)
+        {
+            lost.V12TideBeforeStep();
+            if(historicalId==0 && lost.World.Enemies.Count>0){historicalId=lost.World.Enemies[0].Id; lost.World.Enemies.RemoveAt(0);}
+            FellAll(lost);lost.V12TideAfterStep();
+        }
+        Require(historicalId>0 && !lost.V12TideSafe && lost.V12TideWaveKills==lost.V12TideBudget-1,"missing enemy counted as killed");
+        var beacon=new CombatSimulation();beacon.V12TideBegin(19,4);
+        var signal=beacon.V12TideBeacon!.Value;
+        Require(!beacon.V12TideInteract(),"distant signal activated");
+        beacon.World.Hero.Pos=signal;
+        Require(beacon.V12TideInteract() && !beacon.V12TideInteract(),"signal double spent or inactive");
+        int signalGuard=600;while(beacon.V12TideObjectiveId==0 && --signalGuard>0)Frame(beacon);
+        Require(signalGuard>0,"signal did not redirect the existing commander");
+        var called=beacon.World.Enemies.Single(e=>e.Id==beacon.V12TideObjectiveId);
+        Require(called.Pos.DistanceTo(signal)<160,"advertised standard gate and actual officer diverge");
+        beacon.V12TideWitnessHit(called,999999);beacon.V12TideAfterStep();
+        int boons=beacon.World.XpOrbs.Count(o=>o.Value==42);
+        Frame(beacon);
+        Require(boons==1 && beacon.World.XpOrbs.Count(o=>o.Value==42)==1,"beacon failed to grant exactly one real reward");
+        var special=new CombatSimulation(); special.V12TideBegin(19,4);
+        int limit=20000;
+        while(special.V12TideObjectiveId==0 && --limit>0)
+        {
+            special.V12TideBeforeStep();
+            foreach(var e in special.World.Enemies.ToArray())
+                if(e.Id!=special.V12TideObjectiveId && special.V12TideObjectiveId==0 && !e.Dead)
+                    special.V12TideWitnessHit(e,999999);
+            special.World.Enemies.RemoveAll(e=>e.Dead);
+            special.V12TideAfterStep();
+        }
+        Require(limit>0 && !special.V12TideSafe && special.V12TideObjectiveId!=0,"missing standard bearer");
+        var leader=special.World.Enemies.Single(e=>e.Id==special.V12TideObjectiveId);
+        special.World.EnemyShots.Add(new EnemyWaveShot{Duration=2});
+        special.V12TideWitnessHit(leader,999999); special.V12TideAfterStep();
+        Require(special.V12TideSafe && special.World.EnemyShots.Count==0 && special.V12TidePending==0,"objective or projectile quarantine");
+        Require(special.V12TideAdvance(true) && special.V12TideWave==CombatSimulation.V12TideWaves,"qualified challenge did not begin");
+        while(special.World.ActiveBoss==null && --limit>0)Frame(special);
+        Require(special.World.ActiveBoss is not null && special.World.Enemies.Any(e=>!e.Dead && e.Kind!=EnemyKind.Boss),"boss arrived without a retinue");
+        var b=special.World.ActiveBoss!;
+        float carried=special.V12TideJudge(b,b.MaxHp+1000);
+        Require(carried>b.Hp,"armor clamps or locks health");
+        special.V12TideWitnessHit(b,b.MaxHp+1000); special.World.Victory=false; // root exclusively owns terminal promotion
+        Require(special.V12TideAfterStep(),"terminal depends on pre-set global victory"); Frame(special);
+        Require(special.V12TideSafe && special.World.ActiveBoss==null && special.V12TidePending==0 && special.World.EnemyShots.Count==0,"lethal opener left live danger");
+        GD.Print($"V12 TIDE PASS seed=97 complete={cp.ClearedWave} born={cp.Born} paid={cp.Kills} bossObjective={special.V12TideSafe}");
+    }
+}

@@ -229,6 +229,7 @@ public partial class InkGroundRenderer : Node2D
         }
 
         DrawJourneyMarks();
+        if (_journeySim is { V12Enabled: true } v12) DrawV12Tide(v12);
 
         // 3. Fallen enemy ink stains on stone (batched via pre-baked stain texture)
         _glowTex ??= BakeRadial(64, soft: true);

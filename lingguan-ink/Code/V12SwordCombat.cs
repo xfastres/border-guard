@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk;
+
+// The same finite blade owns its appearance, swept collision and target. Only commands can
+// move a suspended blade. Decorative FX, rendering FPS, and equipment UI do not run this clock.
+public sealed partial class CombatSimulation
+{
+    public V12SwordRack V12Swords { get; } = new();
+    public const float V12BurstCost = 36f;
+    public bool V12CanBurst => _v12BurstLock <= 0 && World.Hero.Intent >= V12BurstCost &&
+        V12Swords.Roaming + V12Swords.Anchored > 0;
+    public Action<ActionSlot,Vector2,bool,long>? V12SwordAccepted { get; set; }
+    public Action<long,ActionSlot,EnemyState,Vector2,bool>? V12SwordPaid { get; set; }
+    public Func<ActionSlot,bool>? V12SwordWantsAnchor { get; set; }
+    private const float FullRecall=.28f, Cadence=.135f, ManualPriority=.45f, BladeRadius=10;
+    private float _v12NextFire, _v12SteerLock, _v12RecallAge, _v12ManualLease, _v12BurstLock;
+    private bool _v12FireArmed, _v12RecallArmed, _v12ContactSound;
+    private Vector2 _v12RecallPoint, _v12TapPoint;
+    private float _v12TapWindow;
+    private readonly List<(float t,int id,EnemyState enemy)> _v12SwordCrossings = new(64);
+
+    public void V12SwordClearInput()
+    {
+        _v12FireArmed=_v12RecallArmed=false; _v12RecallAge=_v12TapWindow=0; V12Swords.LongRecallProgress=0;
+        V12Swords.FireLatched=false;
+    }
+    public void V12SwordReset(int capacity=1)
+    {
+        V12Swords.Reset(capacity,World.Hero.Pos,true); V12SwordClearInput();
+        _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=0;
+    }
+    // A safe boundary repacks surviving blades but never reuses serials within this run.
+    public void V12SwordSafePoint()
+    {
+        V12Swords.Reset(V12Swords.Capacity,World.Hero.Pos,false); V12SwordClearInput();
+        _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=0;
+    }
+    public void V12SwordTick(float dt,V12SwordInput input,V12SwordIntent? auto=null)
+    {
+        if (!(dt>0) || dt>.1f || World.ManualOpen || World.GameOver || World.Victory) return;
+        _v12ContactSound=false;
+        _v12NextFire=Math.Max(0,_v12NextFire-dt);
+        _v12SteerLock=Math.Max(0,_v12SteerLock-dt);
+        _v12BurstLock=Math.Max(0,_v12BurstLock-dt);
+        _v12ManualLease=Math.Max(0,_v12ManualLease-dt);
+        _v12TapWindow=Math.Max(0,_v12TapWindow-dt);
+        bool manual=_v12TapWindow>0 || input.FirePressed||input.FireHeld||input.RecallPressed||input.RecallHeld||
+            input.SteerPressed||input.DashPressed||input.BurstPressed||_v12RecallArmed;
+        if (manual) _v12ManualLease=ManualPriority;
+        // A new press can arm one continuous attack. No held level alone may arm this latch:
+        // a close-panel mouse click, returning blade, or newly unlocked capacity cannot fire.
+        if (!input.FireHeld && !input.FirePressed) { _v12FireArmed=false; V12Swords.FireLatched=false; }
+        if (input.FirePressed)
+        {
+            _v12FireArmed=true; V12Swords.FireLatched=V12Swords.Ready==0;
+            // Buffer only if an owned sword is already ready. Sending an empty command must never
+            // lend itself to the next replenishment. The cursor is sampled on the actual press.
+            _v12TapWindow=V12Swords.Ready>0 ? .16f : 0; _v12TapPoint=input.AimWorld;
+        }
+        if ((_v12TapWindow>0 || _v12FireArmed && input.FireHeld) && !V12Swords.FireLatched)
+        {
+            if (V12Swords.Ready==0) { V12Swords.FireLatched=true; _v12TapWindow=0; }
+            else if (V12SwordApply(ActionSlot.Light,_v12TapWindow>0 ? _v12TapPoint : input.AimWorld,input.Move,false,false))
+            {
+                _v12TapWindow=0;
+                if(V12Swords.Ready==0) V12Swords.FireLatched=true;
+            }
+        }
+        if (input.RecallPressed) { _v12RecallArmed=true; _v12RecallAge=0; _v12RecallPoint=input.AimWorld; }
+        if (_v12RecallArmed)
+        {
+            if (input.RecallHeld) _v12RecallAge+=dt;
+            V12Swords.LongRecallProgress=Math.Clamp(_v12RecallAge/FullRecall,0,1);
+            if (!input.RecallHeld || _v12RecallAge+.00001f>=FullRecall)
+            {
+                V12SwordApply(ActionSlot.Heavy,_v12RecallPoint,input.Move,false,_v12RecallAge+.00001f>=FullRecall);
+                _v12RecallArmed=false; V12Swords.LongRecallProgress=0;
+            }
+        }
+        if(input.SteerPressed) V12SwordApply(ActionSlot.Flying,input.AimWorld,input.Move,false,false);
+        if(input.DashPressed) V12SwordApply(ActionSlot.Dash,input.AimWorld,input.Move,false,false);
+        if(input.BurstPressed) V12SwordApply(ActionSlot.Ultimate,input.AimWorld,input.Move,false,false);
+        if(!manual && _v12ManualLease<=0 && auto is {} request)
+            V12SwordApply(request.Slot,request.Target,Vector2.Zero,true,request.All);
+        foreach(var blade in V12Swords.Blades)
+            if (!World.GameOver && !World.Victory) V12SwordAdvance(blade,dt);
+    }
+    private Vector2 V12SwordAim(Vector2 target)
+    {
+        var delta=target-World.Hero.Pos;
+        return delta.LengthSquared()>.001f ? delta.Normalized() :
+            World.Hero.AimDir.LengthSquared()>.001f ? World.Hero.AimDir.Normalized() : Vector2.Right;
+    }
+    private bool V12SwordApply(ActionSlot slot,Vector2 target,Vector2 move,bool automatic,bool all)
+    {
+        if (!target.IsFinite()) return false;
+        var h=World.Hero; var aim=V12SwordAim(target);
+        // Clamp an off-map cursor to the usable reach; never replace an explicit cursor with a nearby enemy.
+        var end=h.Pos+(target-h.Pos).LimitLength(730*Math.Clamp(h.RangeMult,.7f,1.8f));
+        var hand=h.Pos+aim*14;
+        long serial=V12Swords.LastActionId+1;
+        switch(slot)
+        {
+        case ActionSlot.Light:
+            if(_v12NextFire>0 || V12Swords.Ready==0) return false;
+            foreach(var b in V12Swords.Blades) if(b.Phase==V12BladePhase.Ready)
+            { b.Leg(V12BladePhase.Outgoing,hand,end,slot,automatic,serial); break; }
+            _v12NextFire=Cadence; h.AimDir=aim;
+            V12SwordPose(.12f,1,aim); UseCounterIfReady(automatic);
+            Meter.Cast(HitSource.Light,automatic); World.EmitAudio("flying"); break;
+        case ActionSlot.Flying:
+            if(_v12SteerLock>0 || V12Swords.Roaming==0) return false;
+            bool redirected=false;
+            foreach(var b in V12Swords.Blades)
+                if(b.Phase is V12BladePhase.Outgoing or V12BladePhase.Hover)
+                {
+                    var dst=end;
+                    if(b.Pos.DistanceSquaredTo(dst)<25 || b.Phase==V12BladePhase.Outgoing && b.Target.DistanceSquaredTo(dst)<9) continue;
+                    b.Leg(V12BladePhase.Outgoing,b.Pos,dst,slot,automatic,serial); redirected=true;
+                }
+            if(!redirected) return false;
+            _v12SteerLock=.17f; h.AimDir=aim; V12SwordPose(.11f,2,aim);
+            Meter.Cast(HitSource.Flying,automatic); World.EmitAudio("slash_edge"); break;
+        case ActionSlot.Heavy:
+            if(V12Swords.Roaming==0 && !(all && V12Swords.Anchored>0)) return false;
+            foreach(var b in V12Swords.Blades)
+                if(b.Phase is V12BladePhase.Outgoing or V12BladePhase.Hover || all && b.Phase==V12BladePhase.Anchored)
+                    b.Leg(V12BladePhase.Returning,b.Pos,h.Pos,slot,automatic,serial);
+            V12SwordPose(.12f,2,h.AimDir); Meter.Cast(HitSource.Heavy,automatic); World.EmitAudio("slash_edge");break;
+        case ActionSlot.Dash:
+            if(h.DashCooldown>0 || h.DashTimer>0) return false;
+            // Arm before granting i-frames: an evaded real volume, not the button, earns the counter.
+            ArmCounterDodge(); h.DashCooldown=h.DashMaxCooldown*h.CooldownMult; h.DashTimer=.16f;
+            h.DashDir=move.IsFinite() && move.LengthSquared()>.01f ? move.Normalized() : aim;
+            h.InvulnTimer=Math.Max(h.InvulnTimer,.24f); h.AimDir=h.DashDir; h.Squash=.76f;
+            Meter.Cast(HitSource.Step,automatic); World.EmitAudio("dash"); break;
+        case ActionSlot.Ultimate:
+            // No free screen nuke: the actually deployed group converges. No mandatory return after Q.
+            if(!V12CanBurst) return false;
+            h.Intent-=V12BurstCost; _v12BurstLock=.75f;
+            foreach(var b in V12Swords.Blades) if(b.Phase is V12BladePhase.Hover or V12BladePhase.Outgoing or V12BladePhase.Anchored)
+            {
+                var axis=b.Pos.DirectionTo(end);
+                if(axis.LengthSquared()<.01f) axis=aim;
+                b.Leg(V12BladePhase.Outgoing,b.Pos,end+axis*32,slot,automatic,serial);
+            }
+            V12SwordPose(.23f,4,aim); Meter.Cast(HitSource.Ult,automatic); World.EmitAudio("ult"); break;
+        default: return false;
+        }
+        V12Swords.LastActionId=serial;
+        V12SwordAccepted?.Invoke(slot,slot==ActionSlot.Heavy?h.Pos:end,automatic,serial);
+        return true;
+    }
+    private void V12SwordPose(float time,int kind,Vector2 dir)
+    {
+        var h=World.Hero; h.AttackAnimDuration=time; h.AttackAnimTimer=time;
+        h.ActiveSwing=null; h.SwingKind=kind; h.LastSwingSign=-h.LastSwingSign; h.Squash=kind==4?1.14f:1.04f;
+        if(dir.LengthSquared()>.001f) h.AimDir=dir.Normalized();
+    }
+    private void V12SwordAdvance(V12Blade b,float dt)
+    {
+        if(b.Phase==V12BladePhase.Ready) { b.Pos=World.Hero.Pos; return; }
+        if(b.Phase is V12BladePhase.Hover or V12BladePhase.Anchored) { b.Previous=b.Pos;return; }
+        bool returning=b.Phase==V12BladePhase.Returning;
+        if(returning) b.Target=World.Hero.Pos; // Recompute every tick. Cross-stepping changes the live collision capsule.
+        var a=b.Pos; var z=b.Pos.MoveToward(b.Target,dt*(returning?1170f:b.Slot==ActionSlot.Ultimate?1460f:920f));
+        var line=z-a; float len2=line.LengthSquared(); b.Previous=a; b.Pos=z;
+        if(len2>.00001f)
+        {
+            b.Dir=line.Normalized();
+            _v12SwordCrossings.Clear();
+            foreach(var enemy in World.Enemies)
+            {
+                if(enemy.Dead || enemy.Hp<=0 || b.Paid.Contains(enemy.Id)) continue;
+                float t=Math.Clamp((enemy.Pos-a).Dot(line)/len2,0,1);
+                float rad=enemy.Radius+(b.Slot==ActionSlot.Ultimate?20f:BladeRadius);
+                if((a+line*t).DistanceSquaredTo(enemy.Pos)<=rad*rad)
+                    _v12SwordCrossings.Add((t,enemy.Id,enemy));
+            }
+            _v12SwordCrossings.Sort(static (a,b)=>a.t!=b.t?a.t.CompareTo(b.t):a.id.CompareTo(b.id));
+            foreach(var (t,id,e) in _v12SwordCrossings)
+            {
+                if(e.Dead || e.Hp<=0 || !b.Paid.Add(id)) continue;
+                Vector2 contact=a+line*t;
+                float power=(b.Slot switch {ActionSlot.Heavy=>52f, ActionSlot.Flying=>45f, ActionSlot.Ultimate=>115f, _=>42f});
+                if(V12SwordContact(b,e,contact,power,b.Dir) && !returning && b.Slot!=ActionSlot.Ultimate &&
+                    V12SwordWantsAnchor?.Invoke(b.Slot)==true)
+                { V12Swords.Pin(b.Id,contact); break; }
+                if(World.Victory || World.GameOver) break;
+            }
+        }
+        if(b.Phase==V12BladePhase.Anchored || b.Pos.DistanceSquaredTo(b.Target)>.01f) return;
+        if(!returning) { b.Phase=V12BladePhase.Hover; return; }
+        V12SwordCatch(b);
+    }
+    private bool V12SwordContact(V12Blade b,EnemyState e,Vector2 contact,float basePower,Vector2 dir)
+    {
+        float before=e.Hp;
+        var source=b.Slot switch {ActionSlot.Heavy=>HitSource.Heavy,ActionSlot.Flying=>HitSource.Flying,
+            ActionSlot.Ultimate=>HitSource.Ult,_=>HitSource.Light};
+        // School acts via the visible socket graph, not the legacy hardwired school chain.
+        DamageEnemy(e,basePower*World.Hero.DamageMult,dir*(source==HitSource.Heavy?180f:85f),
+            dir.Angle(),Pure,grantIntent:true,triggerChain:false,source:source,automatic:b.Automatic);
+        if(e.Hp>=before) return false;
+        V12SwordPaid?.Invoke(b.ActionId,b.Slot,e,contact,b.Automatic);
+        if(!_v12ContactSound && !_presentationCrit)
+        { _v12ContactSound=true; World.EmitAudio(source is HitSource.Heavy or HitSource.Ult?"hit_heavy":"hit"); }
+        return true;
+    }
+    private void V12SwordCatch(V12Blade b)
+    {
+        var h=World.Hero; var face=-b.Dir; if(face.LengthSquared()<.001f) face=h.AimDir;
+        // The hand catches on the approached side. The catch arc and its damage use the same geometry.
+        float radius=86f*Math.Clamp(h.RangeMult,.7f,1.8f);
+        const float span=2.18f;
+        World.Slashes.Add(new SlashArcVfx{Pos=h.Pos,CenterAngle=face.Angle(),ArcSpan=span,Radius=radius,
+            School=SwordSchool.ReturnEdge,Thickness=13,Duration=.14f,SwingSign=h.LastSwingSign});
+        V12SwordPose(.14f,0,face); World.Hero.ActiveSwing=World.Slashes[^1];
+        if(!World.Victory && !World.GameOver)
+        {
+            foreach(var e in World.Enemies)
+            {
+                if(e.Dead || e.Hp<=0) continue;
+                var delta=e.Pos-h.Pos;
+                if(delta.LengthSquared()<=radius*radius && (delta.LengthSquared()<.01f || face.Dot(delta.Normalized())>=Mathf.Cos(span*.5f)))
+                    V12SwordContact(b,e,e.Pos,32f,face);
+                if(World.Victory||World.GameOver) break;
+            }
+        }
+        World.EmitAudio("slash_edge"); V12Swords.Catches++;
+        b.Leg(V12BladePhase.Ready,h.Pos,h.Pos,ActionSlot.Light,false,0);
+    }
+}

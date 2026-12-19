@@ -14,6 +14,9 @@ public readonly struct InputFrame
     public bool DashPressed { get; init; }
     public bool FlyingPressed { get; init; }
     public bool UltPressed { get; init; }
+    // V1.2 actions keep a position, not just a direction or latest mouse sample.
+    public Vector2? AimWorld { get; init; }
+    public bool RecallHeld { get; init; }
 }
 
 public sealed partial class CombatSimulation
@@ -266,7 +269,7 @@ public sealed partial class CombatSimulation
             steps++;
             LogicTicks++;
             StepFixed((float)FixedStep, tick);
-            if (World.ManualOpen)
+            if (World.ManualOpen || V12StopFixedTicks)
             {
                 DiscardedTime += _simBacklog;
                 _simBacklog = 0;
@@ -292,6 +295,11 @@ public sealed partial class CombatSimulation
         _levelMove = input.Move;
         _levelAim = input.AimDir;
         _levelLight = input.LightHeld;
+        if (V12Enabled)
+        {
+            _v12Pointer = input.AimWorld ?? (World.Hero.Pos + input.AimDir * 300f);
+            _v12RecallHeld = input.RecallHeld;
+        }
         Note(input.LightPressed, ref _edgeLight, input.AimDir, 0, input.Move);
         Note(input.HeavyPressed, ref _edgeHeavy, input.AimDir, 1, input.Move);
         Note(input.FlyingPressed, ref _edgeFlying, input.AimDir, 2, input.Move);
@@ -329,7 +337,9 @@ public sealed partial class CombatSimulation
             HeavyPressed = _edgeHeavy,
             DashPressed = _edgeDash,
             FlyingPressed = _edgeFlying,
-            UltPressed = _edgeUlt
+            UltPressed = _edgeUlt,
+            AimWorld = V12Enabled ? _v12Pointer : null,
+            RecallHeld = V12Enabled && _v12RecallHeld
         };
         _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
         return frame;
@@ -339,7 +349,9 @@ public sealed partial class CombatSimulation
     {
         Move = _levelMove,
         AimDir = _levelAim,
-        LightHeld = _levelLight
+        LightHeld = _levelLight,
+        AimWorld = V12Enabled ? _v12Pointer : null,
+        RecallHeld = V12Enabled && _v12RecallHeld
     };
 
     private void StepFixed(float rawDt, InputFrame input)
@@ -358,19 +370,25 @@ public sealed partial class CombatSimulation
             return;
         }
 
-        // Input buffers
-        if (input.LightPressed) { World.LightBufferTimer = 0.16f; _bufLight = _aimLight; }
-        if (input.HeavyPressed) { World.HeavyBufferTimer = 0.18f; _bufHeavy = _aimHeavy; }
-        if (input.DashPressed)
+        if (V12Enabled)
+        {
+            if (V12StopFixedTicks) return;
+            V12ReadFixedInput(input);
+        }
+        // Legacy diagnostics retain the legacy input buffer. V1.2 has only one dispatcher.
+        if (!V12Enabled && input.LightPressed) { World.LightBufferTimer = 0.16f; _bufLight = _aimLight; }
+        if (!V12Enabled && input.HeavyPressed) { World.HeavyBufferTimer = 0.18f; _bufHeavy = _aimHeavy; }
+        if (!V12Enabled && input.DashPressed)
         {
             World.DashBufferTimer = 0.18f;
             _dashMove = _dashLocked ? _lockedDash : input.Move;
             if (_dashMove.LengthSquared() <= .01f) _dashMove = _aimDash.LengthSquared() > .01f ? _aimDash : input.AimDir;
         }
-        if (input.FlyingPressed) { World.FlyingBufferTimer = 0.18f; _bufFlying = _aimFlying; }
-        if (input.UltPressed) { World.UltBufferTimer = 0.20f; _bufUlt = _aimUlt; }
+        if (!V12Enabled && input.FlyingPressed) { World.FlyingBufferTimer = 0.18f; _bufFlying = _aimFlying; }
+        if (!V12Enabled && input.UltPressed) { World.UltBufferTimer = 0.20f; _bufUlt = _aimUlt; }
 
-        AdvanceJourneyClock();
+        if (V12Enabled) V12Clock?.FixedCombatTick();
+        else AdvanceJourneyClock();
         if (World.HitstopTimer > 0f)
         {
             World.HitstopTimer = Mathf.Max(0f, World.HitstopTimer - rawDt);
@@ -398,7 +416,8 @@ public sealed partial class CombatSimulation
         UpdateCounter(dt);
         UpdateFormation(dt);
         UpdateUltimate(dt);
-        if (Journey != null) AdvanceJourneyWorld();
+        if (V12Enabled) V12BeforeEnemies?.Invoke();
+        else if (Journey != null) AdvanceJourneyWorld();
         else if (!Lab || Reinforcements) UpdateHordeDirector(dt);
         UpdateEnemies(dt);
         UpdateEnemyShots(dt);
@@ -414,6 +433,7 @@ public sealed partial class CombatSimulation
         if (Lab && Reinforcements) Meter.PackSize = 0;
         Meter.Sample(World);
         UpdateCamera(rawDt);
+        if (V12Enabled) V12FinishFixedTick();
     }
 
     private void UpdateShake(float dt)
@@ -506,7 +526,12 @@ public sealed partial class CombatSimulation
         h.FacingAngle = Mathf.LerpAngle(h.FacingAngle, h.AimDir.Angle(), 1f - Mathf.Exp(-20f * dt));
         h.Squash = Mathf.Lerp(h.Squash, 1f, 1f - Mathf.Exp(-15f * dt));
 
-        if (!World.ManualOpen)
+        if (V12Enabled)
+        {
+            V12DispatchActions?.Invoke(dt, _v12BufferedInput);
+            _v12BufferedInput = default;
+        }
+        else if (!World.ManualOpen)
         {
             EvaluateAutoSkills(input.Move, manualAim);
             if (World.UltBufferTimer > 0f && h.Intent >= h.MaxIntent && h.UltActiveTimer <= 0f)
@@ -1191,7 +1216,9 @@ public sealed partial class CombatSimulation
         float finalDmg = isCrit ? damage * 1.55f : damage;
         SwordSchool primary = schools.Count > 0 ? schools[0] : SwordSchool.ReturnEdge;
 
-        finalDmg=JudgeJourneyBlow(e,finalDmg,source);
+        finalDmg = V12Enabled
+            ? (V12JudgeDamage?.Invoke(e, finalDmg) ?? finalDmg)
+            : JudgeJourneyBlow(e, finalDmg, source);
         if(finalDmg<=0f)return false;
         Meter.Hit(source, e.Hp, finalDmg, automatic);
         bool fellFromWind = source == HitSource.Heavy && windCause != null && IsSwordWind(windCause)
@@ -1267,7 +1294,7 @@ public sealed partial class CombatSimulation
             if (schools[s] == SwordSchool.Thunder) hasThunder = true;
         }
 
-        if (hasLantern)
+        if (hasLantern && (!V12Enabled || source != HitSource.Burn))
         {
             e.BurnTimer = 3.2f;
             if (e.BurnTickTimer <= 0f) e.BurnTickTimer = 0.35f;
@@ -1421,7 +1448,7 @@ public sealed partial class CombatSimulation
         if (e.Kind == EnemyKind.Boss)
         {
             World.ActiveBoss = null;
-            if (!World.GameOver) World.Victory = true;
+            if (!World.GameOver && !V12Enabled) World.Victory = true;
             World.HitstopTimer = 0.14f;
             AddDirectionalShake(Vector2.Down, 0.9f);
             World.EmitAudio("ult");
@@ -1476,27 +1503,45 @@ public sealed partial class CombatSimulation
 
             if (dSq <= 28f * 28f)
             {
-                h.Xp += orb.Value;
                 World.XpOrbs.RemoveAt(i);
                 World.EmitAudio("xp");
-                while (h.Xp >= h.XpToNext)
+                AwardOrbXp(orb.Value);
+            }
+        }
+    }
+
+    private void AwardOrbXp(float value)
+    {
+        var h = World.Hero;
+        h.Xp += value;
+        while (h.Xp >= h.XpToNext)
+        {
+            h.Xp -= h.XpToNext;
+            h.Level++;
+            h.XpToNext = V12Enabled && V12LevelCost != null
+                ? V12LevelCost(h.Level)
+                : GrowthActive ? InkGrowthCurve.CostToNext(h.Level) : Mathf.Round(h.XpToNext * 1.32f + 14f);
+            if (V12Enabled) V12LevelReached?.Invoke(h.Level);
+            else if (!Lab)
+            {
+                if (GrowthActive) QueueGrowth(h.Level);
+                else
                 {
-                    h.Xp -= h.XpToNext;
-                    h.Level++;
-                    h.XpToNext = GrowthActive ? InkGrowthCurve.CostToNext(h.Level) : Mathf.Round(h.XpToNext * 1.32f + 14f);
-                    if (!Lab)
-                    {
-                        if (GrowthActive) QueueGrowth(h.Level);
-                        else
-                        {
-                            Insight++;
-                            World.EmitAudio("levelup");
-                            AddCallout(h.Pos + Vector2.Up * 64, "悟道 +1   ·   Tab 参悟", new Color(.6f, 1f, .8f));
-                        }
-                    }
+                    Insight++;
+                    World.EmitAudio("levelup");
+                    AddCallout(h.Pos + Vector2.Up * 64, "悟道 +1   ·   Tab 参悟", new Color(.6f, 1f, .8f));
                 }
             }
         }
+    }
+
+    internal void V12CollectRemainingXp()
+    {
+        if (!V12Enabled) return;
+        // Keep accumulation order identical to UpdateXpOrbs.
+        for (int i = World.XpOrbs.Count - 1; i >= 0; i--)
+            AwardOrbXp(World.XpOrbs[i].Value);
+        World.XpOrbs.Clear();
     }
 
     private void TriggerChainLightning(EnemyState source, int jumps, float dmg)

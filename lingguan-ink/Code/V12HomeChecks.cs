@@ -1,0 +1,100 @@
+using Godot;
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+
+namespace LingguanInk;
+
+// Exercises the real house controls, real movement and the real persistent service; all gameplay
+// receipts below are *synthetic* and confined to an empty temporary profile. Not a run win or proof of feel.
+internal static class V12HomeChecks
+{
+    internal static void Run(Node host)
+    {
+        static void Check(bool ok,string why){if(!ok)throw new InvalidOperationException("home: "+why);}
+        var folder=Directory.CreateTempSubdirectory("lingguan-v12-home-").FullName;
+        var layer=new V12HomeLayer();
+        try
+        {
+            host.AddChild(layer);
+            var meta=new V12MetaStore(folder);Check(meta.BeginRun(807,SwordSchool.ReturnEdge,out var id),"fixture begin");
+            var witness=new V12MetaEvidence(10,24,5,3,2,0,80,[],[]);
+            for(int w=1;w<=3;w++)Check(meta.SaveSafe(id,w,w-1,"{}",witness),"fixture wave");
+            Check(meta.FinishRun(id,false,witness,"fixture",""),"fixture settled");
+            int tries=0, ordinary=0, quick=0, resumes=0;
+            layer.DepartRequested+=q=>{if(q)quick++;else ordinary++;layer.Leave();};
+            layer.TrialRequested+=()=>{tries++;layer.Leave();};
+            layer.ResumeRequested+=()=>{resumes++;layer.Leave();};
+            layer.Enter(meta);
+            static IEnumerable<T> Scan<T>(Node n) where T:Node
+            {foreach(var c in n.GetChildren()){if(c is T t)yield return t;foreach(var child in Scan<T>(c))yield return child;}}
+            void Press(string prefix)
+            {var b=Scan<Button>(layer).First(x=>x.Text.StartsWith(prefix,StringComparison.Ordinal)&&x.IsVisibleInTree()&&!x.Disabled);b.EmitSignal(BaseButton.SignalName.Pressed);}
+            void WalkPoint(Vector2 target)
+            {
+                for(int i=0;i<800 && layer.Walker.Feet.DistanceTo(target)>3.7f;i++)
+                    layer.Walker.Advance((target-layer.Walker.Feet).Normalized(),1f/60f);
+                Check(layer.Walker.Feet.DistanceTo(target)<5,"route to "+target);layer.Walker.Stop();
+            }
+            void Visit(string key)
+            {
+                var s=V12HomeWalk.Sites.Single(x=>x.Key==key);
+                var endpoint=key=="gate"?s.Foot+Vector2.Up*12:s.Approach;
+                WalkPoint(new(670,layer.Walker.Feet.Y));WalkPoint(new(670,endpoint.Y));WalkPoint(endpoint);
+                Check(layer.TryUseNear()&&layer.OpenSite==key,"near "+key);
+            }
+            foreach(string key in new[]{"forge","pool","library","dao","retreat","arena"})
+            {
+                Visit(key);
+                if(meta.Profile.Facilities[key]==0)
+                {
+                    int before=meta.Profile.Materials;Press("修复");
+                    Check(meta.Profile.Facilities[key]==1&&meta.Profile.Materials<before,"paid construction");
+                    var visual=Scan<V12HomeLandmark>(layer).Single(x=>x.Site.Key==key);
+                    Check(visual.Rank==1,"new visible building level: "+key);
+                }
+                switch(key)
+                {
+                    case "forge":
+                        Scan<LineEdit>(layer).Single().Text="断桥";Press("铸入");
+                        Check(meta.Profile.CoreName=="断桥"&&meta.Profile.Inscription==SwordSchool.ReturnEdge,"named blade");break;
+                    case "pool":
+                        Scan<OptionButton>(layer).Single().Select(1);Press("将所选");
+                        Check(meta.Profile.Support==SwordSchool.Thunder,"equipped support");break;
+                    case "library":
+                        Scan<LineEdit>(layer).Single().Text="风归涧";Press("题名");
+                        Check(meta.Profile.NamedArts.ContainsValue("风归涧"),"saved discovered art");break;
+                    case "dao":
+                        Press("参悟");Check(meta.Profile.Studied.Length==1,"study");break;
+                    case "retreat":
+                        Press("尝试修仙");Check(meta.Profile.CultivationRealm==1,"cultivation");break;
+                    case "arena":
+                        Press("入场试剑");Check(tries==1&&!layer.Active,"request actual trial");
+                        var kills=meta.Profile.CoreKills;layer.ReturnFromTrial(new(2,1,0,0));
+                        Check(layer.Active&&meta.Profile.TrialSeal==0,"no false pass");
+                        Visit("arena");Press("入场试剑");layer.ReturnFromTrial(new(3,1,1,0));
+                        Check(tries==2&&meta.Profile.TrialSeal==1&&meta.Profile.CoreKills==kills,"trial witness, isolated kills");
+                        continue;
+                }
+                Press("归庭");
+            }
+            Visit("retreat");Press("尝试剑道");Check(meta.Profile.SwordRealm==1&&meta.Profile.TrialSeal==0,"independent sword breakthrough");Press("归庭");
+            Visit("gate");Press("下山");Check(ordinary==1&&quick==0,"gate takes normal route");
+            layer.Enter(meta);Press("R　沿用");Check(quick==1&&!layer.Active,"quick restart");
+            layer.Enter(meta,true);Press("R　续上次");Check(resumes==1&&quick==1&&!layer.Active,"resume cannot overwrite");
+            // Reach all seven distinct approach points but never enter the footprint of an occupied building.
+            var closedCourt=new V12HomeWalk();for(int i=0;i<600;i++)closedCourt.Advance(Vector2.Up,1f/60);
+            Check(closedCourt.Feet.Y>401 && V12HomeWalk.Walkable(closedCourt.Feet),"tower collision");
+            var loaded=new V12MetaStore(folder);
+            Check(loaded.Profile.CoreName=="断桥"&&loaded.Profile.Support==SwordSchool.Thunder&&
+                loaded.Profile.CultivationRealm==1&&loaded.Profile.SwordRealm==1&&loaded.Profile.Runs==1,"real reload, no pretend run");
+            GD.Print("V12 HOME PASS · 6 facilities / 7 walk-up anchors / build, forge, support, research, study, trial failure and success, dual breakthrough, gate, restart and resume guard (isolated synthetic profile)");
+        }
+        finally
+        {
+            layer.Free();
+            if(Directory.Exists(folder))Directory.Delete(folder,true);
+        }
+    }
+}

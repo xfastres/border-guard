@@ -7,7 +7,7 @@ namespace LingguanInk;
 
 public partial class InkGame
 {
-    private InkRunJournal? _journal;
+    private InkRunJournal? _journal = null;
 
     private void BeginJournalRun()
     {

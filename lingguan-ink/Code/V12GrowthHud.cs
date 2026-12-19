@@ -1,0 +1,197 @@
+using System;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+// Lightweight safe-period HUD. Model operations are guarded independently of this view,
+// so scripting an accept key during combat cannot claim a reward. No gameplay clock in UI.
+public partial class V12GrowthHud : Control
+{
+    V12GrowthRun? _growth; CombatSimulation? _sim; Action? _changed;
+    HBoxContainer _bar=null!; PanelContainer _window=null!; ColorRect _veil=null!;
+    VBoxContainer _body=null!; Button _open=null!,_book=null!;
+    int _selected=-1; ActionSlot _target=ActionSlot.Light; bool _details;
+    string _notice=""; bool _wasSafe, _dirty=true; int _lastPending=-1; V12GrowthPage _lastPage=(V12GrowthPage)(-1);
+    static readonly ActionSlot[] Slots=[ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying,ActionSlot.Dash,ActionSlot.Ultimate];
+    static readonly string[] Keys=["J","K","E","空格","Q"];
+
+    public override void _Ready()
+    {
+        Name="V12GrowthHud"; MouseFilter=MouseFilterEnum.Ignore;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _bar=new HBoxContainer {Name="RestActions",Alignment=BoxContainer.AlignmentMode.Center,MouseFilter=MouseFilterEnum.Ignore};
+        AddChild(_bar); _bar.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
+        _bar.OffsetLeft=-235;_bar.OffsetRight=235;_bar.OffsetTop=-88;_bar.OffsetBottom=-44;
+        _bar.AddThemeConstantOverride("separation",10);
+        _open=MakeButton(_bar,"领取剑诀","OpenRewards",OpenRewards);
+        _book=MakeButton(_bar,"剑谱 [Tab]","OpenBook",OpenBook);
+        _veil=new ColorRect {Name="StudyVeil",Color=new Color(.018f,.03f,.045f,.76f),MouseFilter=MouseFilterEnum.Stop,Visible=false};
+        AddChild(_veil);_veil.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _window=new PanelContainer {Name="StudyWindow",MouseFilter=MouseFilterEnum.Stop,Visible=false};
+        AddChild(_window); _window.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        void FitWindow()
+        {
+            var v=GetViewportRect().Size;bool small=v.X<1150 || v.Y<650;
+            _window.AnchorLeft=small?.045f:.12f;_window.AnchorRight=1f-_window.AnchorLeft;
+            _window.AnchorTop=small?.035f:.10f;_window.AnchorBottom=1f-_window.AnchorTop;
+        }
+        FitWindow();Resized+=FitWindow;
+        _window.AddThemeStyleboxOverride("panel",InkUiTheme.MakeFlatBox(InkUiTheme.InkDeepBg,InkUiTheme.BrassMid,2,5,24,18));
+        var scroll=new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,SizeFlagsHorizontal=SizeFlags.ExpandFill};
+        _window.AddChild(scroll);_body=Column(scroll,"Contents");_body.AddThemeConstantOverride("separation",12);
+        Sync();
+    }
+    public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged)
+    {
+        _growth=growth;_sim=sim;_changed=onChanged;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_dirty=true;Sync();
+    }
+    void Act(Func<bool> f,string failure="")
+    {
+        if(_growth==null || _sim==null || !_growth.Safe) return;
+        if(f()) {_notice="";_dirty=true;_changed?.Invoke();}
+        else { _notice=failure;_dirty=true; }
+        Sync();
+    }
+    void OpenRewards() => Act(()=>_growth!.OpenRewards(V12GrowthService.Catalog(_sim!.World.Manual)),"尚未积下可领的剑诀。");
+    void OpenBook()=>Act(()=>_growth!.OpenBook());
+    void ClosePage()=>Act(()=>{_growth!.Close();return true;});
+    void ChooseRow(int i)
+    {
+        if(_growth?.Offer is not {} offer || (uint)i>=offer.Rows.Length)return;
+        int id=offer.Rows[i];
+        Act(()=>V12GrowthService.Choose(_growth,_sim!,id),"当前配置暂不满足此诀；保留选项，调整剑谱后可再领。");
+    }
+    public override void _Input(InputEvent e)
+    {
+        if(!IsVisibleInTree() || _growth?.Safe!=true || _sim==null || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        switch(k.Keycode)
+        {
+            case Key.Escape when _growth.Paused: ClosePage();break;
+            case Key.Tab: if(_growth.Page==V12GrowthPage.Book)ClosePage();else OpenBook();break;
+            case Key.G: if(_growth.Pending==0)return;OpenRewards();break;
+            case Key.Key1 or Key.Key2 or Key.Key3 when _growth.Page==V12GrowthPage.Rewards:
+                ChooseRow(k.Keycode==Key.Key1?0:k.Keycode==Key.Key2?1:2);break;
+            default:return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+    // Safe to call from the parent HUD. No per-frame text/Control allocation when unchanged.
+    public void Sync()
+    {
+        if(_bar==null) return;
+        bool safe=_growth?.Safe==true && _sim!=null;
+        var page=safe?_growth!.Page:V12GrowthPage.Closed; int pending=_growth?.Pending??0;
+        if(!_dirty && safe==_wasSafe && page==_lastPage && pending==_lastPending)return;
+        _dirty=false;_wasSafe=safe;_lastPage=page;_lastPending=pending;
+        _bar.Visible=safe && page==V12GrowthPage.Closed;_window.Visible=_veil.Visible=safe && page!=V12GrowthPage.Closed;
+        _open.Text=pending>0 ? $"待领 {pending} 次 · 领诀 [G]":"暂无待领剑诀";_open.Disabled=pending==0;
+        if(!_window.Visible)return;
+        foreach(var child in _body.GetChildren()) {_body.RemoveChild(child);child.QueueFree();}
+        if(page==V12GrowthPage.Rewards)Rewards();else Book();
+        if(_notice!="") LabelLine(_body,_notice,16,InkUiTheme.VermilionRim);
+    }
+    void Heading(string title,string kicker)
+    {
+        LabelLine(_body,kicker,14,InkUiTheme.JadeAccent);
+        LabelLine(_body,title,27,InkUiTheme.TitleGold);
+        _body.AddChild(new HSeparator());
+    }
+    void Rewards()
+    {
+        var g=_growth!;var m=_sim!.World.Manual;
+        if(g.Offer is not {} offer)return;
+        Heading(offer.Major?"剑境突破 · 再铸一柄":"静水参悟 · 三择其一",
+            $"第 {offer.Number} 悟　/　待领 {g.Pending}　·　休整已停表");
+        if(offer.Major)LabelLine(_body,"实战已见证新的剑理。本次任选一诀，剑匣承载再增一柄。",18,InkUiTheme.JadeAccent);
+        var line=new HBoxContainer();line.AddThemeConstantOverride("separation",10);_body.AddChild(line);
+        for(int i=0;i<offer.Rows.Length;i++)
+        {
+            int index=i,id=offer.Rows[i];var tile=new PanelContainer{SizeFlagsHorizontal=SizeFlags.ExpandFill};
+            tile.AddThemeStyleboxOverride("panel",InkUiTheme.MakeFlatBox(InkUiTheme.InkCardBg,InkUiTheme.BrassDim,1,3,10,10));
+            line.AddChild(tile);var col=Column(tile,"Reward"+i);
+            LabelLine(col,i==0?"壹 · 应谱":i==1?"贰 · 游历":InkCards.IsSurprise(id)?"叁 · 奇遇":"叁 · 机缘",14,InkUiTheme.MutedInk);
+            LabelLine(col,Title(id),24,InkCards.IsCard(id)?SwordManual.SchoolCore(InkCards.School(id)):InkUiTheme.BrassBright);
+            LabelLine(col,Copy(id),17,InkUiTheme.XuanWhite);
+            var src=InkCards.IsCard(id)?(m.EquippedSlot(id)??V12BuildBook.PreferredSlot(id)):(ActionSlot?)null;
+            if(src is {} slot)
+            {
+                LabelLine(col,$"{V12GrowthService.SlotName(slot)}　·　{(m.RankOf(id)==0?"新诀":$"{m.RankOf(id)} → {m.RankOf(id)+1} 重")}",15,InkUiTheme.JadeAccent);
+                if(_details) LabelLine(col,V12BuildBook.RuleText(id,slot)+"\n"+V12BuildBook.Links(m,id),15,InkUiTheme.MutedInk);
+            }
+            if(InkCards.IsSurprise(id)&&id==12) LabelLine(col,"代价：每次出手至多消耗 2 气血，不致死。",15,InkUiTheme.VermilionRim);
+            var top=MakeButton(col,$"领悟 [{i+1}]","Take"+(i+1),()=>ChooseRow(index));top.CustomMinimumSize=new Vector2(0,38);
+            var ban=MakeButton(col,"本局排除","Exclude"+(i+1),()=>Act(()=>g.Banish(V12GrowthService.Catalog(m),id)));
+            ban.Disabled=id>=100||g.ExclusionsRemaining==0;
+        }
+        var actions=Row(_body);
+        var refresh=MakeButton(actions,offer.Refreshed?"本次已刷新":"免费刷新一次","Refresh",()=>Act(()=>g.Refresh(V12GrowthService.Catalog(m))));refresh.Disabled=offer.Refreshed;
+        MakeButton(actions,_details?"收起联动":"查看直接联动","Details",()=>{_details=!_details;_dirty=true;Sync();});
+        MakeButton(actions,"暂存 [Esc]","Bank",ClosePage);
+        MakeButton(actions,"放弃换 1 灵砂","Skip",()=>Act(g.Skip));
+        LabelLine(_body,$"本局可排除 {g.ExclusionsRemaining} 项。暂存不换牌、不重置刷新。",15,InkUiTheme.MutedInk);
+    }
+    static string Title(int id)=>id switch {V12GrowthRun.Sand=>"取砂",V12GrowthRun.Tonic=>"回春",V12GrowthRun.Intent=>"蓄势",_=>InkCards.Name(id)};
+    static string Copy(int id)=>id switch {
+        V12GrowthRun.Sand=>"收存 3 灵砂，可在剑谱中调息。",V12GrowthRun.Tonic=>"恢复 30 气血，留 1 灵砂。",
+        V12GrowthRun.Intent=>"补回 35 剑势，留 1 灵砂。",_=>V12BuildBook.Verb(id)};
+    void Book()
+    {
+        var g=_growth!;var m=_sim!.World.Manual;
+        Heading("行囊剑谱","休整已停表　·　选诀 → 换槽 → 调整先后");
+        LabelLine(_body,V12BuildBook.AutoHint(m),17,InkUiTheme.JadeAccent);
+        var table=new GridContainer{Columns=2};
+        table.AddThemeConstantOverride("h_separation",12);_body.AddChild(table);
+        foreach(var s in Slots)
+        {
+            int k=Array.IndexOf(Slots,s);
+            string names=string.Join(" → ",m.EquippedCards(s).Select(InkCards.Name));
+            LabelLine(table,$"{Keys[k]}　{V12GrowthService.SlotName(s)}　　{(names.Length==0?"保留基础动作":names)}",17,InkUiTheme.XuanWhite);
+        }
+        var owned=Enumerable.Range(0,InkCards.CardCount).Where(id=>m.RankOf(id)>0).ToArray();
+        if(!owned.Contains(_selected)) _selected=owned.FirstOrDefault(-1);
+        var chips=new HFlowContainer();_body.AddChild(chips);
+        foreach(int id in owned)MakeButton(chips,$"{(_selected==id?"◆ ":"")}{InkCards.Name(id)} {m.RankOf(id)}重","Card"+id,()=>{
+            _selected=id;_target=m.EquippedSlot(id)??V12BuildBook.PreferredSlot(id);_dirty=true;Sync();
+        });
+        if(_selected>=0)
+        {
+            var at=m.EquippedSlot(_selected);
+            LabelLine(_body,$"预览 · {V12GrowthService.SlotName(_target)}　{V12BuildBook.RuleText(_selected,_target)}",18,InkUiTheme.TitleGold);
+            LabelLine(_body,V12BuildBook.Links(m,_selected),16,InkUiTheme.MutedInk);
+            var destinations=new HFlowContainer();_body.AddChild(destinations);
+            foreach(var s in Slots)
+                MakeButton(destinations,(_target==s?"● ":"")+V12GrowthService.SlotName(s),"Dest"+s,()=>{_target=s;_dirty=true;Sync();});
+            var ops=new HFlowContainer();_body.AddChild(ops);
+            var equip=MakeButton(ops,"装入此槽","Equip",()=>Act(()=>m.MoveCard(_selected,_target),"此槽已满，原配置保留。"));
+            equip.Disabled=at==_target;
+            var store=MakeButton(ops,"收入备选","Unequip",()=>Act(()=>m.MoveCard(_selected,null)));store.Disabled=at==null;
+            int pos=at is {} current?m.EquippedCards(current).ToList().IndexOf(_selected):-1;
+            var left=MakeButton(ops,"顺序前移","Earlier",()=>Act(()=>m.MoveCard(_selected,at,pos-1)));left.Disabled=pos<=0;
+            var right=MakeButton(ops,"顺序后移","Later",()=>Act(()=>m.MoveCard(_selected,at,pos+1)));right.Disabled=at==null||pos>=m.EquippedCards(at.Value).Count-1;
+        }
+        var footer=Row(_body);
+        var breathe=MakeButton(footer,$"调息 · 3 灵砂（现有 {g.Shards}）","Breathe",()=>Act(()=>V12GrowthService.Breathe(g,_sim.World.Hero),"气血和剑势已满。"));
+        breathe.Disabled=g.Shards<3;
+        MakeButton(footer,$"领诀（{g.Pending}）","GoRewards",OpenRewards).Disabled=g.Pending==0;
+        MakeButton(footer,"合上 [Tab / Esc]","CloseBook",ClosePage);
+    }
+    static HFlowContainer Row(Control parent) {var row=new HFlowContainer();parent.AddChild(row);return row;}
+    static VBoxContainer Column(Control parent,string name)
+    {var col=new VBoxContainer{Name=name,SizeFlagsHorizontal=SizeFlags.ExpandFill};col.AddThemeConstantOverride("separation",6);parent.AddChild(col);return col;}
+    static Label LabelLine(Control parent,string text,int size,Color color)
+    {
+        var node=new Label{Text=text,AutowrapMode=TextServer.AutowrapMode.WordSmart,SizeFlagsHorizontal=SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};
+        node.AddThemeFontOverride("font",size>=24?InkUiTheme.TitleFont():InkUiTheme.BodyFont());node.AddThemeFontSizeOverride("font_size",size);
+        node.AddThemeColorOverride("font_color",color);parent.AddChild(node);return node;
+    }
+    static Button MakeButton(Control parent,string text,string name,Action pressed)
+    {
+        var b=new Button{Name=name,Text=text,CustomMinimumSize=new Vector2(0,32),MouseFilter=MouseFilterEnum.Stop,FocusMode=FocusModeEnum.All};
+        b.AddThemeFontOverride("font",InkUiTheme.BodyFont());b.AddThemeFontSizeOverride("font_size",16);
+        b.AddThemeColorOverride("font_color",InkUiTheme.XuanWhite);
+        b.AddThemeStyleboxOverride("normal",InkUiTheme.MakeFlatBox(InkUiTheme.InkCardBg,InkUiTheme.BrassDim,1,3,8,4));
+        b.AddThemeStyleboxOverride("hover",InkUiTheme.MakeFlatBox(InkUiTheme.InkCardHoverBg,InkUiTheme.BrassBright,1,3,8,4));
+        b.Pressed+=pressed;parent.AddChild(b);return b;
+    }
+}
