@@ -79,6 +79,7 @@ internal static class InkSmoke
         InkLanternSustainChecks.Run();
         InkLanternTrialChecks.Run();
         InkJourneySmoke.Run();
+        InkPressureChecks.Run();
         CheckPoses();
         var run = new CombatSimulation();
         run.Reset();
