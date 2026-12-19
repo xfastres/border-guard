@@ -10,11 +10,11 @@ public partial class V12GrowthHud : Control
 {
     V12GrowthRun? _growth; CombatSimulation? _sim; Action? _changed, _pageChanged;
     HBoxContainer _bar=null!; PanelContainer _window=null!; ColorRect _veil=null!;
-    VBoxContainer _body=null!; Button _open=null!;
+    VBoxContainer _body=null!,_header=null!; Button _open=null!;
     ScrollContainer _scroll=null!; Label _saveWarning=null!; int _renderTicket;
     public Func<string>? SaveIssue {get;set;}
     int _selected=-1; ActionSlot _target=ActionSlot.Light; bool _details;
-    string _notice=""; bool _wasSafe, _dirty=true; int _lastPending=-1; V12GrowthPage _lastPage=(V12GrowthPage)(-1);
+    string _notice=""; bool _wasSafe, _dirty=true, _showOverview, _revealPreview; int _lastPending=-1; V12GrowthPage _lastPage=(V12GrowthPage)(-1);
     static readonly ActionSlot[] Slots=[ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying,ActionSlot.Dash,ActionSlot.Ultimate];
     static readonly string[] Keys=["J","K","E","空格","Q"];
 
@@ -43,6 +43,7 @@ public partial class V12GrowthHud : Control
         var layout=Column(_window,"ModalLayout");
         _saveWarning=LabelLine(layout,"这次更改尚未写入存档。解决保存问题后再保存退出。",17,InkUiTheme.VermilionRim);
         _saveWarning.Name="SaveIssue";_saveWarning.Hide();
+        _header=Column(layout,"FixedHeading");
         _scroll=new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,
             FollowFocus=true,SizeFlagsHorizontal=SizeFlags.ExpandFill,SizeFlagsVertical=SizeFlags.ExpandFill};
         layout.AddChild(_scroll);_body=Column(_scroll,"Contents");_body.AddThemeConstantOverride("separation",12);
@@ -50,7 +51,7 @@ public partial class V12GrowthHud : Control
     }
     public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged,Action? onPageChanged=null)
     {
-        _growth=growth;_sim=sim;_changed=onChanged;_pageChanged=onPageChanged;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_dirty=true;Sync();
+        _growth=growth;_sim=sim;_changed=onChanged;_pageChanged=onPageChanged;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_showOverview=false;_revealPreview=false;_dirty=true;Sync();
     }
     void Act(Func<bool> f,string failure="",bool persist=true)
     {
@@ -110,28 +111,35 @@ public partial class V12GrowthHud : Control
         bool issue=safe && page!=V12GrowthPage.Closed && !string.IsNullOrEmpty(SaveIssue?.Invoke());
         if(_saveWarning.Visible!=issue) _saveWarning.Visible=issue;
         if(!_dirty && safe==_wasSafe && page==_lastPage && pending==_lastPending)return;
-        bool samePage=page==_lastPage;
+        bool overview=_showOverview;
+        bool reveal=_revealPreview;
+        _showOverview=false;_revealPreview=false;
+        bool samePage=page==_lastPage && !overview;
         var oldFocus=GetViewport().GuiGetFocusOwner();
-        string? prefer=samePage && oldFocus!=null && _body.IsAncestorOf(oldFocus)?oldFocus.Name.ToString():null;
+        string? prefer=samePage && oldFocus!=null && _window.IsAncestorOf(oldFocus)?oldFocus.Name.ToString():null;
         int oldScroll=samePage?_scroll.ScrollVertical:0;
         int ticket=++_renderTicket;
         _dirty=false;_wasSafe=safe;_lastPage=page;_lastPending=pending;
         _bar.Visible=safe && page==V12GrowthPage.Closed;_window.Visible=_veil.Visible=safe && page!=V12GrowthPage.Closed;
         _open.Text=pending>0 ? $"待领 {pending} 次 · 领诀 [G]":"暂无待领剑诀";_open.Disabled=pending==0;
         if(!_window.Visible)return;
-        foreach(var child in _body.GetChildren()) {_body.RemoveChild(child);child.QueueFree();}
+        foreach(var parent in new[]{_header,_body})
+            foreach(var child in parent.GetChildren()) {parent.RemoveChild(child);child.QueueFree();}
         if(page==V12GrowthPage.Rewards)Rewards();else Book();
         if(_notice!="") LabelLine(_body,_notice,16,InkUiTheme.VermilionRim);
         // Rebuilds occur on deliberate edits only; assign a focus cycle entirely inside
         // the modal so a keyboard user cannot end up on controls behind the veil.
-        var buttons=_body.FindChildren("*","Button",true,false).OfType<Button>().Where(b=>!b.Disabled).ToArray();
+        var buttons=_window.FindChildren("*","Button",true,false).OfType<Button>().Where(b=>!b.Disabled)
+            .OrderBy(b=>b.Name=="Details"?1:0).ToArray();
         for(int i=0;i<buttons.Length;i++)
         {
             var b=buttons[i];
             b.FocusNext=b.GetPathTo(buttons[(i+1)%buttons.Length]);
             b.FocusPrevious=b.GetPathTo(buttons[(i+buttons.Length-1)%buttons.Length]);
         }
-        string initial=page==V12GrowthPage.Rewards?"Take1":_selected>=0?"Card"+_selected:"CloseBook";
+        // Put initial focus in the fixed controls: jumping to an accept/card button
+        // on opening would immediately scroll past the choices' names and rule copy.
+        string initial=page==V12GrowthPage.Rewards?"Bank":"CloseBook";
         var next=buttons.FirstOrDefault(b=>StringComparer.Ordinal.Equals(b.Name.ToString(),prefer)) ??
             (prefer=="Refresh"?buttons.FirstOrDefault(b=>b.Name=="Details"):null) ??
             buttons.FirstOrDefault(b=>b.Name==initial) ?? buttons.FirstOrDefault();
@@ -139,13 +147,27 @@ public partial class V12GrowthHud : Control
             if(ticket!=_renderTicket||!IsVisibleInTree()||!_window.Visible)return;
             _scroll.ScrollVertical=oldScroll;
             if(next!=null && GodotObject.IsInstanceValid(next))next.GrabFocus();
+            if(reveal && _body.FindChild("PreviewAction",true,false) is Control action)
+                _scroll.EnsureControlVisible(action);
         }).CallDeferred();
     }
     void Heading(string title,string kicker)
     {
-        LabelLine(_body,kicker,14,InkUiTheme.JadeAccent);
-        LabelLine(_body,title,27,InkUiTheme.TitleGold);
-        _body.AddChild(new HSeparator());
+        var row=new HBoxContainer();_header.AddChild(row);
+        var copy=Column(row,"HeadingCopy");
+        LabelLine(copy,kicker,14,InkUiTheme.JadeAccent);
+        LabelLine(copy,title,27,InkUiTheme.TitleGold);
+        bool rewards=_growth!.Page==V12GrowthPage.Rewards;
+        var tools=Column(row,"HeadingActions");
+        var close=MakeButton(tools,rewards?"暂存 [Esc]":"合上 [Esc]",rewards?"Bank":"CloseBook",ClosePage);
+        if(rewards)
+        {
+            // A fixed Back and Details never scroll the player away from card context.
+            close.FocusEntered+=()=>_scroll.ScrollVertical=0;
+            MakeButton(tools,_details?"收起规则":"查看完整规则","Details",()=>{_details=!_details;_dirty=true;Sync();});
+        }
+        else close.FocusEntered+=()=>_scroll.ScrollVertical=0;
+        _header.AddChild(new HSeparator());
     }
     void Rewards()
     {
@@ -153,7 +175,7 @@ public partial class V12GrowthHud : Control
         if(g.Offer is not {} offer)return;
         Heading(offer.Major?"剑境突破 · 再铸一柄":"静水参悟 · 三择其一",
             $"第 {offer.Number} 悟　/　待领 {g.Pending}　·　休整已停表");
-        if(offer.Major)LabelLine(_body,"实战已见证新的剑理。本次任选一诀，剑匣承载再增一柄。",18,InkUiTheme.JadeAccent);
+        if(offer.Major)LabelLine(_header,"实战已见证新的剑理。本次任选一诀，剑匣承载再增一柄。",16,InkUiTheme.JadeAccent);
         var line=new HBoxContainer();line.AddThemeConstantOverride("separation",10);_body.AddChild(line);
         for(int i=0;i<offer.Rows.Length;i++)
         {
@@ -162,13 +184,20 @@ public partial class V12GrowthHud : Control
             line.AddChild(tile);var col=Column(tile,"Reward"+i);
             LabelLine(col,i==0?"壹 · 应谱":i==1?"贰 · 游历":InkCards.IsSurprise(id)?"叁 · 奇遇":"叁 · 机缘",14,InkUiTheme.MutedInk);
             LabelLine(col,Title(id),24,InkCards.IsCard(id)?SwordManual.SchoolCore(InkCards.School(id)):InkUiTheme.BrassBright);
-            LabelLine(col,Copy(id),17,InkUiTheme.XuanWhite);
-            var src=InkCards.IsCard(id)?(m.EquippedSlot(id)??V12BuildBook.PreferredSlot(id)):(ActionSlot?)null;
-            if(src is {} slot)
+            if(InkCards.IsCard(id) || InkCards.IsSurprise(id))
             {
-                LabelLine(col,$"{V12GrowthService.SlotName(slot)}　·　{(m.RankOf(id)==0?"新诀":$"{m.RankOf(id)} → {m.RankOf(id)+1} 重")}",15,InkUiTheme.JadeAccent);
-                if(_details) LabelLine(col,V12BuildBook.RuleText(id,slot)+"\n"+V12BuildBook.Links(m,id),15,InkUiTheme.MutedInk);
+                var preview=V12BuildBook.Preview(m,id);
+                if(InkCards.IsCard(id))
+                {
+                    string slot=preview.InReserve?"备选":preview.Slot is {} s?V12GrowthService.SlotName(s):"未装";
+                    int rank=m.RankOf(id);
+                    LabelLine(col,$"{slot} · {(rank==0?"新诀":$"{rank} → {rank+1} 重")}",15,InkUiTheme.JadeAccent);
+                }
+                else LabelLine(col,"本局剑理 · 不占槽",15,InkUiTheme.JadeAccent);
+                ShowPreview(col,preview);
+                if(_details && InkCards.IsCard(id))LabelLine(col,V12BuildBook.Links(m,id),14,InkUiTheme.MutedInk);
             }
+            else LabelLine(col,Copy(id),17,InkUiTheme.XuanWhite);
             string blocked=V12GrowthService.OfferBlockReason(m,id);
             if(blocked.Length>0)LabelLine(col,blocked,15,InkUiTheme.VermilionRim);
             var top=MakeButton(col,$"领悟 [{i+1}]","Take"+(i+1),()=>ChooseRow(index));
@@ -177,9 +206,9 @@ public partial class V12GrowthHud : Control
             ban.Disabled=id>=100||g.ExclusionsRemaining==0;
         }
         var actions=Row(_body);
-        var refresh=MakeButton(actions,offer.Refreshed?"本次已刷新":"免费刷新一次","Refresh",()=>Act(()=>g.Refresh(V12GrowthService.Catalog(m))));refresh.Disabled=offer.Refreshed;
-        MakeButton(actions,_details?"收起联动":"查看直接联动","Details",()=>{_details=!_details;_dirty=true;Sync();});
-        MakeButton(actions,"暂存 [Esc]","Bank",ClosePage);
+        var refresh=MakeButton(actions,offer.Refreshed?"本次已刷新":"免费刷新一次","Refresh",()=>Act(()=>{
+            bool changed=g.Refresh(V12GrowthService.Catalog(m));if(changed)_showOverview=true;return changed;
+        }));refresh.Disabled=offer.Refreshed;
         MakeButton(actions,"放弃换 1 灵砂","Skip",()=>Act(g.Skip));
         LabelLine(_body,$"本局可排除 {g.ExclusionsRemaining} 项。暂存不换牌、不重置刷新。",15,InkUiTheme.MutedInk);
     }
@@ -187,6 +216,16 @@ public partial class V12GrowthHud : Control
     static string Copy(int id)=>id switch {
         V12GrowthRun.Sand=>"收存 3 灵砂，可在剑谱中调息。",V12GrowthRun.Tonic=>"恢复 30 气血，留 1 灵砂。",
         V12GrowthRun.Intent=>"补回 35 剑势，留 1 灵砂。",_=>V12BuildBook.Verb(id)};
+    static void ShowPreview(Control parent,V12CardPreview preview,bool book=false)
+    {
+        // Pinning is not a cosmetic modifier: the overview must show how to retrieve
+        // the player's only sword without requiring them to expand the rule details.
+        bool pins=preview.Action.Contains("长按 K",StringComparison.Ordinal);
+        var action=LabelLine(parent,preview.Action,16,pins?InkUiTheme.TitleGold:InkUiTheme.XuanWhite);
+        if(book)action.Name="PreviewAction";
+        if(preview.Link.Length>0)LabelLine(parent,preview.Link,14,InkUiTheme.MutedInk);
+        if(preview.Formation.Length>0)LabelLine(parent,preview.Formation,14,InkUiTheme.JadeAccent);
+    }
     void Book()
     {
         var g=_growth!;var m=_sim!.World.Manual;
@@ -209,14 +248,17 @@ public partial class V12GrowthHud : Control
         if(_selected>=0)
         {
             var at=m.EquippedSlot(_selected);
-            LabelLine(_body,$"预览 · {V12GrowthService.SlotName(_target)}　{V12BuildBook.RuleText(_selected,_target)}",18,InkUiTheme.TitleGold);
-            LabelLine(_body,V12BuildBook.Links(m,_selected),16,InkUiTheme.MutedInk);
+            var preview=V12BuildBook.Preview(m,_selected,_target);
             var destinations=new HFlowContainer();_body.AddChild(destinations);
             foreach(var s in Slots)
-                MakeButton(destinations,(_target==s?"● ":"")+V12GrowthService.SlotName(s),"Dest"+s,()=>{_target=s;_dirty=true;Sync();});
+                MakeButton(destinations,(_target==s?"● ":"")+V12GrowthService.SlotName(s),"Dest"+s,()=>{
+                    _target=s;_dirty=true;_revealPreview=true;Sync();
+                });
+            LabelLine(_body,$"试装 · {V12GrowthService.SlotName(_target)}（尚未换槽）",17,InkUiTheme.TitleGold);
+            ShowPreview(_body,preview,book:true);
             var ops=new HFlowContainer();_body.AddChild(ops);
             var equip=MakeButton(ops,"装入此槽","Equip",()=>Act(()=>m.MoveCard(_selected,_target),"此槽已满，原配置保留。"));
-            equip.Disabled=at==_target;
+            equip.Disabled=at==_target||preview.Slot!=_target;
             var store=MakeButton(ops,"收入备选","Unequip",()=>Act(()=>m.MoveCard(_selected,null)));store.Disabled=at==null;
             int pos=at is {} current?m.EquippedCards(current).ToList().IndexOf(_selected):-1;
             var left=MakeButton(ops,"顺序前移","Earlier",()=>Act(()=>m.MoveCard(_selected,at,pos-1)));left.Disabled=pos<=0;
@@ -226,7 +268,7 @@ public partial class V12GrowthHud : Control
         var breathe=MakeButton(footer,$"调息 · 3 灵砂（现有 {g.Shards}）","Breathe",()=>Act(()=>V12GrowthService.Breathe(g,_sim.World.Hero),"气血和剑势已满。"));
         breathe.Disabled=g.Shards<3;
         MakeButton(footer,$"领诀（{g.Pending}）","GoRewards",OpenRewards).Disabled=g.Pending==0;
-        MakeButton(footer,"合上 [Esc]","CloseBook",ClosePage);
+
     }
     static HFlowContainer Row(Control parent) {var row=new HFlowContainer();parent.AddChild(row);return row;}
     static VBoxContainer Column(Control parent,string name)

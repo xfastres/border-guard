@@ -61,6 +61,8 @@ public sealed partial class SwordManual
     }
 }
 
+public sealed record V12CardPreview(ActionSlot? Slot,string Action,string Link,string Formation,bool InReserve);
+
 public static class V12BuildBook
 {
     public static ActionSlot PreferredSlot(int id) => InkCards.IsCard(id)
@@ -123,20 +125,130 @@ public static class V12BuildBook
         return "周天剑阵 · "+string.Join("、",missing);
     }
 
+    // Pure read of the rule book. No trial acquire, RNG advance or socket mutation.
+    // Without a destination this mirrors award behavior; a selected destination is
+    // an intent to move a currently owned card, not an additional copy/rank.
+    public static V12CardPreview Preview(SwordManual m,int id,ActionSlot? candidateSlot=null)
+    {
+        if(!InkCards.IsCard(id))
+        {
+            string link=id switch {
+                9=>"雷影实际续接时才追加，不单独出招",
+                10=>"影火实际续接时才留灯，不单独出招",
+                11=>"雷火实际续接时才余震，不单独出招",
+                _=>""};
+            return new(null,Verb(id),link,"周天：不变",false);
+        }
+        int rank=m.RankOf(id);
+        var before=m.EquippedSlot(id);
+        if(candidateSlot.HasValue && (!m.CardsActive || rank==0 || (uint)candidateSlot.Value>=InkCards.SlotCount))
+            return new(before,"无法装入此槽","未改变联动","周天：不变",before==null);
+        var slot=candidateSlot ?? before ?? (rank==0 ? PreferredSlot(id) : (ActionSlot?)null);
+        if(slot is {} to && slot!=before && m.EquippedCards(to).Count>=InkCards.Capacity)
+            return candidateSlot.HasValue && before.HasValue
+                ? new(before,"目标槽已满 · 留在原槽","未改变联动","周天：不变",false)
+                : new(null,candidateSlot.HasValue?"目标槽已满 · 仍在备选":"目标槽已满 · 收入备选",
+                    "未装，不触发联动","周天：不变",true);
+        if(slot is not {} target)
+            return new(null,"升阶后仍在备选","未装，不触发联动","周天：不变",true);
+
+        int proposedRank=candidateSlot.HasValue ? rank : Math.Min(InkCards.MaxRank,rank+1);
+        static int Mask(SwordManual book,int focus=-1,ActionSlot? where=null,int focusRank=0)
+        {
+            int state=0;
+            for(int role=0;role<3;role++)
+            {
+                var s=PreferredSlot(role);int min=role==1 ? 2 : 1;
+                if(where==s && focus%3==role && focusRank>=min){state|=1<<role;continue;}
+                var equipped=book.EquippedCards(s);
+                for(int i=0;i<equipped.Count;i++)
+                {
+                    int card=equipped[i];
+                    if(card!=focus && card%3==role && book.RankOf(card)>=min){state|=1<<role;break;}
+                }
+            }
+            return state;
+        }
+
+        static string Roles(int mask)
+        {
+            var labels=new List<string>(3);
+            if((mask&1)!=0)labels.Add("发剑起式");
+            if((mask&2)!=0)labels.Add("御剑二重追诀");
+            if((mask&4)!=0)labels.Add("收剑守诀");
+            return string.Join("、",labels);
+        }
+        int initial=Mask(m),projected=Mask(m,id,target,proposedRank);
+        string formation=projected==7
+            ? (initial==7?"周天：保持成阵":"周天：补齐"+Roles(projected&~initial)+"，成阵")
+            : initial==7
+                ? "周天：停转 · 缺"+Roles(7&~projected)
+                : (initial==projected?"周天还缺"+Roles(7&~projected):
+                    "周天"+( (projected&~initial)!=0?"补齐 "+Roles(projected&~initial)+" · ":" · ")+"仍缺 "+Roles(7&~projected));
+
+        var school=InkCards.School(id);
+        string linkHint="当前没有可接的异派诀";
+        if(target==ActionSlot.Dash)
+            linkHint="身法只布阵，不续接命中链";
+        else
+        {
+            var page=m.EquippedCards(target);
+            int prev=-1,next=-1;
+            if(before==target)
+            {
+                for(int i=0;i<page.Count;i++) if(page[i]==id)
+                {prev=i>0?page[i-1]:-1;next=i+1<page.Count?page[i+1]:-1;break;}
+            }
+            else if(page.Count>0) prev=page[^1]; // Real award/move appends to that page.
+            int neighbor=prev>=0&&InkCards.School(prev)!=school ? prev :
+                next>=0&&InkCards.School(next)!=school ? next : -1;
+            if(neighbor>=0)linkHint="同槽相邻："+InkCards.Name(neighbor)+"，命中后可续接";
+            else
+            {
+                ActionSlot[] combat=[ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying,ActionSlot.Ultimate];
+                foreach(var s in combat)
+                {
+                    if(s==target)continue;
+                    var others=m.EquippedCards(s);
+                    for(int i=0;i<others.Count;i++)
+                    {
+                        int other=others[i];
+                        if(other==id || InkCards.School(other)==school || other%3==2&&id%3==2)continue;
+                        bool pre=other%3!=2;
+                        linkHint=(pre?PreviewSlotName(s):PreviewSlotName(target))+" → "+
+                            (pre?PreviewSlotName(target):PreviewSlotName(s))+"："+InkCards.Name(other)+
+                            "；前招后 1.2 秒内近处命中可接";
+                        break;
+                    }
+                    if(linkHint!="当前没有可接的异派诀")break;
+                }
+                if(linkHint=="当前没有可接的异派诀")
+                    for(int i=0;i<page.Count;i++)
+                        if(page[i]!=id&&InkCards.School(page[i])!=school)
+                        {linkHint="同槽异派尚未相邻，可调整顺序";break;}
+            }
+        }
+        return new(target,RuleText(id,target),linkHint,formation,false);
+    }
+
+    private static string PreviewSlotName(ActionSlot slot) => slot switch {
+        ActionSlot.Light=>"发剑",ActionSlot.Heavy=>"收剑",ActionSlot.Flying=>"御剑",
+        ActionSlot.Dash=>"身法",ActionSlot.Ultimate=>"爆发",_=>""};
+
     public static string Verb(int id) => id switch {
         0=>"令剑影复斩", 1=>"追斩伤敌", 2=>"在接触点留守锋",
-        3=>"让雷弧传导", 4=>"以追雷锁住弱敌", 5=>"在接触点埋雷",
-        6=>"令敌燃烧", 7=>"把灯火送向伤敌", 8=>"在接触点留下养息灯",
+        3=>"以雷弧传邻敌，无邻敌则击原敌", 4=>"以追雷攻击附近血量比例最低的敌人", 5=>"在接触点埋雷",
+        6=>"令敌燃烧", 7=>"把火种引向附近血量比例最低的敌人", 8=>"在接触点留下养息灯",
         9=>"令雷影相逢时再击一敌",10=>"令影火相逢时留下养息灯",
         11=>"令雷火相逢时震击近敌",12=>"余招威力提高四成；发动消耗两点气血，不致死",_=>""};
     public static string RuleText(int id,ActionSlot slot)
     {
         if (!InkCards.IsCard(id)) return Verb(id);
         var where=slot switch {ActionSlot.Light=>"发剑命中",ActionSlot.Heavy=>"回剑或接斩命中",
-            ActionSlot.Flying=>"游剑改向命中",ActionSlot.Dash=>"身法起步",ActionSlot.Ultimate=>"爆发命中",_=>""};
+            ActionSlot.Flying=>"御剑改向命中",ActionSlot.Dash=>"身法起步",ActionSlot.Ultimate=>"爆发命中",_=>""};
         if(slot==ActionSlot.Dash) return where+"：于脚下"+(InkCards.School(id) switch {
             SwordSchool.ReturnEdge=>"留守锋伏击",SwordSchool.Thunder=>"布雷印拦截追兵",_=>"留下养息火灯"});
-        return where+"："+Verb(id)+(id%3==2 && slot is ActionSlot.Light or ActionSlot.Flying ? "，可钉驻游剑":"");
+        return where+"："+Verb(id)+(id%3==2 && slot is ActionSlot.Light or ActionSlot.Flying ? "；命中钉驻，长按 K / 右键收回":"");
     }
 
     public static string Links(SwordManual m,int id)

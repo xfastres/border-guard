@@ -60,9 +60,22 @@ public partial class InkGame
                 Sim.V12TideWave == 1 && Sim.World.KillCount == 0, "resume uses the same ticket, not a replacement");
             var active = _v12!;
             // Fast-forward the actual run, not a fake ready flag, then use the root scene's UI edges.
+            for(int i=0; i<60*120 && active.Clock.Phase==V12Phase.Fighting && active.Growth.Pending==0; i++)
+                active.Step(1d/60, V12Replay.Act(active,i));
+            Need(active.Clock.Phase==V12Phase.Fighting && active.Growth.Pending>0, "first earned reward not observed during fight");
+            await V12NextProcessFrame();
+            Need(_v12Note.IsVisibleInTree() && _v12Note.Text.Contains("待领") &&
+                _v12Note.Text.Contains("休整") && !active.Growth.Paused, "first earned reward has no nonmodal combat cue");
             for(int i=0; i<60*120 && active.Clock.Phase==V12Phase.Fighting; i++)
                 active.Step(1d/60, V12Replay.Act(active,i));
             Need(active.Clock.CanSave, "normal entry did not earn its first break");
+            await V12NextProcessFrame();
+            V12PushKey(Key.G);
+            await V12NextProcessFrame();
+            Need(active.Growth.Paused && !_v12Note.IsVisibleInTree(), "rest note competes with the open rewards view");
+            V12PushKey(Key.Escape);
+            await V12NextProcessFrame();
+            Need(!active.Growth.Paused && _v12Note.IsVisibleInTree(), "rest note did not return after closing the panel");
             int savedClock = active.Clock.RestTicks;
             V12PushKey(Key.P);
             Need(_v12 is { Practice: true } && !ReferenceEquals(_v12.Sim, active.Sim), "rest trial uses another simulation");
@@ -71,10 +84,22 @@ public partial class InkGame
             for (int i=0; i<240; i++) trial.Step(1d/60, V12Replay.Act(trial,i));
             Need(trial.TrialResult.Issued>1 && trial.Facts.PaidHits>0, "trial never delivered real command or paid hit");
             await V12NextProcessFrame();
+            Need(_v12Note.Text.Contains("不产试印") && _v12Note.Text.Contains("返回休整"),
+                "rest trial obscures the return path or implies a home reward");
             Need(active.Clock.RestTicks == savedClock, "rest clock moved during trial");
             V12PushKey(Key.Escape);
             Need(ReferenceEquals(active,_v12) && _v12!.Clock.RestTicks==savedClock, "return did not restore original break");
             GD.Print("V12 REST TRIAL PASS | earned wave → isolated practice → same live rest clock and ticket");
+            V12PushKey(Key.Enter);
+            for (int i = 0; i < 60 * 120 && active.Clock.Phase == V12Phase.Fighting; i++)
+                active.Step(1d/60, default);
+            Need(active.Clock.Phase == V12Phase.Defeat, "normal resume with no commands did not reproduce defeat");
+            await V12NextProcessFrame();
+            bool found = false;
+            foreach (Node child in _v12MenuBody.GetChildren())
+                if (child is Label copy && copy.Text.Contains("本局带回 6 灵材、4 修为")) found = true;
+            Need(found && _v12Store!.Profile is { Materials:6, Cultivation:4 }, "recap does not explain actual durable first-wave payout");
+            GD.Print("V12 FIRST-PLAY UI PASS | pending cue during battle → single rest cue → recap names actual saved rewards");
             V12EnterHome();
             _v12Home.Leave();
             GD.Print("V12 ENTRY PASS | normal scene home → R → 2 → real J → same-ticket resume, isolated candidate store");

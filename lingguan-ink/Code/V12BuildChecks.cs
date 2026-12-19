@@ -158,6 +158,37 @@ public static class V12BuildChecks
             && V12GrowthService.Choose(draft,special.Sim,9) && book.RankOf(9)==1 && book.EquippedSlot(3)==null
             && draft.Pending==0 && !V12GrowthService.Choose(draft,special.Sim,9),
             "a frozen earned reward stays claimable once after the owned school is shelved");
+        var previewBook=new SwordManual();previewBook.BeginCards(SwordSchool.ReturnEdge);
+        var crossPreview=V12BuildBook.Preview(previewBook,3);
+        Assert(crossPreview.Slot==ActionSlot.Light && crossPreview.Link.Contains("同槽")
+            && crossPreview.Link.Contains("折影") && !crossPreview.InReserve && previewBook.RankOf(3)==0,
+            "reward preview predicts a real adjacent link without granting the card");
+        V12BuildBook.Acquire(previewBook,1);V12BuildBook.Acquire(previewBook,2);
+        var readyPreview=V12BuildBook.Preview(previewBook,1);
+        Assert(readyPreview.Action.Contains("御剑") && readyPreview.Formation.Contains("成阵")
+            && !V12BuildBook.AutoReady(previewBook),"next pursuit copy shows exactly what completes auto");
+        V12BuildBook.Acquire(previewBook,1);V12BuildBook.Acquire(previewBook,5);
+        var pinPreview=V12BuildBook.Preview(previewBook,5,ActionSlot.Light);
+        Assert(pinPreview.Action.Contains("长按") && pinPreview.Link.Contains("同槽"),
+            "a guard moved to launch previews paid adjacency and long recall");
+        var lostPreview=V12BuildBook.Preview(previewBook,1,ActionSlot.Dash);
+        Assert(lostPreview.Link.Contains("不续接") && lostPreview.Formation.Contains("停转"),
+            "a dash trade-off never advertises a false nearby-strike link or hides loss of automation");
+
+        var reserveBook=new SwordManual();reserveBook.BeginCards(SwordSchool.ReturnEdge);
+        foreach(int id in new[]{1,2,3,5})
+        { V12BuildBook.Acquire(reserveBook,id);reserveBook.MoveCard(id,ActionSlot.Light); }
+        Assert(reserveBook.EquippedCards(ActionSlot.Light).Count==5,"fixture full launch page");
+        var overflowPreview=V12BuildBook.Preview(reserveBook,6);
+        Assert(overflowPreview.InReserve && overflowPreview.Action.Contains("已满") &&
+            overflowPreview.Link.Contains("不触发") && reserveBook.RankOf(6)==0,
+            "new card goes to reserve when its actual default page is already full");
+        V12BuildBook.Acquire(reserveBook,6);
+        Assert(reserveBook.EquippedSlot(6)==null && V12BuildBook.Preview(reserveBook,6).InReserve,
+            "duplicate in reserve stays off the live actions even if rank advances");
+        var crossSlot=V12BuildBook.Preview(reserveBook,7);
+        Assert(crossSlot.Link.Contains("1.2 秒") && !crossSlot.Link.Contains("同槽"),
+            "cross-slot preview is conditional on recent nearby real sword hits");
         return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical";
     }
 }

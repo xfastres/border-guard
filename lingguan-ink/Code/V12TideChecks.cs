@@ -94,6 +94,7 @@ internal static class V12TideChecks
         special.V12TideWitnessHit(b,b.MaxHp+1000); special.World.Victory=false; // root exclusively owns terminal promotion
         Require(special.V12TideAfterStep(),"terminal depends on pre-set global victory"); Frame(special);
         Require(special.V12TideSafe && special.World.ActiveBoss==null && special.V12TidePending==0 && special.World.EnemyShots.Count==0,"lethal opener left live danger");
+        VerifyTideTransitions();
         VerifyObjectiveLandmark();
         VerifyStatusProjection();
         VerifyQualifiedTides();
@@ -186,6 +187,63 @@ internal static class V12TideChecks
         s.World.Hero.Pos=at;
         Require(s.V12TideStatus.EndsWith("F 鸣烽诱旗",StringComparison.Ordinal),"beacon reach prompt was delayed");
         Require(s.V12TideInteract() && !s.V12TideStatus.Contains("鸣烽诱旗",StringComparison.Ordinal),"stale prompt after activation");
+    }
+
+    static void VerifyTideTransitions()
+    {
+        var s=new CombatSimulation{VisibleHalf=new(800,450)};s.V12TideBegin(97,8);
+        for(int group=0;group<2;group++)
+        {
+            int wait=800;
+            while(s.V12TidePending==0 && --wait>0)Frame(s);
+            Require(wait>0,"late pressure fixture did not announce its pack");
+            while(s.V12TidePending>0 && --wait>0)Frame(s);
+            Require(wait>0 && s.World.Enemies.Count>=3,"late pressure fixture did not finish pack entry");
+            if(group==0)FellAll(s);
+        }
+        Frame(s);
+        Require(s.V12TidePending==0,"next pack announced while previous wave still crowded");
+        foreach(var e in s.World.Enemies.Skip(2).ToArray())s.V12TideWitnessHit(e,999999);
+        var tails=s.World.Enemies.Where(e=>!e.Dead).ToArray();
+        Require(tails.Length==2,"fixture must retain two actual living enemies");
+        tails[0].Pos=Vector2.Right*3000;tails[1].Pos=Vector2.Left*3000;
+        Frame(s);
+        Require(s.V12TidePending==0,"unseen remnants should not accelerate the next warning");
+        tails[0].Pos=Vector2.Right*100;
+        Frame(s);
+        Require(s.V12TidePending==0,"one remaining foe is not yet visible");
+        tails[1].Pos=Vector2.Left*100;
+        Frame(s);
+        Require(s.V12TidePending>0 && s.V12TideMarch.All(x=>x.Due-x.Start>=45),
+            "visible late pack handoff missing or warning shorter than 45 ticks");
+        Require(!s.V12TideSafe,"announced pack advanced the normal tide early");
+        while(!s.V12TideSafe && s.V12TideWaveTicks<12000)
+        { s.V12TideBeforeStep(); FellAll(s); s.V12TideAfterStep(); }
+        Require(s.V12TideSafe && s.V12TideWaveKills==s.V12TideBudget &&
+            s.V12TideCapture().Retreated==0,"relay must preserve the full ordinary kill receipt");
+
+        var started=V12Run.Begin(new(),97,SwordSchool.Thunder,null);
+        started.Sim.V12TideBegin(97,15);
+        for(int i=0;i<180&&started.Sim.World.ActiveBoss==null;i++)started.Step(1d/60,default);
+        var b=started.Sim.World.ActiveBoss ?? throw new InvalidOperationException("finale did not actually spawn");
+        started.Sim.World.Hero.Pos=b.Pos+Vector2.Right*320;
+        int wind=0;
+        for(int i=1;i<=55;i++)
+        {
+            started.Step(1d/60,default);
+            if(b.TelegraphTimer>0){wind=i;break;}
+        }
+        Require(wind is >=27 and <=45 && b.TelegraphDuration>=.62f && b.ChargeTimer<=0 &&
+                started.Sim.World.EnemyShots.Count==0, "first live boss tell is late/missing or became an immediate unannounced hit");
+
+        var distant=V12Run.Begin(new(),441,SwordSchool.Thunder,null);
+        distant.Sim.V12TideBegin(441,15);
+        for(int i=0;i<180&&distant.Sim.World.ActiveBoss==null;i++)distant.Step(1d/60,default);
+        var f=distant.Sim.World.ActiveBoss ?? throw new InvalidOperationException("distant finale did not actually spawn");
+        distant.Sim.World.Hero.Pos=f.Pos+Vector2.Right*1400;
+        for(int i=0;i<85;i++)distant.Step(1d/60,default);
+        Require(f.TelegraphTimer<=0&&f.ChargeTimer<=0&&distant.Sim.World.EnemyShots.Count==0,
+            "boss began an impossible attack out of range");
     }
 
 }

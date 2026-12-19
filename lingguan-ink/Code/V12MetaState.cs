@@ -20,16 +20,32 @@ public sealed record V12MetaEvidence(int Kills, int PaidHits, int ReturnHits, in
 
 public sealed record V12MetaArtPage(Guid SourceRun,int? Seed,string Rule,string Build);
 public sealed record V12MetaTrial(int Issued, int PaidReturnHits, int PaidSteerHits, int PaidChainHits, Guid Id = default);
+public sealed record V12MetaGain(int Materials,int Cultivation)
+{
+    internal static V12MetaGain Empty { get; }=new(0,0);
+    internal V12MetaGain Plus(V12MetaGain gain) =>
+        new(checked(Materials+gain.Materials),checked(Cultivation+gain.Cultivation));
+    internal bool Sound() => Materials>=0 && Cultivation>=0;
+}
+
+public sealed record V12MetaRecapCopy(string Progress,string Retained,string Discoveries,string Next);
+public sealed record V12MetaBreakthroughStatus(bool SwordPath,int CurrentRealm,int MaximumRealm,int Current,
+    int Required,int WithoutSealRequired,int WithSealRequired,bool HasSeal,bool CanProceed,bool UsesSeal);
+
 public sealed record V12MetaPreparation(int Region, int Realm, string CoreName, SwordSchool? Inscription,
     SwordSchool? Support, int RevisitBonus, string? ResearchedRule);
 public sealed record V12MetaCheckpoint(Guid Id, int Seed, SwordSchool Starter, int Wave, int Revision,
     string StateJson, V12MetaEvidence Facts)
 {
     public string[] NewDiscoveries { get; init; }=[];
+    public V12MetaGain? BankedGain { get; init; }
 }
 public sealed record V12MetaRecap(Guid Id, int? Seed, SwordSchool? Starter, bool Won, int Waves,
     V12MetaEvidence Facts, string BuildSummary, string PendingEvolution, string[] NewDiscoveries,
-    DateTimeOffset EndedUtc);
+    DateTimeOffset EndedUtc)
+{
+    public V12MetaGain? RetainedGain { get; init; }
+}
 
 public sealed class V12MetaProfile
 {

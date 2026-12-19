@@ -166,6 +166,9 @@ public sealed partial class CombatSimulation
             if(alive+next.Amount<=_v12Plan.Capacity)
             {
                 if(alive==0) _v12Next=Math.Min(_v12Next,V12TideWaveTicks+24);
+                else if(alive is 1 or 2 && _v12Next>V12TideWaveTicks &&
+                    _v12Plan.CanRelay(next.Group) && V12TideTailVisible())
+                    _v12Next=V12TideWaveTicks;
                 if(V12TideWaveTicks>=_v12Next)
                 { if(next.Standard)_v12StandardPromised=true; V12TideTell(next);_v12Group++;_v12Next=V12TideWaveTicks+_v12Plan.GapTicks(_v12Group); }
             }
@@ -186,6 +189,22 @@ public sealed partial class CombatSimulation
                 boss.AttackCooldown=1.2f;boss.Vel=boss.KnockbackVel=Vector2.Zero;
             }
         }
+    }
+
+    private bool V12TideTailVisible()
+    {
+        // Called only after every entrant in the previous group has landed.
+        // Favor the active screen, not an offscreen straggler that still counts for victory.
+        var half=VisibleHalf.X>2 && VisibleHalf.Y>2?VisibleHalf:new Vector2(640,360);
+        const float margin=22f;
+        var center=World.CameraPos;
+        foreach(var enemy in World.Enemies)
+        {
+            if(enemy.Dead)continue;
+            var offset=enemy.Pos-center;
+            if(Math.Abs(offset.X)>half.X-margin || Math.Abs(offset.Y)>half.Y-margin)return false;
+        }
+        return true;
     }
 
     private void V12TideTell(V12TideOrder order)
@@ -243,11 +262,16 @@ public sealed partial class CombatSimulation
             SpawnBoss(m.Body);
             _v12Objective=World.ActiveBoss;
             _v12Armor=180f+24f*region; // finite pool; overflow still reaches HP in this hit
-            if(region>0 && _v12Objective is { } general)
+            if(_v12Objective is { } general)
             {
-                general.Hp=general.MaxHp*=1f+.14f*region;
-                general.Speed*=1f+.06f*region;
-                general.AttackCooldown/=1f+.08f*region;
+                // Retain the actual radius test, RNG choice and full windup in shared AI.
+                // This is spawn recovery only; even a first-frame kill remains legitimate.
+                general.AttackCooldown=.55f/(1f+.08f*region);
+                if(region>0)
+                {
+                    general.Hp=general.MaxHp*=1f+.14f*region;
+                    general.Speed*=1f+.06f*region;
+                }
             }
         }
         else

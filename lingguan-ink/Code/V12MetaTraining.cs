@@ -66,40 +66,52 @@ public sealed partial class V12MetaStore
         p.Studied=Union(p.Studied,[discoveryId]);p.Insight=checked(p.Insight+2);return true;
     });
 
+    public const int TrialLaunchesRequired=2,TrialReturnHitsRequired=1,TrialFollowupHitsRequired=1;
+    public static bool IsTrialQualified(V12MetaTrial? trial) =>
+        trial is {Issued:>=TrialLaunchesRequired,PaidReturnHits:>=TrialReturnHitsRequired} && trial.Id!=Guid.Empty &&
+        (trial.PaidSteerHits>=TrialFollowupHitsRequired || trial.PaidChainHits>=TrialFollowupHitsRequired);
     public bool RecordTrial(V12MetaTrial trial) => AtHome(p=>{
         if (p.Facilities["arena"]==0)return Reject("演武场未开放");
-        if (trial==null || trial.Id==Guid.Empty || trial.Issued<2 || trial.PaidReturnHits<1 ||
-            (trial.PaidSteerHits<1 && trial.PaidChainHits<1))return Reject("未得试印：至少两次出令；以回剑命中，再以改向或联动命中");
+        if (!IsTrialQualified(trial))return Reject("未得试印：至少两次发剑；以回剑命中，再以改向或联动命中");
         if(p.AcceptedTrialIds.Contains(trial.Id))return Reject("这场演武已受理，重试请重新入场");
         if(p.TrialSeal!=0)return Reject("已持试印，可前往闭关室使用");
         if(p.AcceptedTrialIds.Length>=32)return Reject("本期试炼已完成");
         p.AcceptedTrialIds=p.AcceptedTrialIds.Append(trial.Id).ToArray();
         p.TrialSeal=1;p.ClosedTrialCount=checked(p.ClosedTrialCount+1);return true;
     });
+    private const int RealmLimit=3;
     private static int CultNeed(int rank)=>8+rank*8;
     private static int SwordNeed(int rank)=>1+rank;
+    public V12MetaBreakthroughStatus GetBreakthroughStatus(bool swordPath) =>
+        BreakthroughStatus(Profile,swordPath);
+    private static V12MetaBreakthroughStatus BreakthroughStatus(V12MetaProfile profile,bool swordPath)
+    {
+        int realm=swordPath?profile.SwordRealm:profile.CultivationRealm;
+        int current=swordPath?profile.Studied.Length:profile.Cultivation;
+        int required=swordPath?SwordNeed(realm):CultNeed(realm);
+        int without=swordPath?required+2:required, with=swordPath?required:(required+1)/2;
+        bool hasSeal=profile.TrialSeal>0;
+        bool canTry=profile.Facilities["retreat"]>0 && realm<RealmLimit;
+        bool usesSeal=canTry && hasSeal && current<without && current>=with;
+        return new(swordPath,realm,RealmLimit,current,required,without,with,hasSeal,
+            canTry&&(current>=without||usesSeal),usesSeal);
+    }
     public string BreakthroughHint(bool swordPath)
     {
-        var p=Profile;
-        if((swordPath?p.SwordRealm:p.CultivationRealm)>=3)return "此路已至本期上限";
-        if(swordPath)return $"剑道：实悟 {p.Studied.Length}/{SwordNeed(p.SwordRealm)} 条；凭演武试印，或多悟两条自行突破";
-        return $"修仙：修为 {p.Cultivation}/{CultNeed(p.CultivationRealm)}，或半数修为加演武试印";
+        var b=GetBreakthroughStatus(swordPath);
+        if(b.CurrentRealm>=b.MaximumRealm)return "此路已至本期上限";
+        if(swordPath)return $"剑道：已研悟 {b.Current} 条；{b.WithSealRequired} 条加试印，或 {b.WithoutSealRequired} 条自行突破";
+        return $"修仙：已有修为 {b.Current}，需 {b.WithoutSealRequired}；或 {b.WithSealRequired} 修为加试印";
     }
     public bool Breakthrough(bool swordPath) => AtHome(p=>{
+        var b=BreakthroughStatus(p,swordPath);
         if(p.Facilities["retreat"]<=0)return Reject("闭关室尚不可用");
-        if(swordPath){
-            if(p.SwordRealm>=3)return Reject("剑道已至本期上限");
-            int need=SwordNeed(p.SwordRealm);
-            bool extra=p.Studied.Length>=need+2;
-            if(p.Studied.Length<need||(!extra&&p.TrialSeal==0))return Reject("剑道试炼未成；已悟剑理保留，可重试");
-            if(!extra)p.TrialSeal=0;
-            p.SwordRealm++;
-        }else{
-            if(p.CultivationRealm>=3)return Reject("修仙已至本期上限");
-            int need=CultNeed(p.CultivationRealm);
-            if(p.Cultivation>=need)p.Cultivation-=need;
-            else if(p.TrialSeal>0 && p.Cultivation>=(need+1)/2){p.Cultivation-=(need+1)/2;p.TrialSeal=0;}
-            else return Reject("修为或试印不足；保留全部积累");
+        if(b.CurrentRealm>=b.MaximumRealm)return Reject(swordPath?"剑道已至本期上限":"修仙已至本期上限");
+        if(!b.CanProceed)return Reject(swordPath?"剑道试炼未成；已悟剑理保留，可重试":"修为或试印不足；保留全部积累");
+        if(b.UsesSeal)p.TrialSeal=0;
+        if(swordPath)p.SwordRealm++;
+        else{
+            p.Cultivation-=b.UsesSeal?b.WithSealRequired:b.WithoutSealRequired;
             p.CultivationRealm++;
         }
         return true;

@@ -212,9 +212,58 @@ internal static class V12SwordChecks
                 "equal first entries must tie-break by enemy ID and pin at the boundary, not its center");
         }
     }
+    private static void SwordFeedbackMatchesState()
+    {
+        var s=Field();var a=new Vector2(230,0);var q=new Vector2(0,-230);
+        var initial=s.V12GetSwordFeedback();
+        Must(initial.Hint==V12SwordHint.FirstShot&&initial.Burst==V12BurstStatus.NeedsDeployment&&
+            !s.V12CanBurst&&initial.Intent==42&&initial.Cost==36&&!initial.GuideText.Contains("驻剑"),
+            "initial guide must teach fire, not an unplayable pin, and explain Q at affordable intent");
+        Fire(s,a); var deployed=s.V12GetSwordFeedback();
+        Must(deployed.Hint==V12SwordHint.SteerOrRecall&&deployed.Burst==V12BurstStatus.Ready&&s.V12CanBurst&&
+            deployed==s.V12GetSwordFeedback()&&s.V12Swords.LastActionId==1&&s.World.Hero.Intent==42,
+            "reading the HUD changed weapon state or failed to show deployed abilities");
+        // A tap never shows the hold-specific notice. Explicitly holding with an empty
+        // rack does, and releasing must clear it before the manual reservation expires.
+        Fire(s,a,true);
+        Must(s.V12GetSwordFeedback().Hint==V12SwordHint.EmptyHeld&&s.V12Swords.LastActionId==1,
+            "holding an empty rack failed to explain why manual fire and automatic guidance stop");
+        Beat(s);
+        Must(s.V12GetSwordFeedback().Hint==V12SwordHint.SteerOrRecall,
+            "empty-hold notice outlived the real held input");
+        Fire(s,a,true);
+        s.World.Hero.Intent=23;
+        var shortfall=s.V12GetSwordFeedback();
+        Must(shortfall.Burst==V12BurstStatus.NeedsIntent&&shortfall.BurstSlotText=="23/36"&&!s.V12CanBurst,
+            "deployed Q has a real, concrete low-resource reason, not a percentage");
+        s.World.Hero.Intent=42;
+        Beat(s,new(q,FireHeld:true,BurstPressed:true)); var cooling=s.V12GetSwordFeedback();
+        Must(cooling.Burst==V12BurstStatus.Cooldown&&cooling.CooldownTenths>0&&!s.V12CanBurst&&s.World.Hero.Intent==6,
+            "Q cooldown and cost no longer agree with the dispatcher");
+        Beat(s,new(a,FireHeld:true,RecallPressed:true)); var returning=s.V12GetSwordFeedback();
+        Must(returning.Hint==V12SwordHint.ReturningCatch&&returning.Burst==V12BurstStatus.Returning&&
+            returning.GuideText.Contains("近敌")&&!s.V12CanBurst,
+            "guide must show the catch slash while the blade can actually return");
+        Wait(s,30,new(a,FireHeld:true));
+        Must(s.V12Swords.Catches==1&&s.V12GetSwordFeedback().Hint==V12SwordHint.Rearm&&
+            s.V12GetSwordFeedback().Burst==V12BurstStatus.NeedsDeployment,
+            "refilled depleted hold must tell the player to release before firing");
+        Wait(s,45);s.World.Hero.Intent=55;Fire(s,a);
+        Must(s.V12Swords.Pin(0,new(95,0))&&s.V12GetSwordFeedback().Hint==V12SwordHint.Anchored&&
+            s.V12GetSwordFeedback().GuideText.Contains("长按")&&s.V12CanBurst,
+            "only a real anchored blade may suggest full recall, and pins count for Q");
+        // Returning a second, loose sword does not hide the long-recall direction for a pin.
+        s.V12Swords.SetCapacity(2); Wait(s,9); Fire(s,new(-220,0)); Wait(s,14);
+        Beat(s,new(a,RecallPressed:true));
+        Must(s.V12Swords.Returning==1&&s.V12Swords.Anchored==1&&s.V12GetSwordFeedback().Hint==V12SwordHint.Anchored,
+            "short recall hid the long-recall instruction while a real pin remained");
+        var pinned=s.V12GetSwordFeedback();
+        s.World.LowVfx=true;
+        Must(pinned==s.V12GetSwordFeedback(),"low FX altered the command hint or eligibility");
+    }
     public static string Run()
     {
-        PinUsesFirstBodyEntry();DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
+        SwordFeedbackMatchesState();PinUsesFirstBodyEntry();DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
         Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);
         Must(straight.rear==0&&cross.rear>0,"same recall paid same targets after lateral footwork");
         Must(cross.catchDamage>0,"close catch slash never paid an off-trajectory foe");

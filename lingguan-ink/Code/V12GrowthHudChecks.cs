@@ -46,20 +46,36 @@ internal static class V12GrowthHudChecks
         KeyPress(Key.Escape);await Frame();KeyPress(Key.Tab);await Frame();KeyPress(Key.Escape);await Frame();KeyPress(Key.G);await Frame();
         Need(persisted==1 && pageMoves==5 && g.Paused,
             "development: book and cached pages must shield input without a disk write");
+        var content = h.FindChild("Contents",true,false) as VBoxContainer;
+        var scroll = content?.GetParent() as ScrollContainer;
+        var kicker=h.FindChildren("*","Label",true,false).OfType<Label>()
+            .FirstOrDefault(l=>l.IsVisibleInTree() && l.Text.Contains("休整已停表",StringComparison.Ordinal));
+        Need(scroll!=null && kicker!=null && !scroll.IsAncestorOf(kicker),
+            "reward title and frozen clock scroll away with cards");
+        var headerBefore=kicker!.GetGlobalRect().Position;
+        Need(root.GetVisibleRect().Encloses(kicker.GetGlobalRect()),"the pause banner is clipped off-screen");
         string? startFocus=root.GuiGetFocusOwner()?.Name;
-        Need(startFocus=="Take1","keyboard focus not assigned on reward open");
+        Need(startFocus=="Bank","opening a reward should focus fixed controls, not jump-scroll to accept");
+        var firstTitle=h.FindChildren("*","Label",true,false).OfType<Label>()
+            .First(l=>l.Text==InkCards.Name(g.Offer!.Rows[0]));
+        Need(scroll!.GetGlobalRect().Encloses(firstTitle.GetGlobalRect()),"opening reward hid the first card title");
         KeyPress(Key.Space);await Frame();
         Need(g.Pending==2 && g.Paused && g.Resolved==0,"Space dash activated focused reward");
         KeyPress(Key.Key1,ctrl:true);await Frame();
         Need(g.Pending==2 && g.Paused && g.Resolved==0,"Ctrl+1 consumed an ordinary reward shortcut");
         KeyPress(Key.Tab);await Frame();var next=root.GuiGetFocusOwner();
-        Need(g.Page==V12GrowthPage.Rewards && next!=null && next.Name!="Take1","Tab escaped the modal instead of navigating");
+        Need(g.Page==V12GrowthPage.Rewards && next!=null && next.Name=="Take1","Tab escaped the modal instead of navigating");
         KeyPress(Key.Tab,shift:true);await Frame();
-        Need(root.GuiGetFocusOwner()?.Name=="Take1","Shift+Tab did not reverse focus inside reward modal");
+        Need(root.GuiGetFocusOwner()?.Name=="Bank","Shift+Tab did not reverse focus inside reward modal");
         Button("Details").GrabFocus();
         KeyPress(Key.Enter);await Frame();
-        Need(g.Paused && Button("Details").Text=="收起联动" && root.GuiGetFocusOwner()?.Name=="Details",
+        Need(g.Paused && Button("Details").Text=="收起规则" && root.GuiGetFocusOwner()?.Name=="Details",
             "Enter activation or focus after rebuild failed");
+        var headerAfter=h.FindChildren("*","Label",true,false).OfType<Label>()
+            .First(l=>l.IsVisibleInTree() && l.Text.Contains("休整已停表",StringComparison.Ordinal));
+        Need(headerAfter.GetGlobalRect().Position==headerBefore &&
+             root.GetVisibleRect().Encloses(Button("Bank").GetGlobalRect()),
+            "card scrolling moved the fixed title or its Close control");
         int id=g.Offer!.Rows[0],before=sim.World.Manual.RankOf(id);await Click("Take1");
         Need(g.Pending==1&&!g.Paused&&sim.World.Manual.RankOf(id)==before+1,"click did not acquire selected row");
         KeyPress(Key.G);await Frame();Need(g.Page==V12GrowthPage.Rewards,"shortcut to next separately earned offer");
@@ -72,10 +88,21 @@ internal static class V12GrowthHudChecks
         int priorRank=sim.World.Manual.RankOf(0);await Click("Card0");await Click("DestDash");await Click("Equip");
         Need(sim.World.Manual.EquippedSlot(0)==ActionSlot.Dash,"preview/equip did not change real loadout");
         await Click("Unequip");Need(sim.World.Manual.RankOf(0)==priorRank && sim.World.Manual.EquippedSlot(0)==null,"put into reserve");
+        // Arrange a guard already acquired into its normal recall slot, then test only the
+        // keyboard/mouse preview and not a fabricated attack or automatic socket move.
+        Need(sim.World.Manual.RankOf(5)>0||V12BuildBook.Acquire(sim.World.Manual,5),"guard-preview setup");
+        KeyPress(Key.Escape);await Frame();KeyPress(Key.Tab);await Frame();
+        ActionSlot? oldSlot=sim.World.Manual.EquippedSlot(5);
+        await Click("Card5");await Click("DestLight");
+        Need(oldSlot==ActionSlot.Heavy && sim.World.Manual.EquippedSlot(5)==oldSlot &&
+            h.FindChild("PreviewAction",true,false) is Label hint && hint.IsVisibleInTree() &&
+                hint.Text.Contains("长按 K / 右键收回",StringComparison.Ordinal) &&
+                scroll.GetGlobalRect().Encloses(hint.GetGlobalRect()),
+            "guard move preview hides how to recover a pinned blade or moves the card implicitly");
         var focus=root.GuiGetFocusOwner();
         KeyPress(Key.Tab);await Frame();
         Need(g.Page==V12GrowthPage.Book && root.GuiGetFocusOwner()!=focus,"Tab closed book rather than navigating");
-        KeyPress(Key.Escape);await Frame();Need(!g.Paused,"Esc did not close the book");
+        await Click("CloseBook");Need(!g.Paused,"fixed close button did not close the book");
         GD.Print($"V12 GROWTH HUD CHECKS PASS view={root.GetVisibleRect().Size} actual-choice-rank={sim.World.Manual.RankOf(id)} accepted-actions={persisted}");
         stage.RemoveChild(h);h.Free();
     }

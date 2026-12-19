@@ -204,11 +204,13 @@ public sealed partial class V12MetaStore
            p.History==null || p.History.Count>20 || p.History.Count>p.Runs ||
            p.History.Any(h=>h==null || h.Id==Guid.Empty || (h.Starter.HasValue && !Enum.IsDefined(h.Starter.Value)) || h.Waves is <0 or >256 ||
              h.Facts==null || !h.Facts.Sound() || !BoundText(h.BuildSummary,4096) || !BoundText(h.PendingEvolution,1024) ||
-             !Ids(h.NewDiscoveries,256) || h.EndedUtc==default) || p.History.Select(h=>h.Id).Distinct().Count()!=p.History.Count) return false;
+             !Ids(h.NewDiscoveries,256) || (h.RetainedGain!=null&&!h.RetainedGain.Sound()) || h.EndedUtc==default) || p.History.Select(h=>h.Id).Distinct().Count()!=p.History.Count) return false;
         return a.Active==null || (a.Active.Id!=Guid.Empty && a.Active.Revision>=0 && a.Active.Wave is >=0 and <=256 &&
             a.Active.Revision>=a.Active.Wave && Enum.IsDefined(a.Active.Starter) &&
             a.Active.Facts!=null && a.Active.Facts.Sound() && StateShape(a.Active.StateJson) &&
             Ids(a.Active.NewDiscoveries,256) && !a.Active.NewDiscoveries.Except(p.Discoveries).Any() &&
+            (a.Active.BankedGain==null || (a.Active.BankedGain.Sound() && a.Active.BankedGain.Materials<=p.Materials &&
+                a.Active.BankedGain.Cultivation<=p.Cultivation)) &&
             !p.History.Any(h=>h.Id==a.Active.Id));
     }
 
@@ -231,14 +233,16 @@ public sealed partial class V12MetaStore
             if(w==null||w.Id!=id||w.Revision!=expectedRevision)return Reject("安全点已经变化，请重载");
             if(completedWave<w.Wave || completedWave>w.Wave+1 || !StateShape(stateJson) ||
                 facts==null || !facts.Sound() || !facts.Follows(w.Facts))return Reject("波序、证据或恢复内容不一致");
+            var bank=w.BankedGain??PriorWaveGain(w.Wave);
             if(completedWave>w.Wave) {
-                a.Profile.Materials=checked(a.Profile.Materials+5+Math.Min(completedWave,6));
-                a.Profile.Cultivation=checked(a.Profile.Cultivation+3+Math.Min(completedWave,6));
+                var credit=WaveGain(completedWave);
+                PayGain(a.Profile,credit);
+                bank=bank.Plus(credit);
                 a.Profile.BankedWaves=checked(a.Profile.BankedWaves+1);
             }
             var newThisWave=Discover(facts).Except(a.Profile.Discoveries,StringComparer.Ordinal).ToArray();
             MergeEvidence(a.Profile,w.Facts,facts);
-            a.Active=w with{NewDiscoveries=Union(w.NewDiscoveries,newThisWave),Wave=completedWave,Revision=checked(w.Revision+1),StateJson=stateJson,Facts=facts};
+            a.Active=w with{BankedGain=bank,NewDiscoveries=Union(w.NewDiscoveries,newThisWave),Wave=completedWave,Revision=checked(w.Revision+1),StateJson=stateJson,Facts=facts};
             return true;
         });
     }
@@ -278,12 +282,15 @@ public sealed partial class V12MetaStore
             // A discovery banked at wave-end is not "new again" on the recap.
             var newAtFinish=Discover(facts).Except(p.Discoveries,StringComparer.Ordinal).Distinct().ToArray();
             MergeEvidence(p,w.Facts,facts);
+            var bank=w.BankedGain??PriorWaveGain(w.Wave);
             if(won) {
-                p.Wins=checked(p.Wins+1); p.Materials=checked(p.Materials+8);
-                p.Cultivation=checked(p.Cultivation+6);
+                p.Wins=checked(p.Wins+1);
+                PayGain(p,FinaleGain);
+                bank=bank.Plus(FinaleGain);
             }
             p.Runs=checked(p.Runs+1);
-            p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,completedWaves??w.Wave,facts,buildSummary,pendingEvolution,Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow));
+            p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,completedWaves??w.Wave,facts,buildSummary,pendingEvolution,
+                Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow){RetainedGain=bank});
             if(p.History.Count>20)p.History.RemoveAt(20);
             a.Active=null; return true;
         });

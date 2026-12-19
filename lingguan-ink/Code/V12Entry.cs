@@ -44,9 +44,11 @@ public partial class InkGame
         _v12Pane.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _v12Note = V12MakeLabel("", 15);
         _v12Pane.AddChild(_v12Note);
-        _v12Note.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
-        _v12Note.OffsetLeft = -385; _v12Note.OffsetRight = 385;
-        _v12Note.OffsetTop = 24; _v12Note.OffsetBottom = 60;
+        _v12Note.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        _v12Note.OffsetLeft = 20; _v12Note.OffsetRight = -20;
+        _v12Note.OffsetTop = 104; _v12Note.OffsetBottom = 146;
+        _v12Note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _v12Note.Hide();
         _v12Note.HorizontalAlignment = HorizontalAlignment.Center;
 
         var actions = _v12RestActions = new HBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -125,6 +127,7 @@ public partial class InkGame
         _v12Home.Leave();
         _v12Pane.Show();
         _v12RestActions.Hide();
+        _v12Note.Hide();
         _v12Select = true; _v12EntryError = false; _v12Menu.Show();
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("下山 · 选初始剑式", 27));
@@ -155,6 +158,7 @@ public partial class InkGame
         _v12Home.Leave();
         _v12Select = false; _v12EntryError = true;
         _v12RestActions.Hide();
+        _v12Note.Hide();
         _v12Pane.Show(); _v12Menu.Show();
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("未能进入历练", 25));
@@ -369,24 +373,40 @@ public partial class InkGame
         _v12ReloadButton.Visible = buttons && run.HasSaveConflict;
         _v12NextButton!.Visible = _v12SaveButton!.Visible = _v12TrialButton!.Visible = buttons && !run.HasSaveConflict;
         _v12ChallengeButton!.Visible = buttons && !run.HasSaveConflict && Sim.V12TideCanChallenge;
-        _v12Note.Text = run.Practice ? (_v12SuspendedAtRest == null ? "演武场 · F4 / Esc 返回洞府，不计正式战绩" :
-            "安全期试剑 · F4 / Esc 返回休整 · 停表，不记战绩") :
+        string note = run.Growth.Paused || run.Clock.Phase is V12Phase.Defeat or V12Phase.Victory ? "" :
+            run.Practice ? V12HomeLayer.TrialProgress(run.TrialResult, _v12SuspendedAtRest != null,
+                _v12Store?.Profile.TrialSeal == 1) :
             _v12Store?.WriteProtected == true ? _v12Store.LastWarning :
             run.Clock.CanSave ? (run.Error.Length > 0 ? "安全点尚未保存：" + run.Error :
-                $"休整 {Math.Ceiling(run.Clock.RestTicks / 60d):0}s · G 领奖 ×{run.Growth.Pending} · Tab 剑谱") : "";
+                $"休整 {(run.Clock.RestTicks + 59) / 60}s") :
+            run.Growth.Pending > 0 ? $"剑诀待领 ×{run.Growth.Pending} · 清完这一潮后在休整时领取" : "";
+        if (_v12Note.Text != note) _v12Note.Text = note;
+        _v12Note.Visible = note.Length != 0;
         if (!_v12RecapShown && run.Clock.Phase is V12Phase.Defeat or V12Phase.Victory)
         {
             _v12RecapShown = true;
             _v12Menu.Show();
             V12ClearMenu();
             _v12MenuBody.AddChild(V12MakeLabel(run.Clock.Phase == V12Phase.Victory ? "破关 · 归府" : "剑折 · 归府", 28));
-            _v12MenuBody.AddChild(V12MakeLabel($"斩妖 {run.Facts.Kills} · 掌握 {run.Growth.LevelsGained} · 结成 {run.Growth.Breakthroughs} 次突破", 18));
-            foreach (string text in new[] { run.DescribeBook(), run.EvolutionHint(), run.Discoveries.Length > 0
-                ? "本局实战领悟：" + string.Join("、", run.Discoveries) : "本局暂无新领悟" })
+            if (run.MetaRecapCopy is { } recap)
             {
-                var label = V12MakeLabel(text, 16);
-                label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                _v12MenuBody.AddChild(label);
+                _v12MenuBody.AddChild(V12MakeLabel(recap.Progress, 19));
+                foreach (string text in new[] { recap.Retained, recap.Discoveries, recap.Next })
+                {
+                    if (text.Length == 0) continue;
+                    var copy = V12MakeLabel(text, 16);
+                    copy.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                    _v12MenuBody.AddChild(copy);
+                }
+            }
+            else _v12MenuBody.AddChild(V12MakeLabel($"斩妖 {run.Facts.Kills}", 19));
+            string equipped = run.DescribeBook();
+            if (equipped.Length > 0)
+            {
+                var summary = V12MakeLabel("本局剑谱 · " + equipped, 14);
+                summary.AddThemeColorOverride("font_color", InkUiTheme.MutedInk);
+                summary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                _v12MenuBody.AddChild(summary);
             }
             if (run.Error.Length > 0) _v12MenuBody.AddChild(V12MakeLabel("结算待重试：" + run.Error, 16));
             if (run.HasSaveConflict && run.Error.Length > 0)

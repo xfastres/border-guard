@@ -19,6 +19,7 @@ internal sealed class V12Run
     private readonly Guid _id;
     private readonly bool _practice;
     private readonly Guid _trialId;
+    private V12MetaTrial? _trialResult;
     private int _saveRevision;
     private bool _terminalWritten;
     private bool _terminalLogged, _inscriptionApplied;
@@ -34,7 +35,10 @@ internal sealed class V12Run
     internal bool Practice => _practice;
     internal bool HasSaveConflict => _store != null && (_store.Active is not { } current ||
         current.Id != _id || current.Revision != _saveRevision);
-    internal V12MetaTrial TrialResult => new(_issued, _returns, _steers, _chains, _trialId);
+    internal V12MetaTrial TrialResult => _trialResult is { } result && result.Issued == _issued &&
+        result.PaidReturnHits == _returns && result.PaidSteerHits == _steers && result.PaidChainHits == _chains
+        ? result : _trialResult = new(_issued, _returns, _steers, _chains, _trialId);
+    internal V12MetaRecapCopy? MetaRecapCopy => _store?.RecapCopy(_id);
     internal string[] Discoveries => _store == null ? _rules.Order(StringComparer.Ordinal).ToArray() :
         _store.Profile.History.FirstOrDefault(h => h.Id == _id)?.NewDiscoveries ??
         (_store.Active?.Id == _id ? _store.Active.NewDiscoveries : []);

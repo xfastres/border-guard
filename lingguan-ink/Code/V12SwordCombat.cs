@@ -10,14 +10,14 @@ public sealed partial class CombatSimulation
 {
     public V12SwordRack V12Swords { get; } = new();
     public const float V12BurstCost = 36f;
-    public bool V12CanBurst => _v12BurstLock <= 0 && World.Hero.Intent >= V12BurstCost &&
-        V12Swords.Roaming + V12Swords.Anchored > 0;
+    public bool V12CanBurst => V12BurstAvailability(
+        V12Swords.Roaming+V12Swords.Anchored,V12Swords.Returning,V12Swords.Ready)==V12BurstStatus.Ready;
     public Action<ActionSlot,Vector2,bool,long>? V12SwordAccepted { get; set; }
     public Action<long,ActionSlot,EnemyState,Vector2,bool>? V12SwordPaid { get; set; }
     public Func<ActionSlot,bool>? V12SwordWantsAnchor { get; set; }
     private const float FullRecall=.28f, Cadence=.135f, ManualPriority=.45f, BladeRadius=10;
     private float _v12NextFire, _v12SteerLock, _v12RecallAge, _v12ManualLease, _v12BurstLock;
-    private bool _v12FireArmed, _v12RecallArmed, _v12ContactSound;
+    private bool _v12FireArmed, _v12RecallArmed, _v12ContactSound, _v12FeedbackFireHeld;
     private Vector2 _v12RecallPoint, _v12TapPoint;
     private float _v12TapWindow;
     private readonly List<(float t,int id,EnemyState enemy)> _v12SwordCrossings = new(64);
@@ -25,7 +25,7 @@ public sealed partial class CombatSimulation
     public void V12SwordClearInput()
     {
         _v12FireArmed=_v12RecallArmed=false; _v12RecallAge=_v12TapWindow=0; V12Swords.LongRecallProgress=0;
-        V12Swords.FireLatched=false;
+        V12Swords.FireLatched=false; _v12FeedbackFireHeld=false;
     }
     public void V12SwordReset(int capacity=1)
     {
@@ -41,7 +41,7 @@ public sealed partial class CombatSimulation
     public void V12SwordTick(float dt,V12SwordInput input,V12SwordIntent? auto=null)
     {
         if (!(dt>0) || dt>.1f || World.ManualOpen || World.GameOver || World.Victory) return;
-        _v12ContactSound=false;
+        _v12ContactSound=false; _v12FeedbackFireHeld=input.FireHeld;
         _v12NextFire=Math.Max(0,_v12NextFire-dt);
         _v12SteerLock=Math.Max(0,_v12SteerLock-dt);
         _v12BurstLock=Math.Max(0,_v12BurstLock-dt);

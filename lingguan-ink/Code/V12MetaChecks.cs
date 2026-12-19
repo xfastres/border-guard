@@ -84,6 +84,7 @@ internal static class V12MetaChecks
         BackupAndConcurrency(dir);
         SemanticRecovery(dir);
         StorageEdges(dir);
+        FirstLossCopy(dir);
         OversizedReplica(dir);
         LegacySummaryBounds(dir);
         FinaleWaveAccounting(dir);
@@ -228,6 +229,50 @@ internal static class V12MetaChecks
             store.FinishRun(id,false,noHits,"","",expectedRevision:0,completedWaves:0),
             "loss could add a wave to the terminal entry");
         Need(store.Profile.History[0].Waves==0 && store.Profile.BankedWaves==1,"loss changed earned accounting");
+    }
+
+    private static void FirstLossCopy(string path)
+    {
+        var store=new V12MetaStore(Path.Combine(path,"player-recap"));
+        var no=V12MetaEvidence.Empty;
+        Need(store.BeginRun(97,SwordSchool.Thunder,out var bare) &&
+             store.FinishRun(bare,false,no,"引雷","",expectedRevision:0,completedWaves:0),"first defeat fixture");
+        var fresh=store.RecapCopy(bare);
+        Need(fresh.Progress.Contains("未完成首潮") && fresh.Retained.Contains("没有波末收益") &&
+             fresh.Next.Contains("演武场") && fresh.Next.Contains("修为"),
+            "a first loss doesn't explain earnings or an actionable next step");
+        Need(store.BeginRun(97,SwordSchool.Thunder,out var banked),"banked loss fixture");
+        var hits=no with {PaidHits=6, ReturnHits=3, SteerHits=2, Kills=48};
+        Need(store.SaveSafe(banked,1,0,"{}",hits),"actual fixture wave receipt");
+        var stillNotSettled=store.RecapCopy(banked);
+        Need(stillNotSettled.Progress.Contains("尚未写入") && stillNotSettled.Retained.Contains("6 灵材") &&
+            stillNotSettled.Retained.Contains("4 修为") && !stillNotSettled.Next.Contains("归来"),
+            "pending settlement advertised unsaved progress");
+        Need(store.FinishRun(banked,false,hits,"引雷","",expectedRevision:1,completedWaves:1),"banked defeat fixture");
+        var after=new V12MetaStore(Path.GetDirectoryName(store.SavePath)!);
+        var recap=after.RecapCopy(banked);
+        Need(recap.Progress.Contains("已完成 1 潮") && recap.Retained.Contains("6 灵材") &&
+             recap.Retained.Contains("4 修为") && recap.Discoveries.Contains("回剑穿阵") &&
+             recap.Discoveries.Contains("折锋转向") && !recap.Discoveries.Contains("return-thread") &&
+             recap.Next.Contains("悟道台") && recap.Next.Contains("2 灵材"),"banked defeat copy not grounded in ledger");
+        Need(after.BuildFacility("dao") && after.Study("return-thread"),"study fixture seeded from real rules");
+        var sword=after.GetBreakthroughStatus(true);var cultivation=after.GetBreakthroughStatus(false);
+        Need(sword is {Current:1,WithSealRequired:1,WithoutSealRequired:3,CanProceed:false} &&
+             cultivation is {Current:4,WithSealRequired:4,WithoutSealRequired:8,CanProceed:false},
+            "requirements not reading real sword/cultivation progress");
+        var practice=new V12MetaTrial(2,1,1,0,Guid.NewGuid());
+        Need(V12MetaStore.IsTrialQualified(practice)&&!V12MetaStore.IsTrialQualified(practice with {Id=Guid.Empty}) &&
+             after.RecordTrial(practice) && after.GetBreakthroughStatus(true).UsesSeal &&
+             after.GetBreakthroughStatus(false).UsesSeal,"qualifications diverged from real trial and breakthrough");
+        var next=after.RecapCopy(banked);
+        Need(next.Next.Contains("闭关室"),"earned actual breakthrough missing from suggested next action");
+        Need(after.BeginRun(98,SwordSchool.ReturnEdge,out var early),"early finale fixture");
+        Need(after.SaveSafe(early,1,0,"{}",no)&&after.SaveSafe(early,2,1,"{}",no),"saved before early challenge");
+        var final=no with {Kills=1,BossKills=1};
+        Need(after.FinishRun(early,true,final,"回锋","",expectedRevision:2,completedWaves:3),"early win fixture");
+        var won=after.RecapCopy(early);
+        Need(won.Progress.Contains("已完成 3 潮")&&won.Retained.Contains("21 灵材")&&won.Retained.Contains("15 修为")
+             &&won.Discoveries.Contains("一剑破关"),"early finale included unplayed waves or omitted actual boss credit");
     }
 
     private static void StorageEdges(string dir)

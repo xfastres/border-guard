@@ -20,7 +20,11 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     private Node2D _world=null!;
     private V12HomeAvatar _avatar=null!;
     private readonly Dictionary<string,V12HomeLandmark> _marks=new();
-    private Label _headline=null!,_prompt=null!,_flash=null!,_dialogMsg=null!;
+    private Label _headline=null!,_headerTitle=null!,_prompt=null!,_flash=null!,_dialogMsg=null!;
+    private PanelContainer _header=null!;
+    private VBoxContainer _headerStack=null!;
+    private HBoxContainer _headerRow=null!;
+    private bool _compactHeader;
     private Button _departButton=null!;
     private PanelContainer _panel=null!;
     private VBoxContainer _items=null!;
@@ -40,17 +44,21 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         _world=new Node2D{Name="Court"}; _screen.AddChild(_world); _world.AddChild(new V12HomeGround());
         foreach(var s in V12HomeWalk.Sites){var n=new V12HomeLandmark{Site=s,Position=s.Foot,ZIndex=(int)s.Foot.Y};_world.AddChild(n);_marks.Add(s.Key,n);}
         _avatar=new V12HomeAvatar();_world.AddChild(_avatar);
-        var bar=Box(new("18252b"),new("506258"),8);bar.ZIndex=1000;_screen.AddChild(bar);
-        bar.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);bar.OffsetLeft=18;bar.OffsetRight=-18;bar.OffsetTop=15;bar.OffsetBottom=70;
-        var row=new HBoxContainer();bar.AddChild(row);
-        var title=LabelOf("归山　/　问剑别院",25,Gold);row.AddChild(title);
-        _headline=LabelOf("",18,Paper); _headline.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;_headline.HorizontalAlignment=HorizontalAlignment.Center;row.AddChild(_headline);
-        _departButton=ButtonOf("R　沿用再战",()=>RequestDeparture(true));row.AddChild(_departButton);
+        _header=Box(new("18252b"),new("506258"),8);_header.ZIndex=1000;_screen.AddChild(_header);
+        _header.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        _header.OffsetLeft=18;_header.OffsetRight=-18;_header.OffsetTop=15;_header.OffsetBottom=70;
+        _headerStack=new VBoxContainer();_headerStack.AddThemeConstantOverride("separation",2);_header.AddChild(_headerStack);
+        _headerRow=new HBoxContainer{SizeFlagsVertical=Control.SizeFlags.ExpandFill};_headerStack.AddChild(_headerRow);
+        _headerTitle=LabelOf("归山　/　问剑别院",25,Gold);_headerRow.AddChild(_headerTitle);
+        _headline=LabelOf("",18,Paper);_headline.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;
+        _headline.HorizontalAlignment=HorizontalAlignment.Center;_headerRow.AddChild(_headline);
+        _departButton=ButtonOf("R　沿用再战",()=>RequestDeparture(true));_headerRow.AddChild(_departButton);
         var foot=Box(new("18252b"),new("506258"),8);foot.ZIndex=1000;_screen.AddChild(foot);
         foot.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);foot.OffsetLeft=18;foot.OffsetRight=-18;foot.OffsetTop=-76;foot.OffsetBottom=-12;
         var bottom=new VBoxContainer();bottom.AddThemeConstantOverride("separation",1);foot.AddChild(bottom);
-        _prompt=LabelOf("",19,Paper);_prompt.HorizontalAlignment=HorizontalAlignment.Center;bottom.AddChild(_prompt);
-        _flash=LabelOf("",15,Jade);_flash.HorizontalAlignment=HorizontalAlignment.Center;bottom.AddChild(_flash);
+        foot.GrowVertical=Control.GrowDirection.Begin;
+        _prompt=LabelOf("",19,Paper,true);_prompt.HorizontalAlignment=HorizontalAlignment.Center;bottom.AddChild(_prompt);
+        _flash=LabelOf("",15,Jade,true);_flash.HorizontalAlignment=HorizontalAlignment.Center;bottom.AddChild(_flash);
         _panel=Box(new("1a292f"),new("b19869"),16);_panel.Name="SiteDialog";_panel.ZIndex=1001;_screen.AddChild(_panel);
         var scroll=new ScrollContainer{Name="Details",HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};_panel.AddChild(scroll);
         _items=new VBoxContainer{SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};_items.AddThemeConstantOverride("separation",8);scroll.AddChild(_items);
@@ -84,8 +92,19 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     private void LayoutNow()
     {
         Vector2 v=_screen.Size; if(v.X<1||v.Y<1)return;
-        _world.Scale=Vector2.One*Mathf.Max(.1f,Mathf.Min((v.X-28)/1030f,(v.Y-143)/634f));
-        _world.Position=(v-new Vector2(1020,630)*_world.Scale.X)*.5f +new Vector2(0,-3);
+        bool narrow=v.X<760;
+        if(narrow!=_compactHeader)
+        {
+            _compactHeader=narrow;
+            _header.OffsetBottom=narrow?98:70;
+            _headerTitle.SizeFlagsHorizontal=narrow?Control.SizeFlags.ExpandFill:Control.SizeFlags.Fill;
+            _headline.Reparent(narrow?(Node)_headerStack:_headerRow,false);
+            if(!narrow)_headerRow.MoveChild(_headline,1);
+            _headline.AutowrapMode=narrow?TextServer.AutowrapMode.WordSmart:TextServer.AutowrapMode.Off;
+        }
+        float reserved=narrow?194f:143f;
+        _world.Scale=Vector2.One*Mathf.Max(.1f,Mathf.Min((v.X-28)/1030f,(v.Y-reserved)/634f));
+        _world.Position=(v-new Vector2(1020,630)*_world.Scale.X)*.5f +new Vector2(0,narrow?4:-3);
         Vector2 sz=new(Mathf.Min(570,v.X-36),Mathf.Min(530,v.Y-75)); _panel.Size=sz; _panel.Position=(v-sz)*.5f;
         _last=new Rect2(Vector2.Zero,v);
     }
@@ -103,7 +122,14 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     internal void ReturnFromTrial(V12MetaTrial trial)
     {
         if(_store==null)return;
-        bool ok=_store.RecordTrial(trial); string msg=ok?"试剑有成，所得试印可用于闭关。":_store.LastError;
+        bool ok=_store.RecordTrial(trial);
+        var cultivation=_store.GetBreakthroughStatus(false);
+        var sword=_store.GetBreakthroughStatus(true);
+        string msg=ok
+            ? "取得试印 1 枚。"+(cultivation.CanProceed||sword.CanProceed
+                ? "去闭关室，可立即选择已满足的突破。"
+                : "闭关还需修为或剑理；下山历练，结算后再来。")
+            : _store.LastError;
         // The coordinator normally re-enters before delivering the battle receipt. Direct callers
         // still need to enter after a trial, but an already visible courtyard must retain its walker.
         if(!Active) Enter(_store,_resume);
@@ -273,11 +299,12 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                     AddButton("题名并存谱",()=>Apply(()=>_store.Research(ids[scroll.Selected],name.Text),"已存为个人剑谱。"));
                 }else AddCopy("尚无可题名的实战发现；演武练习不计历练战绩。");break;
             case "arena":
-                AddCopy("左键或 J 至少发剑两次。用右键 / K 收剑，回程要碰到敌人；再用 E 改向或剑诀联动打中一次。按 Esc / F4 返回时发放试印，不计历练击杀。");
+                AddCopy($"左键 / J 发剑 {TrialLaunches} 次。右键 / K 收剑，使回程命中 {TrialReturns} 次；用 E 改向或触发剑诀联动，命中 {TrialFollowups} 次。达成后 Esc / F4 归府领印，不计历练击杀。");
                 AddButton("入场试剑",RequestTrial);break;
             case "retreat":
-                AddCopy(_store.BreakthroughHint(false)); AddButton("尝试修仙突破",()=>Apply(()=>_store.Breakthrough(false),"修仙突破。"));
-                AddCopy(_store.BreakthroughHint(true));AddButton("尝试剑道突破",()=>Apply(()=>_store.Breakthrough(true),"剑道突破。"));
+                AddCopy($"持有试印：{p.TrialSeal}/1。试印只会按所选突破路线消耗。",Jade);
+                AddRetreatTrack(false);
+                AddRetreatTrack(true);
                 AddCopy($"下次出发 · 妖潮阶位 {p.RegionTier}。同一片灵关，修仙突破后可以挑战更强的妖潮。");
                 var tiers=Enumerable.Range(0,Math.Clamp(1+p.CultivationRealm,1,8)).ToArray();
                 var region=List(tiers.Select(i=>i==0?"初阶 · 重访旧域":$"第 {i} 阶 · 进阶妖潮").ToArray(),p.RegionTier);

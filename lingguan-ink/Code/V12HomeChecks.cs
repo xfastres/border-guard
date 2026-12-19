@@ -13,6 +13,12 @@ internal static class V12HomeChecks
     internal static void Run(Node host)
     {
         static void Check(bool ok,string why){if(!ok)throw new InvalidOperationException("home: "+why);}
+        var qualification=new V12MetaTrial(2,1,1,0,Guid.NewGuid());
+        var incomplete=V12HomeLayer.TrialProgress(qualification with {PaidReturnHits=0},false);
+        Check(incomplete.Contains("回剑命中 0/1")&&!incomplete.Contains("领印"),"trial status measures real paid recall, not just input");
+        Check(V12HomeLayer.TrialProgress(qualification,false).Contains("归府领印"),"all paid trial goals expose award");
+        Check(V12HomeLayer.TrialProgress(qualification,true).Contains("不产试印"),"rest trial must not advertise award");
+        Check(V12HomeLayer.TrialProgress(qualification,false,true).Contains("已持印"),"held seal suppresses duplicate award");
         var folder=Directory.CreateTempSubdirectory("lingguan-v12-home-").FullName;
         var layer=new V12HomeLayer();
         try
@@ -78,6 +84,10 @@ internal static class V12HomeChecks
                     case "dao":
                         Press("参悟");Check(meta.Profile.Studied.Length==1,"study");break;
                     case "retreat":
+                        var beforePractice=meta.GetBreakthroughStatus(swordPath:false);
+                        Check(Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.Contains("持有试印：0/1")),"retreat shows current seal");
+                        Check(Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.Contains($"用 1 枚试印需 {beforePractice.WithSealRequired}")),"retreat shows exact alternate threshold");
+                        Check(Scan<Button>(layer).Single(b=>b.Text.StartsWith("尝试修仙")).Disabled!=beforePractice.CanProceed,"button readiness agrees with current rule");
                         Press("尝试修仙");Check(meta.Profile.CultivationRealm==1,"cultivation");break;
                     case "arena":
                         Press("入场试剑");Check(tries==1&&!layer.Active,"request actual trial");

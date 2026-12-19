@@ -39,6 +39,8 @@ public partial class InkHud : CanvasLayer
     private int _shownLevel = int.MinValue, _shownXp = int.MinValue, _shownXpNext = int.MinValue;
     private int _shownCombo = int.MinValue;
     private bool _shownUlt;
+    private V12SwordFeedback? _shownSwordFeedback;
+    private string _shownBurstSlot = "";
     private int _shownRackReady = -1, _shownRackCapacity = -1;
     private string _shownRackText = "";
     private string _shownNext = "", _shownStats = "", _shownHint = "", _shownMode = "";
@@ -67,6 +69,8 @@ public partial class InkHud : CanvasLayer
     public void Bind(CombatSimulation sim)
     {
         _sim = sim;
+        _shownSwordFeedback = null;
+        _shownIntent = _shownLevel = int.MinValue;
         string[] names = sim.V12Enabled ? ["发剑", "收剑", "身法", "御剑", "爆发"] : ["连斩", "重击", "闪避", "飞剑", "绝技"];
         for (int i = 0; i < names.Length; i++) _slotNames[i].Text = names[i];
         Refresh();
@@ -550,16 +554,26 @@ public partial class InkHud : CanvasLayer
 
         float intentPct = Mathf.Clamp(h.Intent / h.MaxIntent, 0f, 1f);
         _intentFill.Size = new Vector2(300f * intentPct, 18f);
-        bool ultReady = _sim.V12Enabled ? _sim.V12CanBurst : h.Intent >= h.MaxIntent;
+        bool v12 = _sim.V12Enabled;
+        var swordFeedback = v12 ? _sim.V12GetSwordFeedback() : default;
+        bool ultReady = v12 ? swordFeedback.Burst == V12BurstStatus.Ready : h.Intent >= h.MaxIntent;
         int intentShown = Mathf.FloorToInt(intentPct * 100f);
         _intentFill.Color = ultReady ? new Color(1.0f, 0.82f, 0.30f, 1f) : SwordManual.SchoolPrimary(w.Manual.Primary(ActionSlot.Light));
-        if (ultReady != _shownUlt || intentShown != _shownIntent)
+
+        if (v12)
+        {
+            if (_shownSwordFeedback != swordFeedback)
+            {
+                _shownSwordFeedback = swordFeedback;
+                _intentText.Text = swordFeedback.BurstDetail;
+                _shownBurstSlot = swordFeedback.BurstSlotText;
+            }
+        }
+        else if (ultReady != _shownUlt || intentShown != _shownIntent)
         {
             _shownUlt = ultReady;
             _shownIntent = intentShown;
-            _intentText.Text = _sim.V12Enabled
-                ? (ultReady ? "剑阵可爆发 · Q 归宗" : $"剑势 {Mathf.FloorToInt(h.Intent)} · 发剑后需 {CombatSimulation.V12BurstCost:0}")
-                : ultReady ? "剑意已满    Q  万剑归宗" : $"剑意 {intentShown}%";
+            _intentText.Text = ultReady ? "剑意已满    Q  万剑归宗" : $"剑意 {intentShown}%";
         }
 
         float xpPct = Mathf.Clamp(h.Xp / Mathf.Max(1f, h.XpToNext), 0f, 1f);
@@ -571,15 +585,16 @@ public partial class InkHud : CanvasLayer
             _shownLevel = h.Level;
             _shownXp = xp;
             _shownXpNext = xpNext;
-            _xpText.Text = $"境界 Lv.{h.Level}  ·  灵魄 {xp} / {xpNext}";
+            _xpText.Text = $"{(v12 ? "本局等级" : "境界")} Lv.{h.Level}  ·  灵魄 {xp} / {xpNext}";
         }
 
         string statsText, hintText, nextText;
         if (_sim.V12Enabled)
         {
             statsText = _sim.Lab ? "演武场 · F4 返回" : _sim.V12TideStatus;
-            hintText = _sim.BuildAutoReady ? "剑阵自运 · 任一出招可接管" : "左键发剑 · E改向 · 右键收剑 / 长按收驻剑";
-            nextText = _sim.BuildAutoHint;
+            hintText = swordFeedback.GuideText;
+            nextText = _sim.Lab ? "" : _sim.BuildAutoReady ? "周天已成 · 出招可接管"
+                : w.Manual.EquippedCardCount > 1 ? _sim.BuildAutoHint : "";
         }
         else
         {
@@ -600,7 +615,7 @@ public partial class InkHud : CanvasLayer
         if (statsText != _shownStats) { _shownStats = statsText; _statsLabel.Text = statsText; }
         if (hintText != _shownHint) { _shownHint = hintText; _hint.Text = hintText; }
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
-        _next.Visible = (_sim.V12Enabled || _sim.Next != null) && !w.ManualOpen;
+        _next.Visible = (v12 ? nextText.Length != 0 : _sim.Next != null) && !w.ManualOpen;
         if (nextText != _shownNext)
         {
             _shownNext = nextText;
@@ -664,7 +679,7 @@ public partial class InkHud : CanvasLayer
                 0 => RackText(_sim.V12Swords),
                 1 => _sim.V12Swords.Anchored > 0 ? "长按全收" : "回剑",
                 3 => _sim.V12Swords.Roaming > 0 ? "可改向" : "无游剑",
-                4 => ultReady ? "就绪" : $"{intentShown}%",
+                4 => _shownBurstSlot,
                 _ => cdRatios[i] <= 0f ? "就绪" : $"{h.DashCooldown:F1}s"
             } : i switch
             {
