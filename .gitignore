@@ -36,3 +36,6 @@ archive/border-guard/tests/artifacts/
 .agents/
 .playwright-mcp/
 .workbuddy/
+
+# 水墨模拟结果与性能记录
+/ink-out/

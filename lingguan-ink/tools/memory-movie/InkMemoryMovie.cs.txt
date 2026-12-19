@@ -1,0 +1,285 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+// Added only to a disposable review copy. No runtime debug command is shipped.
+// It changes the ordinary input stream, not the campaign state: no test mobs,
+// teleports, free cards, invulnerability, XP edits, cooldown edits or time warps.
+public partial class InkGame
+{
+    private enum MemoryHand { Hunt, BackOut, Approach, PickUp, Follow }
+    private const int MemoryMovieSeed = 20261217, MemoryMovieFrames = 900;
+    private const double MemoryMovieStep = 1.0 / 60.0;
+    private bool _memoryMovie, _memoryCleanWindow;
+    private int _memoryLastUlt = -10000, _memoryObservedUlts;
+    private ulong _memoryCameraPrefix = 14695981039346656037UL;
+    private JourneySite _memoryMovieSite;
+    private Vector2 _memoryMoviePoint;
+    private StreamWriter? _memoryWitness;
+    private XpOrb? _memoryPaidOrb;
+    private int _memoryFrame, _memoryPurchaseFrame = -1, _memoryXPCollectFrame = -1;
+    private int _memoryCompassFrames, _memoryOfferFrames, _memorySeenFrames, _memoryChimes, _memoryQAtStart;
+    private float _memoryXpBefore, _memoryBeforeIntent, _memoryAfterIntent, _memoryMaxWidth;
+    private static void MemoryNeed(bool ok, string why)
+    {
+        if (!ok) throw new InvalidOperationException("MEMORY MOVIE: " + why);
+    }
+    private static void MemoryLog(FormattableString line) => GD.Print(line.ToString(CultureInfo.InvariantCulture));
+
+    // Use the same camera-sized target selection for CI and headless evidence.
+    // This is a conservative read radius within the rendered design canvas.
+    private static InputFrame MemoryPilot(CombatSimulation sim, Vector2 site, MemoryHand mode)
+    {
+        var w = sim.World;
+        var h = w.Hero;
+        var j = sim.Journey!;
+        Vector2 seek = site - h.Pos;
+        float siteDistance = seek.Length();
+        EnemyState? nearest = null;
+        float distance = float.PositiveInfinity;
+        Vector2 retreat = Vector2.Zero;
+        foreach (var enemy in w.Enemies)
+        {
+            if (enemy.Dead) continue;
+            var p = enemy.Pos - w.CameraPos;
+            if (Mathf.Abs(p.X) > 640f || Mathf.Abs(p.Y) > 360f) continue;
+            float sq = enemy.Pos.DistanceSquaredTo(h.Pos);
+            if (sq < distance) { distance = sq; nearest = enemy; }
+            if (sq < 185f * 185f && enemy.TelegraphTimer > 0f) retreat += enemy.Pos.DirectionTo(h.Pos);
+        }
+        Vector2 aim = nearest != null ? h.Pos.DirectionTo(nearest.Pos) : h.AimDir;
+        Vector2 tangent = aim.Orthogonal();
+        Vector2 move = nearest == null ? seek.Normalized() :
+            distance > 132f * 132f ? aim :
+            distance < 78f * 78f ? (-aim + tangent * .7f).Normalized() : tangent;
+        switch (mode)
+        {
+            case MemoryHand.Hunt when siteDistance > 320f:
+                move = (seek.Normalized() + .35f * move).Normalized(); break;
+            case MemoryHand.BackOut:
+                move = (-seek.Normalized() + .23f * tangent).Normalized(); break;
+            case MemoryHand.Approach:
+                Vector2 inward = seek.Normalized();
+                move = siteDistance > 87f ? inward :
+                    (inward.Orthogonal() + inward * (siteDistance > 72f ? .46f : -.52f)).Normalized();
+                break;
+            case MemoryHand.PickUp:
+                move = siteDistance > 17f ? seek.Normalized() : Vector2.Zero; break;
+        }
+
+        bool dash = false;
+        if (retreat.LengthSquared() > .2f) { move = retreat.Normalized(); dash = true; }
+        foreach (var danger in sim.JourneyDanger)
+        {
+            int at = danger.Impact - j.Ticks;
+            if (danger.Spent || at < 0 || at > 40 || !danger.Contains(h.Pos)) continue;
+            var side = danger.Axis.Orthogonal();
+            float d = (h.Pos-danger.Center).Dot(side);
+            move = side * (d < 0 ? -1 : 1);
+            dash = at < 18;
+            break;
+        }
+
+        bool heavy = mode != MemoryHand.Approach && mode != MemoryHand.PickUp;
+        bool ult = mode != MemoryHand.PickUp && distance < 290f * 290f && h.Intent >= h.MaxIntent &&
+            h.UltActiveTimer <= 0f && j.Seconds >= 15;
+        return new InputFrame
+        {
+            Move = move, AimDir = aim, LightHeld = distance < 170f * 170f,
+            HeavyPressed = heavy && h.HeavyCooldown <= 0f && distance < 240f * 240f,
+            FlyingPressed = heavy && h.FlyingCooldown <= 0f && distance < 490f * 490f,
+            DashPressed = dash && h.DashCooldown <= 0f, UltPressed = ult
+        };
+    }
+
+    private static float TotalMemoryMovieXp(HeroState hero)
+    {
+        float total = hero.Xp;
+        for (int level = 1; level < hero.Level; level++) total += InkGrowthCurve.CostToNext(level);
+        return total;
+    }
+
+    private void ResolveMemoryMovieDraft(bool saveSand)
+    {
+        var w = _run.World;
+        if (!w.ManualOpen) return;
+        while (_run.GrowthPending > 0)
+        {
+            var offer = _run.GrowthOffer;
+            MemoryNeed(offer is { Rows.Count: > 0 }, "no real draft to resolve");
+            if (saveSand && _run.GrowthShards < 3)
+            {
+                MemoryNeed(_run.SkipGrowth(), "real forfeit did not grant sand");
+                MemoryLog($"MEMORY MOVIE earned={_run.GrowthShards} ticks={_run.Journey!.Ticks} kills={w.KillCount} level={w.Hero.Level} totalXP={TotalMemoryMovieXp(w.Hero):F2}");
+            }
+            else MemoryNeed(_run.AcceptGrowth(offer!.Rows[0]), "failed the ordinary recommended choice");
+        }
+        w.ManualOpen = false;
+    }
+
+    private void PrepareMemoryMovie()
+    {
+        // Match the normal 16:9 design view on both the graphical and headless runner.
+        GetWindow().ContentScaleAspect = Window.ContentScaleAspectEnum.Keep;
+        Vector2 half = GetViewportRect().Size * .5f;
+        _run.BeginGrowthRun(MemoryMovieSeed);
+        _run.VisibleHalf = half;
+        MemoryNeed(_run.ChooseGrowthStarter(SwordSchool.Thunder), "starter selection refused");
+        var w = _run.World;
+        var h = w.Hero;
+        var j = _run.Journey!;
+        _memoryMovieSite = j.Nearest(h.Pos.X, h.Pos.Y);
+        MemoryNeed(_memoryMovieSite.Kind == JourneySiteKind.Memory, "seed no longer starts by a Memory");
+        _memoryMoviePoint = new Vector2(_memoryMovieSite.X, _memoryMovieSite.Y);
+
+        int hiddenFrames = 0;
+        while (!w.GameOver && !w.Victory && hiddenFrames < 100 * 60)
+        {
+            ResolveMemoryMovieDraft(saveSand: true);
+            if (_run.GrowthShards == 3) break;
+            _run.Step(MemoryMovieStep, MemoryPilot(_run, _memoryMoviePoint, MemoryHand.Hunt));
+            w.AudioEvents.Clear(); hiddenFrames++;
+        }
+        MemoryNeed(_run.GrowthShards == 3 && !w.GameOver && !w.Victory && !j.IsClaimed(_memoryMovieSite),
+            "preroll did not earn exactly three sand from ordinary play");
+        // Back out normally to get an honest clear approach from the compass.
+        // The camera has not recorded any frames and no world state is restored.
+        int approach = 0;
+        while (h.Pos.DistanceTo(_memoryMoviePoint) < 233f && approach < 180 && !w.GameOver && !w.Victory)
+        {
+            ResolveMemoryMovieDraft(saveSand: false);
+            _run.Step(MemoryMovieStep, MemoryPilot(_run, _memoryMoviePoint, MemoryHand.BackOut));
+            w.AudioEvents.Clear(); approach++;
+        }
+        MemoryNeed(h.Pos.DistanceTo(_memoryMoviePoint) >= 233f && j.Nearest(h.Pos.X, h.Pos.Y) == _memoryMovieSite,
+            "no natural outside-radius approach was available");
+        string? file = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--ink-memory-witness=", StringComparison.Ordinal));
+        MemoryNeed(file != null, "set a scratch --ink-memory-witness=<absolute file>");
+        string path = file!["--ink-memory-witness=".Length..];
+        MemoryNeed(Path.IsPathFullyQualified(path) && !File.Exists(path), "witness must use a new absolute file");
+        _memoryWitness = new StreamWriter(path);
+        _memoryWitness.WriteLine("frame\tticks\tnear\tmarker\tdistance\tintent\ttotal_xp\tsand\tkills\tclaimed\txp_orb_live\tpaid_frame\thint_width\thint\tintent_hud\txp_hud");
+        _memoryMovie = true;
+        _memoryCleanWindow = OS.GetCmdlineUserArgs().Contains("--ink-memory-clean-window");
+        _memoryObservedUlts = _run.Meter.Casts[(int)HitSource.Ult];
+        MemoryLog($"MEMORY AB variant={(_memoryCleanWindow ? "delayed" : "original")} seed={MemoryMovieSeed}");
+        MemoryLog($"MEMORY MOVIE start seed={MemoryMovieSeed} ticks={j.Ticks} hidden={hiddenFrames + approach} xp={TotalMemoryMovieXp(h):F2} kills={w.KillCount} sand={_run.GrowthShards} siteDistance={h.Pos.DistanceTo(_memoryMoviePoint):F2} viewport={GetViewportRect().Size}");
+    }
+
+    private InputFrame MemoryMovieFrame()
+    {
+        if (++_memoryFrame > MemoryMovieFrames) return default;
+        ResolveMemoryMovieDraft(saveSand: false);
+        var w = _run.World;
+        var h = w.Hero;
+        var j = _run.Journey!;
+        bool near = h.Pos.DistanceSquaredTo(_memoryMoviePoint) <= InkJourney.SiteReach * InkJourney.SiteReach;
+        int nearby = w.Enemies.Count(e => !e.Dead && e.Pos.DistanceSquaredTo(_memoryMoviePoint) <= 90f * 90f);
+        bool safeBeat = !_run.JourneyDanger.Any(m => !m.Spent && m.Contains(h.Pos)) && nearby < 4;
+        // Capture-only scheduling. B gives the last real ultimate's text, drops
+        // and tone time to clear before the normal paid key. Gameplay is unchanged.
+        bool title = w.Callouts.Any(c => c.Text == "万剑归宗");
+        bool clean = _memoryFrame - _memoryLastUlt >= 30 && h.UltActiveTimer <= 0f && w.UltDrops.Count == 0 && !title;
+        if (_memoryPurchaseFrame < 0 && _memoryFrame >= 132 && _memoryOfferFrames >= 60 &&
+            (!_memoryCleanWindow || clean) && near && safeBeat && h.MaxIntent - h.Intent >= 12f && !w.GameOver && !w.Victory)
+        {
+            _memoryBeforeIntent = h.Intent;
+            _memoryXpBefore = TotalMemoryMovieXp(h);
+            int beforeDrops = w.XpOrbs.Count, beforeSand = _run.GrowthShards;
+            using var key = new InputEventKey { Keycode = Key.F, Pressed = true, ShiftPressed = true };
+            _Input(key);
+            MemoryNeed(j.IsClaimed(_memoryMovieSite) && beforeSand == 3 && _run.GrowthShards == 0 && w.XpOrbs.Count == beforeDrops + 1,
+                "real Shift+F failed to make just one paid claim");
+            _memoryPaidOrb = w.XpOrbs[^1]; _memoryAfterIntent = h.Intent;
+            MemoryNeed(_memoryPaidOrb.Value == 12f && Math.Abs(h.Intent - Math.Min(h.MaxIntent, _memoryBeforeIntent + 45f)) < .001f,
+                "paid grant or ordinary XP reward changed");
+            _memoryPurchaseFrame = _memoryFrame;
+            _memoryQAtStart = _run.Meter.Casts[(int)HitSource.Ult];
+            MemoryLog($"MEMORY AB paid frame={_memoryFrame} previousQ={_memoryLastUlt} gap={_memoryFrame - _memoryLastUlt} title={title} ultRemaining={h.UltActiveTimer:F3} drops={w.UltDrops.Count} site={_memoryMoviePoint} camera={w.CameraPos} scale={GetViewportRect().Size}");
+            MemoryLog($"MEMORY MOVIE paid frame={_memoryFrame} ticks={j.Ticks} sand={beforeSand}->{_run.GrowthShards} intent={_memoryBeforeIntent:F2}->{_memoryAfterIntent:F2} xpOrb={_memoryPaidOrb.Value} nearby={nearby}");
+        }
+        return MemoryPilot(_run, _memoryMoviePoint, _memoryPurchaseFrame < 0 ? MemoryHand.Approach :
+            _memoryXPCollectFrame < 0 || _memoryFrame - _memoryPurchaseFrame < 80 ? MemoryHand.PickUp : MemoryHand.Follow);
+    }
+
+    private void HearMemoryMovieFrame()
+    {
+        if (_memoryPurchaseFrame == _memoryFrame && _run.World.AudioEvents.Contains("chime")) _memoryChimes++;
+        int now = _run.Meter.Casts[(int)HitSource.Ult];
+        if (now > _memoryObservedUlts)
+        {
+            _memoryObservedUlts = now;
+            _memoryLastUlt = _memoryFrame;
+            MemoryLog($"MEMORY AB actualQ frame={_memoryFrame} ticks={_run.Journey!.Ticks} paid={_memoryPurchaseFrame > 0}");
+        }
+        if (_memoryFrame <= 162)
+        {
+            var w = _run.World;
+            unchecked
+            {
+                foreach (float axis in new[]{w.CameraPos.X, w.CameraPos.Y, w.Hero.Pos.X, w.Hero.Pos.Y, w.ShakeOffset.X, w.ShakeOffset.Y})
+                    _memoryCameraPrefix = (_memoryCameraPrefix ^ (uint)BitConverter.SingleToInt32Bits(axis)) * 1099511628211UL;
+            }
+            if (_memoryFrame == 162)
+                MemoryLog($"MEMORY AB cameraPrefix={_memoryCameraPrefix:X16} frames=162 camera={w.CameraPos} siteDelta={_memoryMoviePoint-w.CameraPos}");
+        }
+    }
+
+    private void ObserveMemoryMovieFrame()
+    {
+        if (_memoryFrame > MemoryMovieFrames) return;
+        var w = _run.World;
+        var h = w.Hero;
+        var j = _run.Journey!;
+        var relative = (_memoryMoviePoint - w.CameraPos - w.ShakeOffset).Abs();
+        var half = GetViewportRect().Size * .5f;
+        bool marker = relative.X < half.X - 70f && relative.Y < half.Y - 70f;
+        float dist = h.Pos.DistanceTo(_memoryMoviePoint), total = TotalMemoryMovieXp(h);
+        var info = _hud.MemoryMovieHud();
+        string hint = info.Hint.Replace('\n', '/').Replace('\t', ' ');
+        bool hasPrice = hint.Contains("F 收拢灵魄", StringComparison.Ordinal) &&
+            hint.Contains("Shift+F", StringComparison.Ordinal) && hint.Contains("砂→剑意", StringComparison.Ordinal);
+        if (_memoryPurchaseFrame < 0 && marker)
+        {
+            if (hasPrice && dist <= InkJourney.SiteReach) _memoryOfferFrames++;
+            if (!hasPrice && dist > InkJourney.SiteReach && hint.Contains("残简", StringComparison.Ordinal)) _memoryCompassFrames++;
+        }
+        if (marker) _memorySeenFrames++;
+        if (hasPrice || (_memoryPurchaseFrame < 0 && marker && hint.Contains("残简", StringComparison.Ordinal)))
+            _memoryMaxWidth = Math.Max(_memoryMaxWidth, info.Width);
+        bool orbLive = _memoryPaidOrb != null && w.XpOrbs.Contains(_memoryPaidOrb);
+        if (_memoryPaidOrb != null && !orbLive && _memoryXPCollectFrame < 0)
+        {
+            MemoryNeed(total >= _memoryXpBefore + 11.999f, "ordinary 12 XP vanished without reaching the character");
+            _memoryXPCollectFrame = _memoryFrame;
+            MemoryLog($"MEMORY MOVIE collected frame={_memoryFrame} ticks={j.Ticks} totalXP={_memoryXpBefore:F2}->{total:F2}");
+        }
+        _memoryWitness!.WriteLine(FormattableString.Invariant(
+            $"{_memoryFrame}\t{j.Ticks}\t{dist <= InkJourney.SiteReach}\t{marker}\t{dist:F2}\t{h.Intent:F2}\t{total:F2}\t{_run.GrowthShards}\t{w.KillCount}\t{j.IsClaimed(_memoryMovieSite)}\t{orbLive}\t{_memoryPurchaseFrame}\t{info.Width:F1}\t{hint}\t{info.Intent}\t{info.Xp}"));
+        if (_memoryFrame != MemoryMovieFrames) return;
+        _memoryWitness.Dispose();
+        _memoryWitness = null;
+        int ult = _run.Meter.Casts[(int)HitSource.Ult] - _memoryQAtStart;
+        bool ok = _memoryPurchaseFrame > 0 && _memoryXPCollectFrame > _memoryPurchaseFrame && _memoryOfferFrames >= 60 &&
+            _memoryCompassFrames >= 10 && _memorySeenFrames >= 100 && _memoryMaxWidth <= 284f && _memoryChimes == 1 &&
+            !w.GameOver && !w.Victory;
+        MemoryLog($"MEMORY MOVIE finish frames={_memoryFrame} pass={ok} compass={_memoryCompassFrames} offer={_memoryOfferFrames} marker={_memorySeenFrames} hintWidth={_memoryMaxWidth:F1}/284 paid={_memoryPurchaseFrame} collected={_memoryXPCollectFrame} chime={_memoryChimes} afterQ={ult} kills={w.KillCount}");
+        MemoryNeed(ok, "required read, on-camera paid trade, XP collection or continuity gate failed");
+    }
+}
+
+public partial class InkHud
+{
+    internal (string Hint, float Width, string Intent, string Xp) MemoryMovieHud()
+    {
+        var font = _hint.GetThemeFont("font");
+        int size = _hint.GetThemeFontSize("font_size");
+        string hint = _hint.IsVisibleInTree() ? _hint.Text : "";
+        float width = hint.Split('\n').Max(line => font.GetStringSize(line, HorizontalAlignment.Left, -1, size).X);
+        return (hint, width, _intentText.Text, _xpText.Text);
+    }
+}

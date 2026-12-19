@@ -1,0 +1,494 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Godot;
+
+namespace LingguanInk;
+
+// Disposable tooling only. Real Main scene/input/time and actual tagged trajectory.
+public sealed partial class CombatSimulation
+{
+    internal bool R15SpentReservation=>_r12ReservedThisCharge;
+}
+public partial class InkGame
+{
+    /* EXACT_MOVIE_HAND */
+    private const int R15Seed=20261217, R15CorridorStart=3301, R15LastOrder=3980;
+    private const string R15ModeKey="INK_R15_ARM";
+    private bool _r15Live,_r15Raster;
+    private string _r15Arm="",_r15Out="",_r15Before="",_r15AimMode="";
+    private int _r15Pivot,_r15Master,_r15Tick,_r15Pending=-1;
+    private InkWindAshLayer _r15Brush=null!;
+    private R15Track _r15Track=null!;
+    private readonly StringBuilder _r15Path=new();
+    private readonly List<int> _r15Pixels=[];
+    private static void R15Need(bool ok,string why){if(!ok)throw new InvalidOperationException(why);}
+    private static string? R15Arg(string name)=>System.Environment.GetEnvironmentVariable(name);
+    private static void R15Log(string key,object row)=>GD.Print("R15_"+key+" "+JsonSerializer.Serialize(row));
+    private static float[] R15Pt(Vector2 p)=>[p.X,p.Y];
+    private static string R15Digest(string raw)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+
+    private static void R15Init(CombatSimulation s,bool low=false)
+    {
+        s.VisibleHalf=new(800,450);
+        s.BeginGrowthRun(R15Seed);
+        R15Need(s.ChooseGrowthStarter(SwordSchool.Thunder),"ordinary first school unavailable");
+        foreach(ActionSlot slot in Enum.GetValues<ActionSlot>())s.SetAutoSkill(slot,false);
+        s.R12HoldEnabled=s.R12ConfirmFourthEnabled=s.R11Wind=true;
+        s.World.LowVfx=low;s.World.ShowNumbers=false;
+    }
+    private static bool R15WindReady(CombatSimulation s)
+    {
+#if R16_PAID_WIND
+        return s.R16PaidWindReady;
+#else
+        return s.R12Held;
+#endif
+    }
+    private static bool R15CanCast(CombatSimulation s,InputFrame hand) =>
+        R15WindReady(s) && s.World.Hero.HeavyCooldown<=0 && !s.World.ManualOpen && s.World.HitstopTimer<=0 &&
+        s.World.Hero.DashTimer<=0 && s.World.HeavyBufferTimer<=0 &&
+        !hand.DashPressed && hand.AimDir.LengthSquared()>.95f;
+
+    private static InputFrame R15Manual(InputFrame hand,int t,bool enablePriorK) => new(){
+        Move=hand.Move, AimDir=hand.AimDir, DashPressed=hand.DashPressed,
+        LightHeld=hand.LightHeld, HeavyPressed=enablePriorK && t<R15CorridorStart && hand.HeavyPressed
+    };
+    private static bool R15PriorK
+    {
+        get {
+#if R16_PAID_WIND
+            return false; // validate fresh pair even if the player never bought any K
+#else
+            return true; // provisional expired-lease case can't be mistaken for freestanding eligibility
+#endif
+        }
+    }
+    private static bool R15InView(CombatWorld w,Vector2 p,float pad=0)
+    {
+        Vector2 d=(p-w.CameraPos).Abs();
+        return p.IsFinite()&&d.X<800-pad&&d.Y<450-pad;
+    }
+    private static bool R15Foot(CombatWorld w)
+    {
+        var pose=ActorPoses.Hero(w.Hero,w.Manual.Primary(ActionSlot.Light));
+        var shadow=pose.Pos+new Vector2(pose.Swing==4?2:0,6);
+        return R15InView(w,pose.Pos,36)&&R15InView(w,pose.LeftFoot,24)&&R15InView(w,pose.RightFoot,24)&&
+               Mathf.Min(shadow.DistanceTo(pose.LeftFoot),shadow.DistanceTo(pose.RightFoot))<25f;
+    }
+
+    private readonly record struct R15Red(int Id,EnemyKind Kind,Vector2 Pos,Vector2 Target,float Seconds)
+    {
+        internal bool StrokeCross(Vector2 a,Vector2 b,out Vector2 x)
+        {
+            bool Segment(Vector2 start,Vector2 end,out Vector2 at)
+            {
+                Vector2 v=b-a,d=end-start;
+                float div=v.Cross(d);
+                at=default;
+                if(Mathf.Abs(div)<.0001f)return false;
+                float t=(start-a).Cross(d)/div,u=(start-a).Cross(v)/div;
+                if(t<0||t>1||u<0||u>1)return false;
+                at=a+v*t;return true;
+            }
+            if(Kind==EnemyKind.Brute)
+            {
+                for(int i=0;i<39;i++)
+                    if(Segment(Pos+Vector2.FromAngle(Mathf.Tau*i/39)*128,Pos+Vector2.FromAngle(Mathf.Tau*(i+1)/39)*128,out x))
+                        return true;
+            }
+            else
+            {
+                var f=(Target-Pos).Normalized();
+                if(f.LengthSquared()>.9f)
+                {
+                    var s=f.Orthogonal()*18;var end=Pos+f*240;
+                    if(Segment(Pos-s,Pos+s,out x)||Segment(Pos+s,end+s,out x)||
+                       Segment(end+s,end-s,out x)||Segment(end-s,Pos-s,out x))return true;
+                }
+            }
+            x=default;return false;
+        }
+
+        internal bool Cross(Vector2 p,float padding=0)
+        {
+            var d=p-Pos;
+            if(Kind==EnemyKind.Brute)return d.LengthSquared()<Mathf.Pow(128+padding,2);
+            var axis=(Target-Pos).Normalized();var f=d.Dot(axis);
+            return axis.LengthSquared()>.9f&&f>=-padding&&f<=240+padding&&Mathf.Abs(d.Dot(axis.Orthogonal()))<=18+padding;
+        }
+    }
+    private static R15Red[] R15Reds(CombatWorld w)=>w.Enemies.Where(e=>!e.Dead&&e.TelegraphTimer>0&&
+        e.Kind is EnemyKind.Charger or EnemyKind.Brute)
+        .Select(e=>new R15Red(e.Id,e.Kind,e.Pos,e.TelegraphTarget,e.TelegraphTimer)).ToArray();
+
+    private static (int Target,Vector2 Aim,int[] Red)? R15ChooseAim(CombatWorld w,InputFrame hand,string mode)
+    {
+        if(mode=="ordinary")return (0,hand.AimDir,[]);
+        var hero=w.Hero.Pos;
+        var reds=R15Reds(w);
+        // One ordinary K aim choice only: choose the nearest real visible enemy inside an actual
+        // active warning while the player's foot is safely outside. No telegraph/clock mutation.
+        foreach(var e in w.Enemies.Where(e=>!e.Dead && R15InView(w,e.Pos,30)&&
+                    e.Pos.DistanceSquaredTo(hero)>=52*52&&e.Pos.DistanceSquaredTo(hero)<=400*400)
+                    .OrderBy(e=>e.Pos.DistanceSquaredTo(hero)).ThenBy(e=>e.Id))
+        {
+            var red=reds.Where(x=>!x.Cross(hero,12)&&x.Cross(e.Pos)).Select(x=>x.Id).ToArray();
+            if(red.Length>0)return (e.Id,(e.Pos-hero).Normalized(),red);
+        }
+        return null;
+    }
+
+    private static void R15Key(CombatSimulation s,InputFrame hand,Vector2 aim) =>
+        s.CaptureEdge(new InputFrame {HeavyPressed=true,Move=hand.Move,AimDir=aim});
+
+    private sealed class R15Track
+    {
+        private Volley? _volley;
+        private Vector2 _first,_last,_axis;
+        private int _previousCasts;
+        private float _previousDamage;
+        internal int Launch=-1,TagStart=-1,Samples,Coexist;
+        internal float Travel=>_last.DistanceTo(_first);
+        internal float Forward=>(_last-_first).Dot(_axis);
+        internal readonly HashSet<int> Living=[],Fatal=[];
+        internal readonly List<int> CrossTicks=[], CenterTicks=[];
+        internal bool Feet=true;
+        internal R15Track(CombatSimulation s)
+        {
+            R15Need(!s.World.Waves.Any(s.R11IsWind),"previous K still has a visible tag at selected next ready");
+            _previousCasts=s.Meter.Casts[(int)HitSource.Heavy];_previousDamage=s.Meter.Damage[(int)HitSource.Heavy];
+            s.R11RealFoot += (id,p,d)=>{if(p.IsFinite()&&d.IsFinite()&&d.Length()>.8f)Living.Add(id);};
+            s.R11FatalFoot += (id,p,d)=>{if(p.IsFinite()&&d.IsFinite()&&d.Length()>.15f)Fatal.Add(id);};
+        }
+
+        internal bool Read(CombatSimulation s,out Vector2? center,out (R15Red Red,Vector2 Point)[] cross)
+        {
+            var w=s.World;int t=s.Journey!.Ticks;
+            center=null;cross=[];
+            if(Launch<0&&s.Meter.Casts[(int)HitSource.Heavy]>_previousCasts)Launch=t;
+            var active=w.Waves.Where(x=>!x.Automatic&&s.R11IsWind(x)).ToArray();
+            if(active.Length==0)return false;
+            R15Need(active.All(p=>p.Volley!=null&&ReferenceEquals(p.Volley,active[0].Volley)),"multiple or unowned tags");
+            _volley??=active[0].Volley;
+            R15Need(ReferenceEquals(_volley,active[0].Volley),"one manual edge produced multiple volleys");
+            var c=active.Aggregate(Vector2.Zero,(acc,p)=>acc+p.Pos)/active.Length;
+            if(TagStart<0)TagStart=t;
+            if(!R15InView(w,c,20))return false;
+            center=c;
+            if(Samples==0){_first=c;_axis=active.Aggregate(Vector2.Zero,(acc,p)=>acc+p.Dir).Normalized();}
+            _last=c;
+            Samples++;
+            var red=R15Reds(w);
+            if(red.Any(x=>R15InView(w,x.Pos)||x.Cross(c)))Coexist++;
+            if(red.Any(x=>x.Cross(c)))CenterTicks.Add(t);
+            var forward=active.Aggregate(Vector2.Zero,(acc,p)=>acc+p.Dir).Normalized();
+            float phase=active.Average(p=>p.Age/p.Duration);
+            float common=active.Min(p=>p.Radius-p.Pos.DistanceTo(c));
+            var actual=new List<(R15Red,Vector2)>();
+            if(common>=35f&&forward.LengthSquared()>.9f)
+            {
+                var plume=InkWindAshLayer.MakeDust(c,forward,common,phase,false);
+                foreach(var warning in red)
+                {
+                    Vector2 pick=default;
+                    float best=.15f; // in the measured body, not merely inside the native polygon bounds
+                    for(int row=-4;row<=4;row++)
+                    for(int axis=0;axis<2;axis++)
+                    {
+                        float u=row*.20f;
+                        var a=axis==0?plume.Point(-1,u):plume.Point(u,-1);
+                        var b=axis==0?plume.Point(1,u):plume.Point(u,1);
+                        if(!warning.StrokeCross(a,b,out var at)||!R15InView(w,at,25))continue;
+                        float alpha=InkWindAshLayer.MaskAlpha(plume.Relative(at),phase);
+                        if(alpha>best){best=alpha;pick=at;}
+                    }
+                    if(pick.IsFinite()&&best>.15f)actual.Add((warning,pick));
+                }
+            }
+            cross=actual.ToArray();
+            if(cross.Length>0)CrossTicks.Add(t);
+            Feet&=R15Foot(w);
+            return true;
+        }
+
+        internal float NewDamage(CombatSimulation s)=>s.Meter.Damage[(int)HitSource.Heavy]-_previousDamage;
+        internal object Summary(CombatSimulation s,int order)=>new{
+            order,launch=Launch,tag_start=TagStart,samples=Samples,travel=Travel,forward=Forward,red_coexist=Coexist,
+            cross_ticks=CrossTicks,centre_inside_ticks=CenterTicks,foot_gate=Feet,prior_heavy=_previousCasts,paid_heavy=NewDamage(s),
+            living_ids=Living.Order().ToArray(),fatal_ids=Fatal.Order().ToArray()
+        };
+    }
+
+    private void R15Expired()
+    {
+        var s=new CombatSimulation();R15Init(s);
+        int j=(int)HitSource.Light;
+        int first=-1,last=-1;
+        var paid=new List<object>();
+        while(s.Journey!.Ticks<3402&&!s.World.GameOver)
+        {
+            var hand=MovieHand(s);int t=s.Journey.Ticks;
+            var before=s.Meter.Damage[j];int casts=s.Meter.Casts[j];
+            s.Step(1d/60d,R15Manual(hand,t,false));s.World.AudioEvents.Clear();
+            var h=s.World.Hero;
+            if(s.R12Held){if(first<0)first=t;last=t;}
+            if(t>=3300&&s.Meter.Casts[j]>casts&&s.Meter.Damage[j]>before)
+                paid.Add(new{t,jstep=h.ComboStep,damage=s.Meter.Damage[j]-before,lease=s.R12Held,wind=R15WindReady(s),
+                    consumed=s.R15SpentReservation,cd=h.HeavyCooldown,combo_alive=h.ComboResetTimer});
+        }
+        R15Log("EXPIRED",new{first,last,manualHeavy=s.Meter.Casts[(int)HitSource.Heavy],paid});
+    }
+
+    private static bool R15Qualifies(R15Track t,CombatSimulation s,int pivot) =>
+        pivot>=R15CorridorStart&&t.CrossTicks.Count>0&&t.Feet&&t.Samples>=5&&t.Travel>=50&&
+        t.Forward>=t.Travel*.9f&&t.NewDamage(s)>0;
+
+    private static void R21CheckDust()
+    {
+        int cases=0,leastFilled=int.MaxValue;
+        float maxFraction=0,minWidth=float.MaxValue,minHeight=float.MaxValue;
+        const int side=35; const float threshold=.15f;
+        foreach(float age in new[]{.02976f,.17857f,.20833f,.44643f,.75f})
+        foreach(float reach in new[]{54f,100f,145f})
+        for(int axis=0;axis<8;axis++)
+        {
+            Vector2 forward=Vector2.FromAngle(Mathf.Tau*axis/8);
+            var normal=InkWindAshLayer.MakeDust(Vector2.Zero,forward,reach,age,false);
+            var low=InkWindAshLayer.MakeDust(Vector2.Zero,forward,reach,age,true);
+            R15Need(normal.Motes==4&&low.Motes==2&&normal==low with{ Motes=4 },
+                "Low loses connected plume/core, or hard motes exceed their bound");
+            foreach(float x in new[]{-1f,1f})
+            foreach(float y in new[]{-1f,1f})
+            {
+                var corner=normal.Point(x,y);
+                R15Need(corner.IsFinite(),"invalid native dust corner");
+                maxFraction=Mathf.Max(maxFraction,corner.Length()/reach);
+                R15Need(InkWindAshLayer.MaskAlpha(new Vector2(x,y),age)==0,"hard edge at native polygon");
+            }
+            bool[,] lit=new bool[side,side],seen=new bool[side,side];
+            var all=new List<Vector2>();(int X,int Y) root=(-1,-1);float strongest=0;
+            for(int iy=0;iy<side;iy++)for(int ix=0;ix<side;ix++)
+            {
+                var q=new Vector2(ix*2f/(side-1)-1f,iy*2f/(side-1)-1f);
+                float alpha=InkWindAshLayer.MaskAlpha(q,age);
+                if(alpha<=threshold)continue;
+                lit[ix,iy]=true;
+                all.Add(normal.Point(q.X,q.Y));
+                if(alpha>strongest){strongest=alpha;root=(ix,iy);}
+            }
+            R15Need(root.X>=0,"dust alpha has no legible connected core");
+            var flood=new Queue<(int X,int Y)>(); int joined=0;
+            void Visit(int x,int y)
+            {
+                if(x<0||x>=side||y<0||y>=side||!lit[x,y]||seen[x,y])return;
+                seen[x,y]=true;flood.Enqueue((x,y));
+            }
+            Visit(root.X,root.Y);
+            while(flood.TryDequeue(out var cell))
+            {
+                joined++;
+                Visit(cell.X-1,cell.Y);Visit(cell.X+1,cell.Y);Visit(cell.X,cell.Y-1);Visit(cell.X,cell.Y+1);
+            }
+            R15Need(joined==all.Count,"soft body separated into independent puffs");
+            leastFilled=Math.Min(leastFilled,joined);
+            minWidth=Mathf.Min(minWidth,all.Max(x=>x.X)-all.Min(x=>x.X));
+            minHeight=Mathf.Min(minHeight,all.Max(x=>x.Y)-all.Min(x=>x.Y));
+            cases++;
+        }
+        R15Need(maxFraction<=.693f&&minWidth>18&&minHeight>19,"dust collapsed or left the safe compact footprint");
+        R15Log("ASH",new{representation="connected soft dust",cases,maxFraction,minWidth,minHeight,leastFilled,
+            normalMotes=4,lowMotes=2,lowCoreIdentical=true,minimumCrossBaseAlpha=.15f});
+    }
+
+    // Every branch replays ordinary input from t0. No entity, clock or HP edits.
+    private void R15Discover()
+    {
+        R21CheckDust();
+        R15Expired();
+        var s=new CombatSimulation();
+        R15Init(s);
+        var slots=new List<int>();
+        var directed=new List<int>();
+        int last=0;
+        while(last<R15LastOrder&&!s.World.GameOver&&!s.World.Victory)
+        {
+            var h=MovieHand(s);last=s.Journey!.Ticks;
+            if(last>=R15CorridorStart&&R15CanCast(s,h))
+            {
+                slots.Add(last);
+                if(R15ChooseAim(s.World,h,"directed")!=null)directed.Add(last);
+            }
+            s.Step(1d/60d,R15Manual(h,last,R15PriorK));s.World.AudioEvents.Clear();
+            R15Need(s.Journey.Ticks==last+1,"natural discovery did not advance a true tick");
+        }
+        R15Log("SLOTS",new{seed=R15Seed,start=R15CorridorStart,end=last,prior_k_input=R15PriorK,
+            ordinary=slots,directed,actual_hp=s.World.Hero.Hp});
+        bool pass=false;
+        foreach(string mode in new[]{"ordinary","directed"})
+        {
+            foreach(int pivot in mode=="ordinary"?slots:directed)
+            {
+                s=new CombatSimulation();R15Init(s);
+                R15Track? track=null;
+                int targetId=0;
+                int[] threatIds=[];
+                while(s.Journey!.Ticks<pivot+46&&!s.World.GameOver&&!s.World.Victory)
+                {
+                    var hand=MovieHand(s);int t=s.Journey.Ticks;
+                    if(t==pivot)
+                    {
+                        var targeting=R15ChooseAim(s.World,hand,mode);
+                        R15Need(R15CanCast(s,hand)&&targeting.HasValue,"chosen direction unavailable on real independent replay");
+                        var chosen=targeting!.Value;
+                        targetId=chosen.Target;threatIds=chosen.Red;
+                        track=new R15Track(s);
+                        R15Key(s,hand,chosen.Aim);
+                    }
+                    s.Step(1d/60d,R15Manual(hand,t,R15PriorK));s.World.AudioEvents.Clear();
+                    track?.Read(s,out _,out _);
+                }
+                R15Need(track!=null,"natural route ended before selected K");
+                var qualifies=R15Qualifies(track!,s,pivot);
+                R15Log("BRANCH",new{mode,target=targetId,target_red=threatIds,pass=qualifies,data=track!.Summary(s,pivot)});
+                if(qualifies){pass=true;break;}
+            }
+            if(pass)break;
+        }
+    }
+
+    private void R15Begin(string[] args)
+    {
+        if(!args.Contains("--ink-r15-combined"))return;
+        _r15Arm=R15Arg(R15ModeKey)??"";
+        if(_r15Arm=="discover"){RunBatch(R15Discover);return;}
+        R15Need(_r15Arm is "normal" or "low" or "bare" or "light","missing replay arm");
+        _r15Raster=R15Arg("INK_R15_MODE")=="raster";
+        _r15AimMode=R15Arg("INK_R15_AIM")??"";
+        R15Need(_r15AimMode is "ordinary" or "directed","studio requires explicit natural-input aim profile");
+        R15Need(_r15Raster==(DisplayServer.GetName()!="headless"),"native/headless parameter mismatch");
+        R15Need(int.TryParse(R15Arg("INK_R15_PIVOT"),out _r15Pivot)&&_r15Pivot>=R15CorridorStart&&_r15Pivot<=R15LastOrder,"run source-only selection first");
+        _r15Out=R15Arg("INK_R15_OUT")??"";
+        R15Need(Directory.Exists(_r15Out)&&!Directory.EnumerateFileSystemEntries(_r15Out).Any(),"fresh stills directory required");
+        // The physical renderer takes an actual 16:9 window; headless uses the same logical game view.
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        var view=GetViewport().GetVisibleRect().Size;
+        R15Need(_danger.GetParent()==this&&_danger.ZIndex==15&&_actors.ZIndex==0&&_vfx.ZIndex==10&&
+            _camera.GetParent()==this&&_camera.IsCurrent()&&view.DistanceTo(new Vector2(1600,900))<.01f,
+            $"real Main scene camera/depth missing: view={view} current={_camera.IsCurrent()} z={_danger.ZIndex}/{_actors.ZIndex}/{_vfx.ZIndex}");
+        _r15Master=AudioServer.GetBusIndex("Master");
+        R15Need(_r15Master>=0,"Master bus not found");
+        AudioServer.SetBusMute(_r15Master,true);
+        R15Init(_run,_r15Arm=="low");
+        _r15Brush=new InkWindAshLayer();
+        _r15Brush.Bind(_run,_run.R11IsWind);AddChild(_r15Brush);_vfx.R11Read=_r15Brush;
+        R15Need(_r15Brush.ZIndex<_actors.ZIndex,"moving brush must not paint over feet or warning");
+        // Matched no-allied-FX/quiet control. Actor contact shadow and incoming red remain visible.
+        _vfx.Visible=_r15Brush.Visible=_r15Arm!="bare";
+        _r15Live=true;
+        while(_run.Journey!.Ticks<_r15Pivot-13)
+        {
+            _run.Step(1d/60d,R15Frame());_run.World.AudioEvents.Clear();
+            R15Need(_run.Journey.Ticks==_r15Tick+1&&!_run.World.GameOver,"before recorded footage: impossible continuity");
+        }
+        _camera.GlobalPosition=_run.World.CameraPos+_run.World.ShakeOffset;
+        if(_r15Raster)RenderingServer.FramePostDraw+=R15Capture;
+    }
+
+    private InputFrame R15Frame()
+    {
+        var hand=MovieHand(_run);_r15Tick=_run.Journey!.Ticks;
+        var w=_run.World;
+        bool order=_r15Tick==_r15Pivot;
+        if(order)
+        {
+            var targeting=R15ChooseAim(w,hand,_r15AimMode);
+            R15Need(R15CanCast(_run,hand)&&targeting.HasValue,"discovery aim branch isn't actually eligible now");
+            var chosen=targeting!.Value;
+            _r15Track=new R15Track(_run);
+            if(_r15Arm!="light")R15Key(_run,hand,chosen.Aim);
+            _r15Before=R15Digest(FormattableString.Invariant($"t={_r15Tick}:h={w.Hero.Pos}:aim={chosen.Aim}:hp={w.Hero.Hp}:")
+                +string.Join(";",w.Enemies.Where(e=>!e.Dead).OrderBy(e=>e.Id).Select(e=>
+                    FormattableString.Invariant($"{e.Id}:{e.Pos}:{e.Hp:R}:{e.TelegraphTimer:R}"))));
+            R15Log("ORDER",new{t=_r15Tick,charge=R15WindReady(_run),autoLease=_run.R12Held,aimMode=_r15AimMode,aim=R15Pt(chosen.Aim),
+                target=chosen.Target,target_red=chosen.Red,combo=w.Hero.ComboStep,hero=R15Pt(w.Hero.Pos),
+                near=w.Enemies.Count(e=>!e.Dead&&e.Pos.DistanceSquaredTo(w.Hero.Pos)<=360*360)});
+        }
+        return R15Manual(hand,_r15Tick,R15PriorK);
+    }
+
+    private void R15PostStep()
+    {
+        var s=_run;var w=s.World;int t=s.Journey!.Ticks;
+        R15Need(t==_r15Tick+1&&!w.GameOver&&!w.ShowNumbers&&AudioServer.IsBusMute(_r15Master)&&
+            _danger.Visible&&_actors.Visible,"inputs, mute or incoming layer drifted");
+        Vector2? center=null;(R15Red Red,Vector2 Point)[] cross=[];
+        bool active=_r15Track!=null&&_r15Track.Read(_run,out center,out cross);
+        var hero=ActorPoses.Hero(w.Hero,w.Manual.Primary(ActionSlot.Light));
+        var shadow=hero.Pos+new Vector2(hero.Swing==4?2:0,6);
+        _r15Path.AppendLine(FormattableString.Invariant($"{t}/{w.Hero.Pos}/{w.Hero.Hp:R}/{w.CameraPos}/{_r15Track?.Launch??-1}/{hero.LeftFoot}/{hero.RightFoot}/{center}/{s.Meter.Total:R}")
+            +string.Join(";",w.Enemies.OrderBy(e=>e.Id).Select(e=>
+             FormattableString.Invariant($"{e.Id}:{e.Pos}:{e.Hp:R}:{e.TelegraphTimer:R}"))));
+        // Preserve the first shared crossing; if the elongated stroke finds another later, capture
+        // that real crossing too. Keep the native upload bounded by omitting the redundant -10 still.
+        bool firstCross=cross.Length>0&&_r15Track!.CrossTicks.Count==1;
+        bool firstExtra=cross.Length>0&&t>_r15Pivot+3&&_r15Track!.CrossTicks.Count(k=>k>_r15Pivot+3)==1;
+
+        bool contiguous=_r15Arm=="normal"&&t>=_r15Pivot&&t<_r15Pivot+20;
+        bool still=t-_r15Pivot is 1 or 6 or 7 or 15;
+        bool lightOnly=_r15Arm=="light"&&t-_r15Pivot is -10 or 0;
+        if(contiguous||(_r15Arm!="normal"&&(still||firstCross||firstExtra||lightOnly)))
+        {
+            R15Log("SHOT",new{t,active,tagged=center.HasValue,center=center is Vector2 c?R15Pt(c):null,
+                hero=R15Pt(hero.Pos),left=R15Pt(hero.LeftFoot),right=R15Pt(hero.RightFoot),shadow=R15Pt(shadow),
+
+                warnings=R15Reds(w).Select(e=>new{id=e.Id,kind=e.Kind.ToString(),pos=R15Pt(e.Pos),aim=R15Pt(e.Target),time=e.Seconds}).ToArray(),
+                crossing=cross.Select(x=>new{id=x.Red.Id,kind=x.Red.Kind.ToString(),pos=R15Pt(x.Red.Pos),aim=R15Pt(x.Red.Target),
+                    time=x.Red.Seconds,at=R15Pt(x.Point)}).ToArray()});
+            if(_r15Raster)
+            {
+                R15Need(_r15Pending<0,"lost true native draw");
+                _r15Pending=t;
+            }
+        }
+        _r15Brush.QueueRedraw();
+        if(t!=_r15Pivot+46)return;
+        R15Need(_r15Pending<0&&_r15Before.Length==64&&(!_r15Raster||_r15Pixels.Count>=4),"missing proof frames");
+        R15Need(_r15Track!=null,"actual input-window launch track missing");
+        if(_r15Arm=="light")R15Need(_r15Track!.Launch<0&&_r15Track.TagStart<0,"false light-only K tag");
+        R15Log("DONE",new{arm=_r15Arm,raster=_r15Raster,mute=AudioServer.IsBusMute(_r15Master),numbers=w.ShowNumbers,
+            path=R15Digest(_r15Path.ToString()),branch_match=_r15Before,pixels=_r15Pixels,data=_r15Track!.Summary(s,_r15Pivot)});
+        if(_r15Raster)RenderingServer.FramePostDraw-=R15Capture;
+        GetTree().Quit();
+    }
+
+    private void R15Capture()
+    {
+        if(_r15Pending<0)return;
+        int t=_r15Pending;_r15Pending=-1;
+        try
+        {
+            var v=GetViewport();
+            R15Need(_run.Journey!.Ticks==t&&_r15Pixels.All(k=>k!=t),"same real drawn frame not present");
+            using var image=v.GetTexture().GetImage();
+            R15Need(!image.IsEmpty()&&image.GetWidth()==1280&&image.GetHeight()==720,"not original 1280x720 pixels");
+            R15Need(image.SavePng(Path.Combine(_r15Out,$"t{t}.png"))==Error.Ok,"real lossless PNG failed");
+            // Texture pixels, not OS/window decorations. The world layer transform is captured verbatim.
+            var raw=_danger.GetGlobalTransformWithCanvas();
+            var final=v.GetFinalTransform()*raw;
+            var fit=new Transform2D(new Vector2(.8f,0),new Vector2(0,.8f),Vector2.Zero)*raw;
+            var center=_camera.GetScreenCenterPosition();
+            var mat=new[]{raw,final,fit}.FirstOrDefault(x=>(x*center).DistanceTo(new Vector2(640,360))<2.5f&&
+                Mathf.Abs(x.X.Length()-.8f)<.01f&&Mathf.Abs(x.Y.Length()-.8f)<.01f);
+            R15Need(mat.X.Length()>.7f,"unconfirmed transform from renderer world to physical pixels");
+            R15Log("RAW",new{t,x=R15Pt(mat.X),y=R15Pt(mat.Y),o=R15Pt(mat.Origin),camera=R15Pt(center),
+                width=image.GetWidth(),height=image.GetHeight()});
+            _r15Pixels.Add(t);
+        }
+        catch(Exception e){GD.PushError(e.ToString());GetTree().Quit(3);}
+    }
+}

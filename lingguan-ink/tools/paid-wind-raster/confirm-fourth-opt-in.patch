@@ -1,0 +1,77 @@
+--- a/lingguan-ink/Code/CombatSimulation.cs
++++ b/lingguan-ink/Code/CombatSimulation.cs
+@@ -711,7 +711,9 @@
+             _ => "slash_edge"
+         });
+ 
+-        if (isFinisher) FinishCombo(automatic);
++        // Preserve formation before damage. Only the conditional assisted K can
++        // wait for confirmation of the second real manual contact, in this tick.
++        bool awaitFollow = isFinisher && FinishCombo(automatic, R12CanAwaitFourth(automatic));
+         float beforeHold = R12HoldEnabled ? Meter.Damage[(int)HitSource.Light] : 0f;
+         int hits = ApplyArcDamage(
+             h.Pos + h.AimDir * 14f,
+@@ -725,6 +727,9 @@
+             automatic: automatic);
+ 
+         if (R12HoldEnabled) R12ObserveLight(automatic, Meter.Damage[(int)HitSource.Light] > beforeHold);
++        if (awaitFollow && AutoHeavy && !R12Held && !World.GameOver && !World.Victory &&
++            h.Hp > 0f && World.Form == null && h.HeavyCooldown <= 0f)
++            ExecuteHeavySlash(true);
+         if (hits > 0) OnInkCast(ActionSlot.Light, swingDir, automatic);
+         if (hits == 0) Meter.LightMisses++;
+         if (hits > 0)
+--- a/lingguan-ink/Code/InkHeavyHoldTrial.cs
++++ b/lingguan-ink/Code/InkHeavyHoldTrial.cs
+@@ -4,6 +4,10 @@
+ {
+     // Diagnostic opt-in. This is not a second cooldown, an extra cast, or a refundable resource.
+     internal bool R12HoldEnabled { get; set; }
++    internal bool R12ConfirmFourthEnabled { get; set; }
++    private bool R12CanAwaitFourth(bool automatic) =>
++        R12ConfirmFourthEnabled && R12HoldEnabled && !automatic && !_r12ReservedThisCharge &&
++        _r12PairUntil > World.ElapsedTime && World.Hero.HeavyCooldown <= 0f;
+     private bool _r12ReservedThisCharge;
+     private float _r12PairUntil, _r12HeldUntil;
+     internal bool R12Held => R12HoldEnabled && !World.GameOver && !World.Victory &&
+@@ -16,8 +20,7 @@
+         _r12ReservedThisCharge = false;
+     }
+ 
+-    // Called after the real Light hit channel settles. In particular it cannot refund
+-    // the same fourth slash's prior automatic heavy follow-through.
++    // Called after the real Light hit channel settles. Never refunds an earlier auto-cast.
+     private void R12ObserveLight(bool automatic, bool paid)
+     {
+         if (automatic || !paid)
+--- a/lingguan-ink/Code/InkTechniques.cs
++++ b/lingguan-ink/Code/InkTechniques.cs
+@@ -359,12 +359,12 @@
+         return target;
+     }
+ 
+-    private void FinishCombo(bool automatic)
++    private bool FinishCombo(bool automatic, bool awaitFollow)
+     {
+         var h = World.Hero;
+         bool directed = World.Manual.CardsActive && !automatic;
+         var target = directed ? FindDirectedFormationTarget(h.Pos, h.AimDir) : FindTarget(580f);
+-        if (target == null) return;
++        if (target == null) return false;
+         if (Next is Technique kind && World.Form == null && _cooldown <= 0f)
+         {
+             if (World.Manual.CardsActive || World.Manual.GetAll(ActionSlot.Flying).Count == 3) _cycle = (_cycle + 1) % 3;
+@@ -388,7 +388,12 @@
+             World.EmitAudio("array");
+             AddCallout(h.Pos + Vector2.Up * 94, Formation.Name(kind), new Color(1f,.9f,.63f), 1.1f);
+         }
+-        if (AutoHeavy && !R12Held && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
++        if (AutoHeavy && !R12Held && World.Form == null && h.HeavyCooldown <= 0f)
++        {
++            if (awaitFollow) return true;
++            ExecuteHeavySlash(true);
++        }
++        return false;
+     }
+ 
+     private static readonly SwordSchool[] Pure = Array.Empty<SwordSchool>();

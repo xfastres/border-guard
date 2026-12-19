@@ -1,0 +1,201 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+namespace LingguanInk;
+
+// Disposable observer: authentic draft/input pilot, renderer, camera, and warnings.
+public partial class InkGame
+{
+    private bool _pxLive,_pxNative,_pxLow,_pxTranscript;
+    private int _pxPivot=-1,_pxPending=-1;
+    private string _pxOut="";
+    private readonly List<int> _pxSaved=[];
+    private readonly StringBuilder _pxPath=new();
+    private readonly HashSet<int> _pxOffsets=[-1,0,1,3,6];
+    private static float[] XP(Vector2 v)=>[v.X,v.Y];
+    private static void XLog(string tag, object data)=>GD.Print("PX_"+tag+" "+JsonSerializer.Serialize(data));
+    private readonly record struct XShot(int Id,string Kind,Vector2 A,Vector2 B,float R);
+    private static IEnumerable<XShot> XThreats(CombatWorld w)
+    {
+        foreach(var e in w.Enemies)
+        {
+            if(e.Dead || e.TelegraphTimer<=0f) continue;
+            var d=(e.TelegraphTarget-e.Pos).Normalized();var p=d.Orthogonal();
+            if(e.Kind==EnemyKind.Brute || (e.Kind==EnemyKind.Boss && e.BossPattern==1))
+            {
+                yield return new(e.Id,"ring",e.Pos,e.Pos,e.Kind==EnemyKind.Brute?128f:195f);
+                continue;
+            }
+            if(e.Kind!=EnemyKind.Charger) continue;
+            var a=e.Pos+p*18; var b=e.Pos-p*18;var c=a+d*240;var f=b+d*240;
+            yield return new(e.Id,"line",a,c,0);yield return new(e.Id,"line",b,f,0);
+            yield return new(e.Id,"line",a,b,0);yield return new(e.Id,"line",c,f,0);
+        }
+    }
+    private static Vector2 XNearest(Vector2 v,XShot t)
+    {
+        if(t.Kind=="ring")return t.A+(v-t.A).Normalized()*t.R;
+        var d=t.B-t.A;
+        return t.A+d*Mathf.Clamp((v-t.A).Dot(d)/Mathf.Max(.001f,d.LengthSquared()),0,1);
+    }
+    private void PixelFxBegin(string[] args)
+    {
+        if(!args.Contains("--ink-pixelfx-qa"))return;
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        _pxOut=System.Environment.GetEnvironmentVariable("INK_PIXEL_QA_OUT")??"";
+        _pxNative=System.Environment.GetEnvironmentVariable("INK_PIXEL_QA_NATIVE")=="1";
+        _pxLow=System.Environment.GetEnvironmentVariable("INK_PIXEL_QA_LOW")=="1";
+        _pxTranscript=System.Environment.GetEnvironmentVariable("INK_PIXEL_QA_TRANSCRIPT")=="1";
+        if(_pxNative!=(DisplayServer.GetName()!="headless"))throw new InvalidOperationException("explicit real framebuffer/trace mismatch");
+        if(_pxNative&&(!Path.IsPathFullyQualified(_pxOut)||!Directory.Exists(_pxOut)))throw new InvalidOperationException("no diagnostic directory");
+        _run.BeginGrowthRun(20261217);
+        if(!_run.ChooseGrowthStarter(SwordSchool.Thunder))throw new InvalidOperationException("starter did not resolve");
+        _run.VisibleHalf=new Vector2(800,450);
+        _run.World.LowVfx=_pxLow;
+        _run.World.ShowNumbers=false;
+        AudioServer.SetBusMute(AudioServer.GetBusIndex("Master"),true);
+        bool guided=int.TryParse(System.Environment.GetEnvironmentVariable("INK_PIXEL_QA_TICK"),out _pxPivot)&&_pxPivot>0;
+        if(!guided)
+        {
+            _pxPivot=-1;
+            if(_pxNative)throw new InvalidOperationException("perform exact-source trace first, then pin its selected tick");
+        }
+        if(guided)
+        {
+            while(_run.Journey!.Ticks<_pxPivot-8)
+            {
+                var before=_run.Journey.Ticks;
+                _run.Step(1f/60f,MovieHand(_run));_run.World.AudioEvents.Clear();
+                if(_run.Journey.Ticks!=before+1||_run.World.GameOver||_run.World.Victory)throw new InvalidOperationException("pinned fight cannot be replayed");
+            }
+            _camera.GlobalPosition=_run.World.CameraPos+_run.World.ShakeOffset;
+        }
+        _pxLive=true;
+        if(_pxNative)RenderingServer.FramePostDraw+=PixelFxRead;
+    }
+    private void PixelFxAfter()
+    {
+        var w=_run.World;int tick=_run.Journey!.Ticks;
+        var warnings=XThreats(w).ToArray();
+        var sparks=w.HitFlashes.Where(f=>f.Age<=.02f&&MathF.Abs(f.Pos.X-w.CameraPos.X)<=700&&MathF.Abs(f.Pos.Y-w.CameraPos.Y)<=375).ToArray();
+        var nearest=(from f in sparks from p in warnings let q=XNearest(f.Pos,p) let d=q.DistanceTo(f.Pos) orderby d select (f,p,q,d)).FirstOrDefault();
+        if(_pxPivot<0&&tick>250&&nearest.f!=null&&nearest.d<13f)
+        {
+            _pxPivot=tick;
+            XLog("PIVOT",new {tick,crit=nearest.f.IsCrit,warning=nearest.p.Id,d=nearest.d,point=XP(nearest.q),hit=XP(nearest.f.Pos)});
+        }
+        static string V(Vector2 p)=>FormattableString.Invariant($"{p.X:R},{p.Y:R}");
+        _pxPath.Append(FormattableString.Invariant($"{tick}:{w.Hero.Hp:R}:{V(w.Hero.Pos)}:{V(w.CameraPos)}:{_run.Meter.Total:R}:{w.KillCount}:"));
+        foreach(var e in w.Enemies.OrderBy(e=>e.Id))
+            _pxPath.Append(FormattableString.Invariant($"{e.Id}:{e.Hp:R}:{V(e.Pos)}:{e.TelegraphTimer:R}:{e.Dead};"));
+        _pxPath.AppendLine();
+        if(_pxPivot>0 && _pxOffsets.Contains(tick-_pxPivot))
+        {
+            XLog("SHOT",new {tick,offset=tick-_pxPivot,hp=w.Hero.Hp,paid=_run.Meter.Total,hero=XP(w.Hero.Pos),camera=XP(w.CameraPos+w.ShakeOffset),
+                flashes=w.HitFlashes.Select(f=>new {p=XP(f.Pos),f.Age,f.Duration,f.Angle,f.IsCrit,f.Size}).ToArray(),
+                warnings=warnings.Select(g=>new {g.Id,g.Kind,a=XP(g.A),b=XP(g.B),g.R}).ToArray()});
+            if(_pxNative)
+            {
+                if(_pxPending>=0)throw new InvalidOperationException("engine did not render requested original frame");
+                _pxPending=tick;
+            }
+        }
+        if((_pxTranscript&&tick>=6200)||(_pxPivot<0&&tick>=5000)||(_pxPivot>0&&!_pxTranscript&&tick>=_pxPivot+8))
+        {
+            if(_pxPivot<0||(_pxNative&&_pxSaved.Count!=_pxOffsets.Count))throw new InvalidOperationException("missing sampled natural paid hit or native stills");
+            XLog("DONE",new {tick,pivot=_pxPivot,low=_pxLow,actualNative=_pxNative,sha=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_pxPath.ToString()))),stills=_pxSaved});
+            if(_pxNative)RenderingServer.FramePostDraw-=PixelFxRead;
+            _pxLive=false;
+            GetTree().Quit();
+        }
+    }
+    private void PixelFxRead()
+    {
+        if(_pxPending<0)return;
+        int t=_pxPending;_pxPending=-1;
+        var vp=GetViewport();
+        using var img=vp.GetTexture().GetImage();
+        if(img.IsEmpty()||img.GetWidth()!=1280||img.GetHeight()!=720||
+            img.SavePng(Path.Combine(_pxOut,$"t{t:D4}.png"))!=Error.Ok)
+            throw new InvalidOperationException("not an original 1280x720 engine framebuffer");
+        var raw=_danger.GetGlobalTransformWithCanvas();
+        var final=vp.GetFinalTransform()*raw;
+        var fit=new Transform2D(new Vector2(.8f,0),new Vector2(0,.8f),Vector2.Zero)*raw;
+        var center=_camera.GetScreenCenterPosition();
+        var m=new[]{raw,final,fit}.FirstOrDefault(x=>(x*center).DistanceTo(new Vector2(640,360))<2.5f&&
+            Mathf.Abs(x.X.Length()-.8f)<.01f&&Mathf.Abs(x.Y.Length()-.8f)<.01f);
+        if(m.X.Length()<.7f)throw new InvalidOperationException("unconfirmed world-to-pixel transform");
+        XLog("RAW",new {t,o=XP(m.Origin),x=XP(m.X),y=XP(m.Y)});
+        _pxSaved.Add(t);
+    }
+    private static InputFrame MovieHand(CombatSimulation sim)
+    {
+        var w=sim.World;var h=w.Hero;var j=sim.Journey!;
+        if(w.GameOver || w.Victory)return default;
+        if(w.ManualOpen)
+        {
+            while(sim.GrowthPending>0)
+            {
+                var rows=sim.GrowthOffer?.Rows??throw new InvalidOperationException("missing draft");
+                if(rows.Count==0){if(!sim.SkipGrowth())throw new InvalidOperationException("bad skip");}
+                else if(!sim.AcceptGrowth(h.Hp<h.MaxHp*.5f&&rows.Contains(102)?102:rows[0]))
+                    throw new InvalidOperationException("bad pick");
+            }
+            w.ManualOpen=false;
+        }
+        EnemyState? nearest=null,chief=null;float dn=float.MaxValue;int near=0;bool danger=false;Vector2 away=default;
+        bool Seen(Vector2 p) {var d=(p-w.CameraPos).Abs();return d.X<=sim.VisibleHalf.X && d.Y<=sim.VisibleHalf.Y;}
+        foreach(var e in w.Enemies)
+        {
+            if(e.Dead)continue;
+            var v=e.Pos-h.Pos;float d=v.LengthSquared(); if(Seen(e.Pos)&&d<dn){dn=d;nearest=e;}
+            if(Seen(e.Pos)&&e.Kind==EnemyKind.Boss)chief=e;
+            if(d<90*90)near++;
+            if(e.TelegraphTimer>0 && d<200*200 && d>1){danger=true;away-=v.Normalized();}
+        }
+        var target=(chief??nearest)?.Pos??(h.Pos+h.AimDir*100);var v0=target-h.Pos;
+        Vector2 aim=v0.Normalized(),tangent=new(-aim.Y,aim.X),move=Vector2.Zero;bool dash=false;
+        if(nearest!=null)move=v0.Length()>132?aim:v0.Length()<78?(-aim+tangent*.7f).Normalized():tangent;
+        else
+        {
+            XpOrb? closest=null;float best=float.MaxValue;
+            foreach(var o in w.XpOrbs){float d=o.Pos.DistanceSquaredTo(h.Pos);if(Seen(o.Pos)&&d<best){best=d;closest=o;}}
+            if(closest!=null)move=(closest.Pos-h.Pos).Normalized();
+        }
+        bool tick=w.HitstopTimer<=0;
+        if(danger&&tick){move=away.LengthSquared()>.1f?away.Normalized():tangent;dash=h.DashCooldown<=0&&h.DashTimer<=0;}
+        if(sim.WardActive && chief!=null)
+        {
+            var flank=chief.Pos-sim.WardFacing*92;if(h.Pos.DistanceSquaredTo(flank)>42*42)move=(flank-h.Pos).Normalized();
+            aim=(chief.Pos-h.Pos).Normalized();
+        }
+        foreach(var hazard in sim.JourneyDanger)
+        {
+            int until=hazard.Impact-j.Ticks;
+            if(hazard.Spent||until<0||until>56||!hazard.Contains(h.Pos))continue;
+            if(hazard.Shape==JourneyStrikeShape.Lane)
+            {
+                var side=hazard.Axis.Orthogonal();float lateral=(h.Pos-hazard.Center).Dot(side);
+                move=side*(Mathf.Abs(lateral)<5?(move.Dot(side)>=0?1:-1):Math.Sign(lateral));
+            }
+            else {var v=h.Pos-hazard.Center;float d=v.Length();move=v.Normalized()*((d-hazard.Width)<(hazard.Length-d)?-1:1);}
+            dash=until<18&&h.DashCooldown<=0&&h.DashTimer<=0;break;
+        }
+        if(sim.JourneyGate is Vector2 gate)
+        {
+            move=(gate-h.Pos).Normalized();
+            if(gate.DistanceSquaredTo(h.Pos)<=95*95)sim.TryJourneyInteract();
+        }
+        bool counter=w.Counter.ReadyUntil>=w.ElapsedTime;
+        return new InputFrame { Move=move,AimDir=aim,DashPressed=dash,LightHeld=dn<172*172 || (sim.WardActive && chief!=null) || counter,
+            LightPressed=counter,HeavyPressed=tick&&h.HeavyCooldown<=0&&dn<240*240,FlyingPressed=tick&&h.FlyingCooldown<=0&&dn<520*520,
+            UltPressed=tick&&h.Intent>=h.MaxIntent&&(near>=3||chief!=null) };
+    }
+
+}

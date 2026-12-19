@@ -1,0 +1,118 @@
+using System;
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+// Review-only; injected into a disposable recording copy, never production.
+public partial class InkGame
+{
+    private bool _draftJournalReview;
+    private Vector2I _desiredDraftSize;
+
+    private void PrepareDraftJournalReview()
+    {
+        string setting = OS.GetEnvironment("INK_DRAFT_REVIEW_SIZE");
+        var axes = setting.Split('x');
+        if (axes.Length != 2 || !int.TryParse(axes[0], out var width) || !int.TryParse(axes[1], out var height))
+            throw new InvalidOperationException("explicit review size required");
+        if (OS.GetEnvironment("XDG_DATA_HOME").Length == 0)
+            throw new InvalidOperationException("set an isolated review profile");
+        _desiredDraftSize = new Vector2I(width, height);
+        if (DisplayServer.GetName() == "headless") GetWindow().Size = _desiredDraftSize;
+        var fresh = Path.Combine(OS.GetUserDataDir(), "draft-journal-review", Guid.NewGuid().ToString("N"));
+        _journal = new InkRunJournal(fresh, CaptureInkBuild);
+        _hud.BindJournal(_journal);
+        _journal.Begin(_run, 97);
+        NeedDraftReview(_journal.ReadState == InkMetaReadState.New && _journal.Profile.Runs == 0, "not a fresh journal");
+        _draftJournalReview = true;
+    }
+
+    private static void NeedDraftReview(bool yes, string message)
+    {
+        if (!yes) throw new InvalidOperationException("DRAFT JOURNAL REVIEW " + message);
+    }
+
+    private T VisibleDraft<T>(Func<T, bool> predicate) where T : Control =>
+        _hud.FindChildren("*","",true,false).OfType<T>().Single(c => c.IsVisibleInTree() && predicate(c));
+
+    private Button DraftJournalLink() => VisibleDraft<Button>(c => c.Text.StartsWith("江湖录", StringComparison.Ordinal));
+    private PanelContainer DraftJournalPane() =>
+        _hud.GetChildren().OfType<PanelContainer>()
+            .Single(c => c.GetChildren().OfType<VBoxContainer>().Any(body =>
+                body.GetChildren().OfType<Label>().Any(label => label.Text == "江湖录")));
+
+    private void SendDraftMouse(Action<InputEventMouseButton> send, Vector2 at)
+    {
+        foreach (bool down in new[] { true, false })
+        {
+            using var e = new InputEventMouseButton
+            {
+                ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at,
+                ButtonMask = down ? MouseButtonMask.Left : (MouseButtonMask)0
+            };
+            send(e);
+        }
+    }
+
+    private void ClickDraft(Button button)
+    {
+        Vector2 at = button.GetGlobalRect().GetCenter();
+        using (var motion = new InputEventMouseMotion { Position = at, GlobalPosition = at })
+            GetViewport().PushInput(motion, true);
+        SendDraftMouse(e => GetViewport().PushInput(e, true), at);
+    }
+
+    private bool ClickDraftReviewReward(int id)
+    {
+        int pending = _run.GrowthPending, rank = _run.World.Manual.RankOf(id);
+        var button = VisibleDraft<Button>(c => c.Name.ToString() == "GrowthChoice1" ||
+            c.Text.StartsWith("1  保底\n", StringComparison.Ordinal));
+        ClickDraft(button);
+        bool accepted = _run.GrowthPending == pending - 1 &&
+            (!InkCards.IsCard(id) || _run.World.Manual.RankOf(id) == rank + 1);
+        NeedDraftReview(accepted, "mouse hit did not select the first real card");
+        GD.Print($"DRAFT JOURNAL REVIEW mousePicked={id} rank={rank}->{_run.World.Manual.RankOf(id)}");
+        return accepted;
+    }
+
+    private void ObserveDraftJournalReview()
+    {
+        int frame = _growthPreview - 1;
+        if (frame == 170)
+        {
+            var offer = _run.GrowthOffer!;
+            var title = VisibleDraft<Label>(l => l.Text.StartsWith("境界突破", StringComparison.Ordinal));
+            var archive = DraftJournalLink();
+            NeedDraftReview(GetWindow().Size == _desiredDraftSize && GetViewport().GetVisibleRect().Size == new Vector2(1600, 900),
+                $"wrong physical or logical size window={GetWindow().Size} view={GetViewport().GetVisibleRect()}");
+            NeedDraftReview(_run.World.KillCount > 0 && _run.World.Hero.Level == 2 && offer.Rows.Count == 3, "draft is not an earned first choice");
+            GD.Print($"DRAFT JOURNAL REVIEW frame=170 viewport={GetWindow().Size} seed=97 kills={_run.World.KillCount} " +
+                $"offer={string.Join(',',offer.Rows)} archive={archive.Size} title={title.Size} archiveInTitle={title.GetParent() is HBoxContainer}");
+            foreach (var pick in _hud.FindChildren("*", "Button", true, false).OfType<Button>().Where(c =>
+                c.IsVisibleInTree() && c.Name.ToString().StartsWith("GrowthChoice", StringComparison.Ordinal)))
+            {
+                var effect = pick.FindChild("DraftEffect", true, false) as Label;
+                if (effect == null) continue;
+                var card = pick.GetGlobalRect();
+                var content = effect.GetGlobalRect();
+                int lines = effect.GetLineCount();
+                NeedDraftReview(card.Encloses(content) && (lines * effect.GetLineHeight() <= effect.Size.Y + 1),
+                    $"effect does not fit {pick.Name}: card={card} effect={content} rows={lines}");
+                GD.Print($"DRAFT JOURNAL REVIEW {pick.Name} card={card.Size} effectHeight={effect.Size.Y:F1} rows={lines} " +
+                    $"effect={effect.Text}");
+            }
+        }
+        if (frame == 185 || frame == 196)
+        {
+            var link = DraftJournalLink();
+            var offer = _run.GrowthOffer;
+            ClickDraft(link);
+            bool requestedOpen = frame == 185;
+            NeedDraftReview(DraftJournalPane().Visible == requestedOpen && ReferenceEquals(offer, _run.GrowthOffer),
+                "archive mouse click obstructed the same pending draft");
+            GD.Print($"DRAFT JOURNAL REVIEW realMouseArchive={(requestedOpen ? "open" : "close")} frame={frame}");
+        }
+    }
+}

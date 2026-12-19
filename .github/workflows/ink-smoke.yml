@@ -1,0 +1,460 @@
+name: Ink prototype · build and smoke
+on:
+  push:
+    branches: [dev]
+    paths: ['lingguan-ink/**', '.github/workflows/ink-smoke.yml']
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Dispatch is available only after this file is on the default branch. Until then, put [ink-balance] or [ink-benchmark] in the commit message.
+        type: choice
+        options: [smoke, balance, benchmark]
+        default: smoke
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event_name == 'push' || inputs.suite == 'smoke'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: lingguan-ink
+      - name: Build with the same Godot editor and NuGet feed as lingguan-linux-repro
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ink-editor"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          timeout 60 "$exe" --headless --path . --quit-after 90 -- --ink-smoke 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi
+          grep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"
+      - name: Prepare the fixed-step video recorder
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-preview]') || contains(github.event.head_commit.message, '[ink-growth-preview]') || contains(github.event.head_commit.message, '[ink-ward-movie]') || contains(github.event.head_commit.message, '[ink-memory-movie]') || contains(github.event.head_commit.message, '[ink-lossless-contact]') || contains(github.event.head_commit.message, '[ink-ward-footprint]') || contains(github.event.head_commit.message, '[ink-f2-raster-trial]'))
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
+      - name: Capture three hands-free encounters at fixed 60 Hz
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/trial.avi" --quit-after 900 -- --ink-preview > "$RUNNER_TEMP/movie.log" 2>&1 || { tail -50 "$RUNNER_TEMP/movie.log"; exit 1; }
+          tail -20 "$RUNNER_TEMP/movie.log"
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/trial.avi" -c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$RUNNER_TEMP/Lingguan-Ink-Three-Arts.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Three-Arts.mp4"
+          if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/movie.log"; then exit 1; fi
+      - name: Save preview with this run
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-preview]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Three-Arts
+          path: ${{ runner.temp }}/Lingguan-Ink-Three-Arts.mp4
+          if-no-files-found: error
+          retention-days: 7
+      - name: Capture starter and reward flow at fixed 60 Hz
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-growth-preview]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/growth.avi" --quit-after 900 -- --ink-growth-preview > "$RUNNER_TEMP/growth.log" 2>&1 || { tail -50 "$RUNNER_TEMP/growth.log"; exit 1; }
+          if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/growth.log"; then tail -50 "$RUNNER_TEMP/growth.log"; exit 1; fi
+          grep 'GROWTH PREVIEW starter=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW earned=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW bank=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW complete=True frame=900' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW refresh=True' "$RUNNER_TEMP/growth.log"
+          grep 'GROWTH PREVIEW choice=True' "$RUNNER_TEMP/growth.log"
+          grep -E 'GROWTH PREVIEW reslot=True.*keyboard=True' "$RUNNER_TEMP/growth.log"
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/growth.avi" -c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$RUNNER_TEMP/Lingguan-Ink-Growth-Fixed-Step.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Growth-Fixed-Step.mp4"
+      - name: Save growth preview with this run
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-growth-preview]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Growth-Fixed-Step
+          path: ${{ runner.temp }}/Lingguan-Ink-Growth-Fixed-Step.mp4
+          if-no-files-found: error
+          retention-days: 7
+      - name: Film an earned final encounter and settlement
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-movie]')
+        working-directory: lingguan-ink
+        env:
+          RECAP_540: ${{ contains(github.event.head_commit.message, '[ink-recap-540]') }}
+        run: |
+          set -euo pipefail
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          scratch="$RUNNER_TEMP/ward-movie-game"
+          mkdir "$scratch"
+          cp -R Code Main.tscn LingguanInk.csproj LingguanInk.sln project.godot NuGet.Config "$scratch/"
+          python3 tools/ward-movie/prepare.py "$scratch"
+          cd "$scratch"
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$RUNNER_TEMP/ward-movie-profile"
+          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' "$exe" --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --write-movie "$RUNNER_TEMP/ward.avi" --quit-after 900 -- --ink-ward-movie > "$RUNNER_TEMP/ward.log" 2>&1 || { tail -50 "$RUNNER_TEMP/ward.log"; exit 1; }
+          if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/ward.log"; then tail -50 "$RUNNER_TEMP/ward.log"; exit 1; fi
+          grep -E 'WARD MOVIE frame=899 win=True' "$RUNNER_TEMP/ward.log"
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/ward.avi" -c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart "$RUNNER_TEMP/Lingguan-Ink-Ward-Fixed-Step.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,r_frame_rate,duration "$RUNNER_TEMP/Lingguan-Ink-Ward-Fixed-Step.mp4"
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/ward.avi" -vf "select='eq(n,849)'" -frames:v 1 "$RUNNER_TEMP/recap-720.png"
+          if [[ "$RECAP_540" == "true" ]]; then
+            # Movie Maker reads the project window defaults before CLI window geometry.
+            # Change only the scratch recorder's window overrides, not its logical viewport.
+            grep -Fxq 'window/size/window_width_override=1280' project.godot
+            grep -Fxq 'window/size/window_height_override=720' project.godot
+            sed -i -e 's|^window/size/window_width_override=1280$|window/size/window_width_override=960|'  -e 's|^window/size/window_height_override=720$|window/size/window_height_override=540|' project.godot
+            grep -E '^window/size/(viewport|window_)' project.godot
+            export XDG_DATA_HOME="$RUNNER_TEMP/ward-movie-540-profile"
+            timeout 400 xvfb-run -a -s '-screen 0 960x540x24' "$exe" --path . --rendering-method gl_compatibility --resolution 960x540 --fixed-fps 60 --write-movie "$RUNNER_TEMP/ward-540.avi" --quit-after 900 -- --ink-ward-movie > "$RUNNER_TEMP/ward-540.log" 2>&1 || { tail -50 "$RUNNER_TEMP/ward-540.log"; exit 1; }
+            if grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/ward-540.log"; then tail -50 "$RUNNER_TEMP/ward-540.log"; exit 1; fi
+            grep -E 'WARD MOVIE frame=899 win=True' "$RUNNER_TEMP/ward-540.log"
+            ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/ward-540.avi" -vf "select='eq(n,849)'" -frames:v 1 "$RUNNER_TEMP/recap-540.png"
+            observed=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$RUNNER_TEMP/recap-540.png")
+            printf 'Recap sample dimensions: %s; required 960,540\n' "$observed"
+            if [[ "$observed" != "960,540" ]]; then
+              tail -25 "$RUNNER_TEMP/ward-540.log"
+              exit 3
+            fi
+          fi
+      - name: Save encounter recording and actual dimensions even when review fails
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-movie]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Ward-Fixed-Step
+          path: |
+            ${{ runner.temp }}/Lingguan-Ink-Ward-Fixed-Step.mp4
+            ${{ runner.temp }}/ward.log
+            ${{ runner.temp }}/recap-720.png
+            ${{ runner.temp }}/recap-540.png
+            ${{ runner.temp }}/ward-540.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Film a Spirit Sand trade using earned in-run resources
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-memory-movie]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          export GODOT_MONO="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export GODOT_FEED="$(dirname "$GODOT_MONO")/GodotSharp/Tools/nupkgs"
+          INK_MEMORY_CLEAN_WINDOW=1 bash tools/memory-movie/run.sh render . "$RUNNER_TEMP/ink-memory"
+      - name: Save verified Spirit Sand recording and controller log
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-memory-movie]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Memory-Fixed-Step
+          path: |
+            ${{ runner.temp }}/ink-memory/Lingguan-Ink-Memory-Fixed-Step.mp4
+            ${{ runner.temp }}/ink-memory/movie.log
+            ${{ runner.temp }}/ink-memory/frames.tsv
+          if-no-files-found: error
+          retention-days: 7
+      - name: Isolate contact relief in same-build lossless frames
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-lossless-contact]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          export GODOT="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export GODOT_FEED="$(dirname "$GODOT")/GodotSharp/Tools/nupkgs"
+          bash tools/ward-lossless-ab/run.sh "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/ward-lossless"
+      - name: Archive the paired lossless frames and exact diagnostics
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-lossless-contact]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Ward-Lossless-AB
+          path: ${{ runner.temp }}/ward-lossless/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Film the optional ward footprint and the same real dodge counter
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-footprint]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          export GODOT="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export GODOT_FEED="$(dirname "$GODOT")/GodotSharp/Tools/nupkgs"
+          bash tools/ward-contact-clip/run.sh "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/ward-footprint"
+      - name: Save paired ward input clips
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-ward-footprint]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Ward-Footprint-AB
+          path: ${{ runner.temp }}/ward-footprint/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Checkout the exact R4 raster source
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-f2-raster-trial]')
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 86a3530e592ab9ed0e1843df97fb80558b8ecd76
+          path: .ci-r4-f2
+          sparse-checkout: lingguan-ink
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Screen the isolated low-FX budget on the pinned previous release
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-f2-raster-trial]')
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          export GODOT="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          export GODOT_FEED="$(dirname "$GODOT")/GodotSharp/Tools/nupkgs"
+          bash tools/f2-raster-trial/run.sh "$GITHUB_WORKSPACE/.ci-r4-f2" 86a3530e592ab9ed0e1843df97fb80558b8ecd76 "$RUNNER_TEMP/f2-raster-trial" --visual
+      - name: Archive the isolated F2 screenshots and screening results
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-f2-raster-trial]')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-F2-Trial-R4-Raster
+          path: ${{ runner.temp }}/f2-raster-trial/
+          if-no-files-found: warn
+          retention-days: 7
+  balance:
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-balance]'))
+      || (github.event_name == 'workflow_dispatch' && inputs.suite == 'balance')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Build and run the fixed-seed balance batch
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ink-editor"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          timeout 2400 "$exe" --headless --path . --quit-after 30 -- --ink-balance
+          test -s ../ink-out/balance.csv
+          test -s ../ink-out/balance-summary.json
+          test -s ../ink-out/balance-summary.txt
+          test -s ../ink-out/anomalies.json
+          test -s ../ink-out/run-manifest.json
+          test -s ../ink-out/balance-example.json
+          rows=$(($(wc -l < ../ink-out/balance.csv) - 1))
+          test "$rows" -eq 10800
+          grep -q '"sample_count":10800' ../ink-out/run-manifest.json
+          test "$(tr -d '[:space:]' < ../ink-out/anomalies.json)" = "[]"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ink-balance
+          path: |
+            ink-out/balance.csv
+            ink-out/balance-summary.json
+            ink-out/balance-summary.txt
+            ink-out/anomalies.json
+            ink-out/run-manifest.json
+            ink-out/balance-example.json
+          if-no-files-found: error
+          retention-days: 14
+  benchmark:
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ink-benchmark]'))
+      || (github.event_name == 'workflow_dispatch' && inputs.suite == 'benchmark')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Build and run the combat benchmark
+        working-directory: lingguan-ink
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ink-editor"
+          godot=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"
+          exe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          feed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"
+          printf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          timeout 90 "$exe" --headless --path . --import
+          timeout 1200 "$exe" --headless --path . --quit-after 30 -- --ink-benchmark
+          test -s ../ink-out/benchmark.json
+          test -s ../ink-out/benchmark-summary.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ink-benchmark
+          path: |
+            ink-out/benchmark.json
+            ink-out/benchmark-summary.json
+          if-no-files-found: error
+          retention-days: 14
+  play:
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[ink-play]') || contains(github.event.head_commit.message, '[ink-win-smoke]'))
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: lingguan-ink
+      - name: Keep developer tools out of the opt-in smoke export
+        if: contains(github.event.head_commit.message, '[ink-win-smoke]')
+        working-directory: lingguan-ink
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $preset = Join-Path (Get-Location) 'export_presets.cfg'
+          $text = [IO.File]::ReadAllText($preset)
+          $exclude = '(?m)^exclude_filter=""(?=\r?$)'
+          if ([regex]::Matches($text, $exclude).Count -ne 1) { throw 'unexpected Windows release export filter' }
+          [IO.File]::WriteAllText($preset, [regex]::Replace($text, $exclude, 'exclude_filter="tools/*"'))
+      - name: Export a Windows x64 build
+        working-directory: lingguan-ink
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $editor = Join-Path $env:RUNNER_TEMP 'ink-editor'
+          New-Item -ItemType Directory -Force -Path $editor | Out-Null
+          $godotZip = Join-Path $env:RUNNER_TEMP 'Godot_v4.7.2-stable_mono_win64.zip'
+          curl.exe --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o $godotZip "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_win64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "godot download failed" }
+          $hash = (Get-FileHash $godotZip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne 'a2a48473a7414c5f19fab690518caebb738c09ef9601f6bd2388676a7f53b3c0') { throw "godot hash $hash" }
+          tar -xf $godotZip -C $editor
+          $exe = Join-Path $editor 'Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+          $feed = (Join-Path $editor 'Godot_v4.7.2-stable_mono_win64\GodotSharp\Tools\nupkgs') -replace '\\','/'
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'NuGet.Config'), "<configuration><packageSources><clear/><add key=`"nuget.org`" value=`"https://api.nuget.org/v3/index.json`" protocolVersion=`"3`" /><add key=`"godot`" value=`"$feed`" /></packageSources></configuration>")
+          dotnet build LingguanInk.csproj -p:NuGetAudit=false
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          $tpz = Join-Path $env:RUNNER_TEMP 'templates.tpz'
+          curl.exe --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 300 -o $tpz "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_export_templates.tpz"
+          if ($LASTEXITCODE -ne 0) { throw "template download failed" }
+          $th = (Get-FileHash $tpz -Algorithm SHA256).Hash.ToLower()
+          if ($th -ne '92f8681e349ef1f90891b792da95e3b2b0bd1ed610b78018c58feb2d87e15a9d') { throw "template hash $th" }
+          $stage = Join-Path $env:RUNNER_TEMP 'tpl'
+          $tpl = Join-Path $env:APPDATA 'Godot\export_templates\4.7.2.stable.mono'
+          New-Item -ItemType Directory -Force -Path $stage, $tpl | Out-Null
+          tar -xf $tpz -C $stage
+          Copy-Item -Path (Join-Path $stage 'templates\*') -Destination $tpl -Recurse -Force
+          $out = Join-Path $env:RUNNER_TEMP 'play'
+          if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $log = Join-Path $env:RUNNER_TEMP 'export.log'
+          & $exe --headless --path . --export-release "Windows Desktop" (Join-Path $out 'LingguanInk.exe') 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw "export exit $LASTEXITCODE" }
+          if (Select-String -Path $log -Pattern 'Failed to build project' -Quiet) {
+            Get-ChildItem -Recurse -Filter msbuild_log.txt -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---- $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+            throw 'dotnet publish failed'
+          }
+          $dll = Join-Path $out 'data_LingguanInk_windows_x86_64\LingguanInk.dll'
+          if (-not (Test-Path $dll)) { throw "missing $dll" }
+          $short = $env:GITHUB_SHA.Substring(0, 7)
+          $note = "失落灵关 · 水墨原型`n提交 $($env:GITHUB_SHA)`n双击 LingguanInk.exe。`nWASD 移动，空格闪避，左键或 J 连斩，右键或 K 重击，E 飞剑，Q 满剑意绝技。`nT 切换自动连斩。Tab 打开剑谱。F3 监控。F4 演武场。1 到 6 选预设。R 重开。B 在演武场召首领。F2 低特效。Esc 关闭剑谱。`n"
+          [IO.File]::WriteAllText((Join-Path $out '试玩说明.txt'), $note)
+          $zip = Join-Path $env:RUNNER_TEMP "Lingguan-Ink-Windows-x64-$short.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip)
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.FullName })
+          } finally {
+            $archive.Dispose()
+          }
+          if (-not ($names | Where-Object { $_ -match 'data_LingguanInk_windows_x86_64[\\/]LingguanInk\.dll' })) {
+            $names | Select-Object -First 20 | ForEach-Object { Write-Host $_ }
+            throw 'zip is missing LingguanInk.dll'
+          }
+          $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'SHA256.txt'), "$zh  Lingguan-Ink-Windows-x64-$short.zip`n")
+          Copy-Item $zip (Join-Path $env:RUNNER_TEMP 'play.zip') -Force
+      - name: Boot the exact Windows QA archive and exercise book keys, earned reward, and recap
+        if: contains(github.event.head_commit.message, '[ink-win-smoke]')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'play.zip'
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'SHA256.txt') -Raw).Trim() -split '\s+', 2)[0]
+          if ($digest -cne $expected) { throw 'test archive SHA-256 differs from the export receipt' }
+
+          $scratch = Join-Path $env:RUNNER_TEMP ('ink win smoke ' + [guid]::NewGuid().ToString('N'))
+          $package = Join-Path $scratch 'package'
+          Expand-Archive -LiteralPath $zip -DestinationPath $package
+          $bin = Join-Path $package 'LingguanInk.exe'
+          $runtime = Join-Path $package 'data_LingguanInk_windows_x86_64'
+          $dll = Join-Path $runtime 'LingguanInk.dll'
+          foreach ($part in @($bin, $dll, (Join-Path $runtime 'hostfxr.dll'), (Join-Path $runtime 'coreclr.dll'))) {
+            if (!(Test-Path -LiteralPath $part -PathType Leaf)) { throw "archive lacks $part" }
+          }
+          $binSha = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
+          $dllSha = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "WINDOWS QA source=$env:GITHUB_SHA zip=$digest exe=$binSha assembly=$dllSha"
+
+          function Invoke-PackagedCheck([string] $Label, [string[]] $Arguments, [string[]] $Markers) {
+            $sandboxHome = Join-Path $scratch $Label
+            New-Item -ItemType Directory -Path $sandboxHome | Out-Null
+            $engineLog = Join-Path $sandboxHome 'godot.log'
+            $start = [System.Diagnostics.ProcessStartInfo]::new()
+            $start.FileName = $bin
+            $start.WorkingDirectory = $package
+            $start.UseShellExecute = $false
+            foreach ($key in 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP') { $start.Environment[$key] = $sandboxHome }
+            foreach ($arg in @('--headless', '--log-file', $engineLog) + $Arguments) { $start.ArgumentList.Add($arg) }
+            $process = [System.Diagnostics.Process]::Start($start)
+            try {
+              if (!$process.WaitForExit(90000)) {
+                $process.Kill($true)
+                [void]$process.WaitForExit(5000)
+                throw "${Label}: timeout waiting for the packaged executable"
+              }
+              if ($process.ExitCode -ne 0) { throw "${Label}: exit 0x$($process.ExitCode.ToString('X8'))" }
+              if (!(Test-Path -LiteralPath $engineLog -PathType Leaf)) { throw "${Label}: no Godot log" }
+              $lines = [IO.File]::ReadAllText($engineLog)
+              if ($lines -cnotmatch '(?m)^Godot Engine v4\.7\.2\.stable\.mono\.official\.ed1daf0bf\b') { throw "${Label}: incorrect or missing runtime header" }
+              if ($lines -match '(?m)^\s*(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception|CrashHandlerException:)') { throw "${Label}: runtime failed" }
+              foreach ($marker in $Markers) {
+                if ($lines -cnotmatch ('(?m)^' + [regex]::Escape($marker) + '(?=\s|$)')) { throw "${Label}: missing $marker" }
+              }
+            } catch {
+              if (Test-Path -LiteralPath $engineLog) { Get-Content -LiteralPath $engineLog -Tail 25 | Write-Host }
+              throw
+            } finally { $process.Dispose() }
+            Write-Host "WINDOWS HEADLESS PASS ${Label}"
+          }
+
+          Invoke-PackagedCheck 'normal boot' @('--verbose', '--quit-after', '45') @(
+            '.NET: GodotPlugins initialized', "Completed load for: 'res://Main.tscn'")
+          Invoke-PackagedCheck 'game checks' @('--quit-after', '90', '--', '--ink-smoke') @(
+            'INK BOOK KEYS PASS', 'INK REWARD ACTION PASS', 'INK JOURNAL PASS',
+            'INK JOURNAL ADVICE PASS', 'INK SMOKE PASS')
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !contains(github.event.head_commit.message, '[ink-win-smoke]') }}
+        with:
+          name: Lingguan-Ink-Windows-x64
+          path: |
+            ${{ runner.temp }}/play.zip
+            ${{ runner.temp }}/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14

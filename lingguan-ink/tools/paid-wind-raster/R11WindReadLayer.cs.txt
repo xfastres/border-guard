@@ -1,0 +1,181 @@
+
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk;
+
+// R11 presentation trial, no mechanics or inferred hit markers. Owned by one real Volley.
+public partial class R11WindReadLayer : Node2D
+{
+    internal readonly record struct Readout(int TaggedWaves,int Coils,int Living,int Fatal,Vector2 Center);
+    private struct Coil
+    {
+        internal Vector2 Pos,Dir;
+        internal float Phase;
+        internal int Count;
+    }
+    private readonly record struct Foot(Vector2 Pos,Vector2 Delta,float Born,bool Fatal);
+    private readonly Dictionary<Volley,Coil> _coils=new(4);
+    private readonly Dictionary<int,Foot> _feet=new(16);
+    private readonly List<int> _expired=new(16);
+    internal readonly record struct RibbonQuad(Vector2 A,Vector2 B,Vector2 C,Vector2 D,
+        float Depth,float Pressure,int Band)
+    {
+        internal float Area=>Mathf.Abs((B-A).Cross(D-A)+(D-C).Cross(B-C))*.5f;
+    }
+    private readonly List<RibbonQuad> _paper=new(22);
+    private readonly Vector2[] _ink=new Vector2[4];
+    private readonly Color[] _pigment=new Color[4];
+    private CombatSimulation? _sim;
+    internal bool Paint { get; set; }
+    internal int LivingReceipts { get; private set; }
+    internal int FatalReceipts { get; private set; }
+
+    internal void Bind(CombatSimulation sim,bool paint)
+    {
+        if(_sim!=null)Unbind();
+        _sim=sim; Paint=paint; ZIndex=-1;
+        _sim.R11RealFoot+=LivingFoot;
+    }
+    internal void Unbind()
+    {
+        if(_sim!=null)_sim.R11RealFoot-=LivingFoot;
+        _sim=null;_coils.Clear();_feet.Clear();
+    }
+    public override void _ExitTree()=>Unbind();
+
+    // Only evaluate this adapter for waves the simulation actually launched as wind.
+    // Ordinary and failed-pair K keep their existing crescent renderer.
+    internal bool Owns(WaveProjectile w)=>Paint && _sim?.R11IsWind(w)==true;
+
+    private void LivingFoot(int id,Vector2 foot,Vector2 applied)=>PaidFoot(id,foot,applied,false);
+    // Optional callback, only from a separately validated, moved corpse receipt.
+    internal void FatalFoot(int id,Vector2 foot,Vector2 applied)=>PaidFoot(id,foot,applied,true);
+
+    private void PaidFoot(int id,Vector2 foot,Vector2 applied,bool fatal)
+    {
+        if(_sim==null || !foot.IsFinite() || !applied.IsFinite() || applied.LengthSquared()<(fatal?.0225f:.64f))return;
+        var now=_sim.World.ElapsedTime;
+        Trim(now);
+        if(_feet.TryGetValue(id,out var last) && now-last.Born<.24f && (!fatal||last.Fatal))return;
+        if(_feet.Count>=16)return;
+        _feet[id]=new(foot,applied.Normalized(),now,fatal);
+        if(fatal)FatalReceipts++;else LivingReceipts++;
+    }
+
+    private void Trim(float now)
+    {
+        _expired.Clear();
+        foreach(var (id, foot) in _feet)
+            if(now-foot.Born is <0 or >=.24f)_expired.Add(id);
+        foreach(int id in _expired)_feet.Remove(id);
+    }
+
+    internal Readout Sample()
+    {
+        _coils.Clear();
+        if(_sim==null)return default;
+        Trim(_sim.World.ElapsedTime);
+        int active=0;Vector2 center=Vector2.Zero;
+        foreach(var w in _sim.World.Waves)
+        {
+            if(!_sim.R11IsWind(w)||w.Duration<=0 || w.Age>=w.Duration || w.Volley==null)continue;
+            _coils.TryGetValue(w.Volley,out var q);
+            q.Pos+=w.Pos;q.Dir+=w.Dir;q.Phase+=w.Age/w.Duration;
+            q.Count++;_coils[w.Volley]=q;
+            active++;center+=w.Pos;
+        }
+        return new(active,_coils.Count,LivingReceipts,FatalReceipts,active>0?center/active:Vector2.Zero);
+    }
+
+    // Two finite, shaded, depth-sorted paper ribbons, NOT a projectile reach outline.
+    internal static void R19Ribbons(Vector2 center,Vector2 forward,float commonRadius,float phase,List<RibbonQuad> outQuads)
+    {
+        outQuads.Clear();
+        if(commonRadius<28f||!center.IsFinite()||!forward.IsFinite()||forward.LengthSquared()<.9f)return;
+        Vector2 cross=forward.Orthogonal();
+        float length=Mathf.Min(47f,commonRadius*.39f);
+        float girth=Mathf.Min(31f,commonRadius*.30f);
+        const int cuts=10;
+        for(int band=0;band<2;band++)
+        {
+            float bank=band==0?-1f:1f;
+            (Vector2 lo,Vector2 hi,float d,float pressure) At(float u)
+            {
+                float bow=Mathf.Sin(Mathf.Pi*u);
+                float theta=.64f+phase*6.4f+band*Mathf.Pi+(u-.5f)*2.72f;
+                float depth=Mathf.Cos(theta);
+                float breath=Mathf.Sin(theta)*girth;
+                float aperture=girth*(.27f+.59f*bow);
+                float x=(2f*u-1f)*length + bank*length*.11f + .11f*breath;
+                float y=bank*aperture+breath*(.13f+.14f*bow);
+                float height=girth*(.14f+.20f*(depth+1f)*.5f);
+                Vector2 p=forward*x+cross*y+Vector2.Up*height;
+                float halfWidth=girth*(.050f+.165f*Mathf.Pow(Mathf.Max(0f,bow),.70f));
+                Vector2 normal=(cross+forward*(bank*.16f*depth)).Normalized()*halfWidth;
+                // Safe common circle only. A divergent volley never paints beyond its physical union.
+                float cap=commonRadius*.66f;
+                return (center+(p-normal).LimitLength(cap),center+(p+normal).LimitLength(cap),depth,bow);
+            }
+            var before=At(0);
+            for(int i=0;i<cuts;i++)
+            {
+                var after=At((i+1f)/cuts);
+                outQuads.Add(new(before.lo,before.hi,after.hi,after.lo,(before.d+after.d)*.5f,
+                    (before.pressure+after.pressure)*.5f,band));
+                before=after;
+            }
+        }
+    }
+
+    private void PaintRibbon(RibbonQuad patch,float strength)
+    {
+        float near=Mathf.SmoothStep(-.82f,.77f,patch.Depth);
+        // Pigment shading, never additive. The visible lip has material; the underside stays muted.
+        var shade=new Color(.39f+.42f*near,.461f+.352f*near,.479f+.303f*near,
+            strength*Mathf.Lerp(.24f,.73f,near)*Mathf.Lerp(.29f,1f,patch.Pressure));
+        var underside=new Color(shade.R*.79f,shade.G*.81f,shade.B*.84f,shade.A*.53f);
+        _ink[0]=patch.A; _ink[1]=patch.B; _ink[2]=patch.C; _ink[3]=patch.D;
+        _pigment[0]=underside;_pigment[1]=shade;_pigment[2]=shade;_pigment[3]=underside;
+        DrawPolygon(_ink,_pigment);
+    }
+
+    public override void _Draw()
+    {
+        if(!Paint||_sim==null)return;
+        Sample();
+        bool low=_sim.World.LowVfx;
+        foreach(var (volley,q) in _coils)
+        {
+            Vector2 center=q.Pos/q.Count,forward=q.Dir.Normalized();
+            float phase=q.Phase/q.Count;
+            float strength=(.70f+.30f*Mathf.SmoothStep(0f,.15f,phase))*(1f-Mathf.SmoothStep(.72f,1f,phase));
+            float common=float.MaxValue;
+            foreach(var wave in _sim.World.Waves)
+                if(ReferenceEquals(wave.Volley,volley)&&_sim.R11IsWind(wave))
+                    common=Mathf.Min(common,wave.Radius-wave.Pos.DistanceTo(center));
+            if(!float.IsFinite(common)||common==float.MaxValue)continue;
+            R19Ribbons(center,forward,common,phase,_paper);
+            if(_paper.Count==0)continue;
+            if(!low)
+            {
+                float span=Mathf.Min(common*.57f,60f);
+                DrawLine(center-forward*span,center-forward*(span-13)+Vector2.Down*4f,
+                    new Color(.37f,.45f,.46f,.23f*strength),2.6f,true);
+            }
+            _paper.Sort(static (a,b)=>a.Depth.CompareTo(b.Depth));
+            foreach(var patch in _paper)PaintRibbon(patch,strength);
+        }
+        if(low)return; // Low FX keeps the moving cue, not separate foot embellishments.
+        foreach(var foot in _feet.Values)
+        {
+            float a=1f-(_sim.World.ElapsedTime-foot.Born)/.16f;
+            if(a<=0)continue;
+            float span=foot.Fatal?9f:15f;
+            // Follow the verified motion, not the visual coil axis. Foot-space only.
+            var ink=foot.Fatal?new Color(.42f,.49f,.52f,.38f*a):new Color(.55f,.72f,.77f,.46f*a);
+            DrawLine(foot.Pos-foot.Delta*span,foot.Pos+foot.Delta*3f,ink,2.1f,true);
+        }
+    }
+}

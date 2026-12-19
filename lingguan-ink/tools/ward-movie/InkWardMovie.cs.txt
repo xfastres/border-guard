@@ -1,0 +1,144 @@
+using Godot;
+using System;
+using System.Linq;
+
+namespace LingguanInk;
+
+// Review-copy-only controller. Neither the executable sold to players nor the simulation
+// needs this source. It advances only legal inputs/draft buttons, never rewinds, spawns,
+// places a character, assigns a stat, injects XP, or overwrites the owner's journal.
+public partial class InkGame
+{
+    private bool _wardMovie;
+    private int _wardMovieFrame, _wardMovieEnd, _movieWarnings, _movieOpen, _movieAudio, _movieHeavy, _movieCue;
+    private bool _movieSawBoss, _movieSawSettle;
+
+    private static InputFrame MovieHand(CombatSimulation sim)
+    {
+        var w=sim.World;var h=w.Hero;var j=sim.Journey!;
+        if(w.GameOver || w.Victory)return default;
+        if(w.ManualOpen)
+        {
+            while(sim.GrowthPending>0)
+            {
+                var rows=sim.GrowthOffer?.Rows??throw new InvalidOperationException("missing draft");
+                if(rows.Count==0){if(!sim.SkipGrowth())throw new InvalidOperationException("bad skip");}
+                else if(!sim.AcceptGrowth(h.Hp<h.MaxHp*.5f&&rows.Contains(102)?102:rows[0]))
+                    throw new InvalidOperationException("bad pick");
+            }
+            w.ManualOpen=false;
+        }
+        EnemyState? nearest=null,chief=null;float dn=float.MaxValue;int near=0;bool danger=false;Vector2 away=default;
+        bool Seen(Vector2 p) {var d=(p-w.CameraPos).Abs();return d.X<=sim.VisibleHalf.X && d.Y<=sim.VisibleHalf.Y;}
+        foreach(var e in w.Enemies)
+        {
+            if(e.Dead)continue;
+            var v=e.Pos-h.Pos;float d=v.LengthSquared(); if(Seen(e.Pos)&&d<dn){dn=d;nearest=e;}
+            if(Seen(e.Pos)&&e.Kind==EnemyKind.Boss)chief=e;
+            if(d<90*90)near++;
+            if(e.TelegraphTimer>0 && d<200*200 && d>1){danger=true;away-=v.Normalized();}
+        }
+        var target=(chief??nearest)?.Pos??(h.Pos+h.AimDir*100);var v0=target-h.Pos;
+        Vector2 aim=v0.Normalized(),tangent=new(-aim.Y,aim.X),move=Vector2.Zero;bool dash=false;
+        if(nearest!=null)move=v0.Length()>132?aim:v0.Length()<78?(-aim+tangent*.7f).Normalized():tangent;
+        else
+        {
+            XpOrb? closest=null;float best=float.MaxValue;
+            foreach(var o in w.XpOrbs){float d=o.Pos.DistanceSquaredTo(h.Pos);if(Seen(o.Pos)&&d<best){best=d;closest=o;}}
+            if(closest!=null)move=(closest.Pos-h.Pos).Normalized();
+        }
+        bool tick=w.HitstopTimer<=0;
+        if(danger&&tick){move=away.LengthSquared()>.1f?away.Normalized():tangent;dash=h.DashCooldown<=0&&h.DashTimer<=0;}
+        if(sim.WardActive && chief!=null)
+        {
+            var flank=chief.Pos-sim.WardFacing*92;if(h.Pos.DistanceSquaredTo(flank)>42*42)move=(flank-h.Pos).Normalized();
+            aim=(chief.Pos-h.Pos).Normalized();
+        }
+        foreach(var hazard in sim.JourneyDanger)
+        {
+            int until=hazard.Impact-j.Ticks;
+            if(hazard.Spent||until<0||until>56||!hazard.Contains(h.Pos))continue;
+            if(hazard.Shape==JourneyStrikeShape.Lane)
+            {
+                var side=hazard.Axis.Orthogonal();float lateral=(h.Pos-hazard.Center).Dot(side);
+                move=side*(Mathf.Abs(lateral)<5?(move.Dot(side)>=0?1:-1):Math.Sign(lateral));
+            }
+            else {var v=h.Pos-hazard.Center;float d=v.Length();move=v.Normalized()*((d-hazard.Width)<(hazard.Length-d)?-1:1);}
+            dash=until<18&&h.DashCooldown<=0&&h.DashTimer<=0;break;
+        }
+        if(sim.JourneyGate is Vector2 gate)
+        {
+            move=(gate-h.Pos).Normalized();
+            if(gate.DistanceSquaredTo(h.Pos)<=95*95)sim.TryJourneyInteract();
+        }
+        bool counter=w.Counter.ReadyUntil>=w.ElapsedTime;
+        return new InputFrame { Move=move,AimDir=aim,DashPressed=dash,LightHeld=dn<172*172 || (sim.WardActive && chief!=null) || counter,
+            LightPressed=counter,HeavyPressed=tick&&h.HeavyCooldown<=0&&dn<240*240,FlyingPressed=tick&&h.FlyingCooldown<=0&&dn<520*520,
+            UltPressed=tick&&h.Intent>=h.MaxIntent&&(near>=3||chief!=null) };
+    }
+
+    private void PrepareWardMovie()
+    {
+        const int seed=20261217;const SwordSchool school=SwordSchool.Thunder;
+        // A headless display reports a square physical surface; use the game's 16:9 design
+        // viewport even there. At a native 16:9 recording this does not change its content.
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        var half=GetViewport().GetVisibleRect().Size*.5f;
+        CombatSimulation Scout()
+        {
+            var g=new CombatSimulation{VisibleHalf=half};g.BeginGrowthRun(seed);
+            if(!g.ChooseGrowthStarter(school))throw new InvalidOperationException("no school");return g;
+        }
+        var scout=Scout();int end=0;
+        while(!scout.World.Victory&&!scout.World.GameOver&&end<30*60*60)
+        {
+            scout.Step(1.0/60,MovieHand(scout));scout.World.AudioEvents.Clear();end++;
+        }
+        if(!scout.World.Victory)throw new InvalidOperationException($"natural scout did not win: second={scout.Journey!.Seconds}");
+        // The scout selected only *when* to turn on the camera. Play a fresh complete
+        // campaign with the same hand from zero; do not copy or restore scout state.
+        _journal=new InkRunJournal(System.IO.Path.Combine(OS.GetUserDataDir(),"ward-movie-qa",Guid.NewGuid().ToString("N")),CaptureInkBuild);
+        _hud.BindJournal(_journal);
+        _run.VisibleHalf=half;_run.BeginGrowthRun(seed);_journal.Begin(_run,seed);
+        if(!_run.ChooseGrowthStarter(school))throw new InvalidOperationException("no production school");
+        _journal.SetStartingSchool(school);
+        _wardMovieEnd=Math.Min(end,765);
+        for(int i=0;i<end-_wardMovieEnd;i++)
+        {
+            _run.Step(1.0/60,MovieHand(_run));_run.World.AudioEvents.Clear();
+        }
+        if(_run.World.GameOver||_run.World.Victory)throw new InvalidOperationException("early divergence");
+        _wardMovie=true;
+        GD.Print($"WARD MOVIE scout={end} prerolled={end-_wardMovieEnd} expected-settlement-frame={_wardMovieEnd} seed={seed} level={_run.World.Hero.Level} actualKills={_run.World.KillCount} view={half}");
+    }
+    private InputFrame WardMovieFrame()
+    {
+        if(_wardMovieFrame==_wardMovieEnd || _wardMovieFrame==899)
+        {
+            bool win=_run.World.Victory && _journal?.Result?.Won==true;
+            GD.Print($"WARD MOVIE frame={_wardMovieFrame} win={win} kills={_run.World.KillCount} wardOpportunities={_run.WardOpportunities} wardBreaks={_run.WardInterrupts}");
+            if(!win)throw new InvalidOperationException("natural replay diverged before settlement");
+            if(_wardMovieFrame==899 && (!_movieSawBoss || _movieWarnings==0 || _movieOpen==0 || !_movieSawSettle ||
+                _journal?.LastCommit?.State!=InkMetaWriteState.Saved || _movieAudio==0 || _movieHeavy==0 || _movieCue==0))
+                throw new InvalidOperationException("missing rendered warning, gold opening, paid audio or saved visible recap");
+        }
+        _wardMovieFrame++;return MovieHand(_run);
+    }
+    private void ObserveMovieFrame()
+    {
+        _movieSawBoss|=_run.World.ActiveBoss!=null;
+        if(_run.WardActive && _run.JourneyDanger.Any(s=>s.Ward && !s.ImpactVisible))_movieWarnings++;
+        if(_run.WardExposed)_movieOpen++;
+        if(_hud.MovieRecapVisible)_movieSawSettle=true;
+        foreach(string a in _run.World.AudioEvents){_movieAudio++;if(a=="heavy"||a=="hit_heavy")_movieHeavy++;if(a=="chime")_movieCue++;}
+        if(_wardMovieFrame==900)
+            GD.Print($"WARD MOVIE visibleBoss={_movieSawBoss} warningFrames={_movieWarnings} goldFrames={_movieOpen} recap={_movieSawSettle} saved={_journal?.LastCommit?.State} settlementFrames={900-_wardMovieEnd} gameAudioEvents={_movieAudio} heavyAudio={_movieHeavy} cueAudio={_movieCue}");
+    }
+}
+
+public partial class InkHud
+{
+    internal bool MovieRecapVisible => _endBanner.IsVisibleInTree() && _journalDetail.IsVisibleInTree() &&
+        _journalRecommendation.IsVisibleInTree() && _journalRecommendation.Text.StartsWith("下局", StringComparison.Ordinal) &&
+        _journalSaveStatus.IsVisibleInTree() && _journalSaveStatus.Text.Contains("已记录", StringComparison.Ordinal);
+}

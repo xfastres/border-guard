@@ -5,5 +5,5 @@
 - L0 仅项目所有者可明确改变。L1 变更需说明对玩家的影响并获确认。已授权任务内可自主优化 L2。
 - 区分源码检查、自动回放、实机性能和真人试玩。未运行的验证写成「未运行」。
 - 运行与资源要求见 [lingguan/README.md](lingguan/README.md)。保护私有素材、用户存档和历史基线。干净检出缺少私有包时不能编译完整战役，因为公开代码引用包内的 `RaggedInk`、`WindGlyphs`、`WolfGlyphs`、`WolfMask`。
-- `main` 与 `dev` 是同一份 `lingguan/` 源码。`rebuild/ink-prototype` 和 `rebuild/grasscut-v1` 是实验线。试玩结论出来之前，不把实验线升成默认工程，也不把剑修从现有塔防场景壳里拆出去。
+- GitHub 默认分支为 `main`，日常开发集中在 `dev`。水墨候选工程在 `lingguan-ink/`，开发前核对宪章第 01～24 项。正式战役保留在 `lingguan/`。试玩结论出来之前，不把实验线升成默认工程，也不把剑修从现有塔防场景壳里拆出去。
 - 历史《边境守卫》在 [archive/border-guard/](archive/border-guard/README.md)。改动那里时遵守 [archive/border-guard/AGENTS.md](archive/border-guard/AGENTS.md)，不要把历史入口搬回仓库根目录。

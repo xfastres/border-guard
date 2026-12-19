@@ -1,0 +1,112 @@
+using System;
+using Godot;
+
+namespace LingguanInk;
+
+// Review-only disposable scene rider. All filmed motion uses Compute InputFrame + Step;
+// fixture pre-roll is explicit, and never changes actors once the camera starts rolling.
+public partial class InkGame
+{
+    private bool _r5Clip, _r5Enabled, _r5RequestedDash, _r5PassedThrough;
+    private int _r5Frame, _r5DashAt=-1, _r5PayAt=-1, _r5LandingAt=-1;
+    private EnemyState _r5Boss = null!;
+    private JourneyStrike _r5First = null!;
+    private Vector2 _r5Front,_r5Side,_r5DashStart,_r5DashAxis;
+    private float _r5Hp,_r5Landing=-1,_r5MinApproach=999,_r5Tangential, _r5CutAtDash;
+    private bool _r5ReportWritten;
+
+    private void PrepareR5ContactClip(string[] args)
+    {
+        var flag=Array.Find(args,x=>x.StartsWith("--ink-ward-contact-clip=",StringComparison.Ordinal));
+        if(flag==null)return;
+        _r5Enabled=flag.EndsWith("=on",StringComparison.Ordinal);
+        if(!_r5Enabled&&!flag.EndsWith("=off",StringComparison.Ordinal))throw new InvalidOperationException("expected =off or =on");
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        var s=_run;
+        s.VisibleHalf=GetViewport().GetVisibleRect().Size*.5f;
+        s.WardBodyContactTrial=_r5Enabled;
+        s.BeginGrowthRun(119);
+        if(!s.ChooseGrowthStarter(SwordSchool.ReturnEdge))throw new InvalidOperationException("fixture requires real starter");
+        s.AutoSlash=s.Assist=s.AutoDash=s.AutoUltimate=false;
+        var w=s.World;var h=w.Hero;var j=s.Journey!;
+        w.Enemies.Clear();
+        if(Array.IndexOf(args,"--ink-ward-contact-lowfx")>=0)w.LowVfx=true;
+        for(int i=0;i<InkJourney.FinaleTicks;i++)j.AdvanceClock();
+        for(int i=0;i<121;i++)s.Step(1.0/60,default);
+        _r5Boss=w.ActiveBoss??throw new InvalidOperationException("fixture did not unlock actual Boss");
+        h.Pos=_r5Boss.Pos+Vector2.Right*102f; h.DamageMult=250f;
+        for(int i=0;i<65&&!s.WardActive;i++)
+            s.Step(1.0/60,new InputFrame{LightPressed=true,AimDir=(_r5Boss.Pos-h.Pos).Normalized()});
+        if(!s.WardActive)throw new InvalidOperationException("fixture did not reach actual Ward");
+        h.DamageMult=1;
+        for(int i=0;i<50&&s.JourneyDanger.Count==0;i++)s.Step(1.0/60,default);
+        if(s.JourneyDanger.Count!=1)throw new InvalidOperationException("missing committed first stroke");
+        _r5First=s.JourneyDanger[0];_r5Front=s.WardFacing;_r5Side=_r5Front.Orthogonal();
+        h.Pos=_r5Boss.Pos+_r5Front*136f;h.Vel=Vector2.Zero;h.InvulnTimer=0;
+        w.AudioEvents.Clear(); // pre-roll is not part of the evidence clip
+        _r5Hp=h.Hp;_r5Clip=true;
+        GD.Print($"R5 CLIP staged=true trial={_r5Enabled} startingGap=136 frontFrames=34 tangentFrames=10 view={s.VisibleHalf}");
+    }
+
+    private InputFrame R5ContactClipInput()
+    {
+        var s=_run;var h=s.World.Hero;int t=_r5Frame++;
+        var b=_r5Boss;var aim=(b.Pos-h.Pos).Normalized();
+        if(t<34)return new InputFrame{Move=-_r5Front,AimDir=aim};
+        if(t<44)return new InputFrame{Move=_r5Side,AimDir=aim};
+        if(t<57)return new InputFrame{Move=_r5Front,AimDir=aim};
+        if(_r5RequestedDash)
+            return new InputFrame{AimDir=aim,LightHeld=_r5PayAt<0};
+
+        JourneyStrike? second=null; bool stillFirst=false;
+        foreach(var m in s.JourneyDanger)
+        {
+            if(ReferenceEquals(_r5First,m))stillFirst=true;
+            else if(m.Ward)second=m;
+        }
+        // Same scripted goal in both arms, state-driven steering only after the
+        // identical 57 button ticks. Leave the first stroke to the side; aim for
+        // the actual second locked stroke to demonstrate a real dodge and Z.
+        Vector2 prep=b.Pos+_r5Front*117f+(stillFirst?_r5Side*69f:Vector2.Zero);
+        if(second!=null)
+        {
+            int remaining=second.Impact-s.Journey!.Ticks;
+            if(remaining>=1&&remaining<=3&&second.Contains(h.Pos)&&h.DashCooldown<=0&&h.InvulnTimer<=0)
+            {
+                _r5RequestedDash=true;_r5DashAt=t;_r5DashStart=h.Pos;_r5DashAxis=s.WardFacing;_r5CutAtDash=s.WardCuts;
+                return new InputFrame{Move=aim,AimDir=aim,DashPressed=true};
+            }
+        }
+        Vector2 steer=prep-h.Pos-h.Vel*.058f;
+        return new InputFrame{AimDir=aim,Move=steer.LengthSquared()>49f?steer.Normalized():Vector2.Zero};
+    }
+
+    private void ObserveR5ContactClip()
+    {
+        int f=_r5Frame-1;var s=_run;var h=s.World.Hero;var b=_r5Boss;
+        if(f<34)_r5MinApproach=Mathf.Min(_r5MinApproach,h.Pos.DistanceTo(b.Pos));
+        if(f==33)_r5Tangential=-h.Pos.Dot(_r5Side);
+        if(f==43)_r5Tangential+=h.Pos.Dot(_r5Side);
+        if(_r5RequestedDash)
+        {
+            if((h.Pos-b.Pos).Dot(_r5DashAxis)<0)_r5PassedThrough=true;
+            if(_r5LandingAt<0&&h.DashTimer<=0f)
+            {
+                _r5LandingAt=f; _r5Landing=h.Pos.DistanceTo(_r5DashStart);
+            }
+        }
+        if(_r5PayAt<0&&s.WardCounterPunishes>0)_r5PayAt=f;
+        if(f==269&&!_r5ReportWritten)
+        {
+            _r5ReportWritten=true;
+            GD.Print(FormattableString.Invariant($"R5 CLIP FINAL trial={_r5Enabled} approachMin={_r5MinApproach:F5} tangent10={_r5Tangential:F5} dashAt={_r5DashAt} landingAt={_r5LandingAt} landing={_r5Landing:F5} throughBoss={_r5PassedThrough} paidAt={_r5PayAt} hp={h.Hp:F2} earned={s.World.Counter.Earned} casts={s.World.Counter.Casts} wardPaid={s.WardCounterPunishes} firstCutTotal={s.WardCuts-_r5CutAtDash:F0}"));
+            if(_r5DashAt<0||_r5LandingAt-_r5DashAt!=9||Mathf.Abs(_r5Landing-190f)>.05f||!_r5PassedThrough||
+               _r5PayAt<=_r5LandingAt||h.Hp!=_r5Hp||s.World.Counter.Earned!=1||s.World.Counter.Casts!=1||
+               s.WardCounterPunishes!=1||s.WardCuts-_r5CutAtDash!=2||_r5Tangential<38f)
+            {
+                GD.PushError("R5 diagnostic did not show the complete genuine input chain");
+                GetTree().Quit(7);
+            }
+        }
+    }
+}

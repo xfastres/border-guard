@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "migration_from_2": "schema 2 field indirect_damage was total minus light, so it mixed heavy, flying, formations, burn, chain and every other hit. schema 3 removes it. Each HitSource has its own damage_* column. The thirteen columns sum to damage. auto_light, auto_heavy and auto_flying are the part of that column caused by an automatic cast. Empty whiff cells still mean the skill was never cast.",
+  "files": {
+    "balance.csv": "One row per fight.",
+    "balance-summary.json": "goals.clear, goals.boss and goals.survive use separate denominators. A boss fight is not in the clear rate.",
+    "balance-example.json": "One real row from the same run.",
+    "anomalies.json": "Empty array when ids are unique and values are finite.",
+    "run-manifest.json": "Seeds, scenes, strategies and the commit.",
+    "benchmark.json": "Headless step timings. Not a rendered frame time.",
+    "benchmark-summary.json": "Averages across batches. gpu_ms is null on this headless run."
+  },
+  "damage_columns": {
+    "damage_light": "Direct light-attack arc. Effective HP only.",
+    "damage_heavy": "Heavy projectile.",
+    "damage_dash": "Dash mines and the dash echo.",
+    "damage_flying": "Flying swords.",
+    "damage_ult": "Ultimate swords.",
+    "damage_net": "九霄雷剑 formation. Not also counted as flying.",
+    "damage_garden": "焚天剑阵 formation.",
+    "damage_fault": "天雷地火 formation.",
+    "damage_chain": "Chain lightning jumps.",
+    "damage_echo": "Delayed light-attack afterimage.",
+    "damage_burn": "Burn ticks.",
+    "damage_ring": "Fire-ring ticks.",
+    "damage_lotus": "Lotus splash. It does not also count as burn."
+  },
+  "goals": {
+    "clear": "dense, spread, tough, mixed, surround, column, ranged, elite. Rate denominator is only these rows.",
+    "boss": "boss scene. kill_rate uses only boss rows.",
+    "survive": "trickle. survival_rate uses only trickle rows."
+  },
+  "scenes": {
+    "dense": "Tight ring of wisps with a few brutes.",
+    "spread": "Wide ring.",
+    "tough": "All brutes.",
+    "mixed": "Wisp, charger and brute.",
+    "trickle": "Reinforcements stay on. Success is surviving the window.",
+    "boss": "Boss plus a small pack. Success is the boss dying.",
+    "surround": "Fixture. Enemies stand on a ring, many directions.",
+    "column": "Fixture. One axis, depth steps of 46, lateral offset at most 38.",
+    "ranged": "Fixture. Wisps with StandOff, not an official enemy.",
+    "elite": "Fixture. Every fifth enemy is a Brute standing in for an elite. There is no separate elite AI."
+  },
+  "units": {
+    "combat_s": "Combat seconds. Hitstop is excluded.",
+    "hitstop_s": "Seconds spent in hitstop.",
+    "frames": "Logic steps run.",
+    "observe_frames": "Cap of 720 logic steps.",
+    "whiff": "Empty when that skill never finished a cast. 0 means the finished casts hit."
+  }
+}

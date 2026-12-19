@@ -1,0 +1,108 @@
+--- a/lingguan-ink/Code/CombatSimulation.cs
++++ b/lingguan-ink/Code/CombatSimulation.cs
+@@ -89,6 +89,7 @@
+         World.EnemyShots.Clear();
+         World.Counter.Reset();
+         ResetLanternSustain();
++        R12ClearCharge();
+         World.Corpses.Clear();
+         World.HitFlashes.Clear();
+         World.DamageNumbers.Clear();
+@@ -711,6 +712,7 @@
+         });
+ 
+         if (isFinisher) FinishCombo(automatic);
++        float beforeHold = R12HoldEnabled ? Meter.Damage[(int)HitSource.Light] : 0f;
+         int hits = ApplyArcDamage(
+             h.Pos + h.AimDir * 14f,
+             centerAngle,
+@@ -722,6 +724,7 @@
+             out int kills,
+             automatic: automatic);
+ 
++        if (R12HoldEnabled) R12ObserveLight(automatic, Meter.Damage[(int)HitSource.Light] > beforeHold);
+         if (hits > 0) OnInkCast(ActionSlot.Light, swingDir, automatic);
+         if (hits == 0) Meter.LightMisses++;
+         if (hits > 0)
+@@ -787,6 +790,7 @@
+         bool hasLantern = World.Manual.Has(ActionSlot.Heavy, SwordSchool.Lantern);
+ 
+         h.HeavyCooldown = h.HeavyMaxCooldown * h.CooldownMult;
++        if (R12HoldEnabled) R12ClearCharge();
+         if (!followThrough)
+         {
+             h.AttackCooldown = 0.24f;
+--- a/lingguan-ink/Code/InkAutoSkills.cs
++++ b/lingguan-ink/Code/InkAutoSkills.cs
+@@ -51,17 +51,18 @@
+             ExecuteUltimate(automatic:true);
+             return;
+         }
++        bool autoHeavyReady = AutoHeavy && !R12Held && h.HeavyCooldown <= 0f && h.AttackCooldown <= 0f;
+         // With light on, retain the existing four-hit heavy follow-through and flying formation
+         // reservation. With light off, either companion skill can actually fight on its own.
+         if(AutoSlash || World.Form != null || (!AutoFlying || h.FlyingCooldown>0f) &&
+-            (!AutoHeavy || h.HeavyCooldown>0f || h.AttackCooldown>0f)) return;
++            !autoHeavyReady) return;
+         var target=FindTarget(510f);
+         if(target==null) return;
+         var offset=target.Pos-h.Pos;
+         Vector2 old=h.AimDir;
+         if(offset.LengthSquared()>.01f) h.AimDir=offset.Normalized();
+         if(AutoFlying && h.FlyingCooldown<=0f) ExecuteFlyingSwords(automatic:true);
+-        if(AutoHeavy && h.HeavyCooldown<=0f && h.AttackCooldown<=0f && offset.LengthSquared()<=350f*350f)
++        if(autoHeavyReady && offset.LengthSquared()<=350f*350f)
+             ExecuteHeavySlash(independent:true);
+         h.AimDir=old;
+     }
+--- a/lingguan-ink/Code/InkTechniques.cs
++++ b/lingguan-ink/Code/InkTechniques.cs
+@@ -388,7 +388,7 @@
+             World.EmitAudio("array");
+             AddCallout(h.Pos + Vector2.Up * 94, Formation.Name(kind), new Color(1f,.9f,.63f), 1.1f);
+         }
+-        if (AutoHeavy && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
++        if (AutoHeavy && !R12Held && World.Form == null && h.HeavyCooldown <= 0) ExecuteHeavySlash(true);
+     }
+ 
+     private static readonly SwordSchool[] Pure = Array.Empty<SwordSchool>();
+--- /dev/null
++++ b/lingguan-ink/Code/InkHeavyHoldTrial.cs
+@@ -0,0 +1,37 @@
++namespace LingguanInk;
++
++public sealed partial class CombatSimulation
++{
++    // Diagnostic opt-in. This is not a second cooldown, an extra cast, or a refundable resource.
++    internal bool R12HoldEnabled { get; set; }
++    private bool _r12ReservedThisCharge;
++    private float _r12PairUntil, _r12HeldUntil;
++    internal bool R12Held => R12HoldEnabled && !World.GameOver && !World.Victory &&
++        World.Hero.Hp > 0f && World.Hero.HeavyCooldown <= 0f &&
++        _r12HeldUntil > World.ElapsedTime;
++
++    private void R12ClearCharge()
++    {
++        _r12PairUntil = _r12HeldUntil = 0f;
++        _r12ReservedThisCharge = false;
++    }
++
++    // Called after the real Light hit channel settles. In particular it cannot refund
++    // the same fourth slash's prior automatic heavy follow-through.
++    private void R12ObserveLight(bool automatic, bool paid)
++    {
++        if (automatic || !paid)
++        {
++            _r12PairUntil = 0f;
++            return;
++        }
++        float now = World.ElapsedTime;
++        float ends = now + World.Hero.ComboResetTimer;
++        if (_r12PairUntil > now && !_r12ReservedThisCharge && World.Hero.HeavyCooldown <= 0f)
++        {
++            _r12ReservedThisCharge = true;
++            _r12HeldUntil = ends;
++        }
++        _r12PairUntil = ends;
++    }
++}

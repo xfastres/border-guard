@@ -1,0 +1,183 @@
+From b6d6c2346ba946253f8ed3fcd6b042fe776ea8be Mon Sep 17 00:00:00 2001
+From: Lingguan QA <lingguan-qa@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 19:57:22 +0900
+Subject: [PATCH] trial(ink): prioritize cosmetic particles in reduced effects
+
+---
+ lingguan-ink/Code/InkActorRenderer.cs      |  8 ++-
+ lingguan-ink/Code/InkGame.cs               |  7 ++-
+ lingguan-ink/Code/InkParticleDrawBudget.cs | 65 ++++++++++++++++++++++
+ lingguan-ink/Code/InkVfxRenderer.cs        |  8 ++-
+ 4 files changed, 84 insertions(+), 4 deletions(-)
+ create mode 100644 lingguan-ink/Code/InkParticleDrawBudget.cs
+
+diff --git a/lingguan-ink/Code/InkActorRenderer.cs b/lingguan-ink/Code/InkActorRenderer.cs
+index 01139d5..5d21797 100644
+--- a/lingguan-ink/Code/InkActorRenderer.cs
++++ b/lingguan-ink/Code/InkActorRenderer.cs
+@@ -8,12 +8,17 @@ public partial class InkActorRenderer : Node2D
+ {
+     private IActorArt _art = null!;
+     private CombatWorld? _world;
++    private InkParticleDrawBudget _particleDraw = null!;
+     private readonly List<EnemyState> _sortedEnemies = new(256);
+     private static readonly Comparison<EnemyState> ByDepth = (a, b) => a.Pos.Y.CompareTo(b.Pos.Y);
+     private readonly Rect2[] _numberBounds = new Rect2[12];
+     private Font _calloutFont = null!;
+ 
+-    public void Bind(CombatWorld world) => _world = world;
++    internal void Bind(CombatWorld world, InkParticleDrawBudget particleDraw)
++    {
++        _world = world;
++        _particleDraw = particleDraw;
++    }
+ 
+     public override void _Ready()
+     {
+@@ -73,6 +78,7 @@ public partial class InkActorRenderer : Node2D
+         for (int i = 0; i < _world.Particles.Count; i++)
+         {
+             var p = _world.Particles[i];
++            if (!_particleDraw.Allows(i)) continue;
+             if (p.Additive) continue;
+             float life = 1f - p.Age / p.Duration;
+             DrawCircle(p.Pos, p.Size * life, new Color(p.Color.R, p.Color.G, p.Color.B, p.Color.A * life));
+diff --git a/lingguan-ink/Code/InkGame.cs b/lingguan-ink/Code/InkGame.cs
+index 66e840d..770136d 100644
+--- a/lingguan-ink/Code/InkGame.cs
++++ b/lingguan-ink/Code/InkGame.cs
+@@ -15,6 +15,7 @@ public partial class InkGame : Node2D
+ 
+     private Camera2D _camera = null!;
+     private InkGroundRenderer _ground = null!;
++    private readonly InkParticleDrawBudget _particleDraw = new();
+     private InkActorRenderer _actors = null!;
+     private InkVfxRenderer _vfx = null!;
+     private InkHud _hud = null!;
+@@ -163,8 +164,9 @@ public partial class InkGame : Node2D
+         _danger.JourneySim = session;
+         _ground.Bind(Sim.World);
+         _ground.BindJourney(Sim);
+-        _actors.Bind(Sim.World);
+-        _vfx.Bind(Sim.World);
++        _actors.Bind(Sim.World, _particleDraw);
++        _vfx.Bind(Sim.World, _particleDraw);
++        _particleDraw.Prepare(Sim.World);
+         _hud.Bind(Sim);
+     }
+ 
+@@ -524,6 +526,7 @@ public partial class InkGame : Node2D
+ 
+         _camera.GlobalPosition = Sim.World.CameraPos + Sim.World.ShakeOffset;
+ 
++        _particleDraw.Prepare(Sim.World);
+         _ground.QueueRedraw();
+         _actors.QueueRedraw();
+         _vfx.QueueRedraw();
+diff --git a/lingguan-ink/Code/InkParticleDrawBudget.cs b/lingguan-ink/Code/InkParticleDrawBudget.cs
+new file mode 100644
+index 0000000..33b026c
+--- /dev/null
++++ b/lingguan-ink/Code/InkParticleDrawBudget.cs
+@@ -0,0 +1,65 @@
++using System;
++using Godot;
++
++namespace LingguanInk;
++
++// F2 only. Give the two particle layers one shared presentation budget. This
++// never removes live particles, resamples their direction, or changes a hit cue.
++internal sealed class InkParticleDrawBudget
++{
++    private const int InkQuota = 52, SparkQuota = 92;
++    private const float NearRadius = 256f;
++    private byte[] _priority = new byte[512];
++    private bool[] _draw = new bool[512];
++    private bool _throttled;
++
++    internal bool Allows(int index) => !_throttled || _draw[index];
++
++    internal void Prepare(CombatWorld world)
++    {
++        var particles = world.Particles;
++        int count = particles.Count;
++        _throttled = world.LowVfx && count > InkQuota + SparkQuota;
++        if (!_throttled) return;
++        if (count > _draw.Length)
++        {
++            Array.Resize(ref _priority, count);
++            Array.Resize(ref _draw, count);
++        }
++
++        // Two groups of four: favor near-body work and fresh silhouettes, then
++        // keep the original per-layer draw order among the admitted particles.
++        Span<int> buckets = stackalloc int[8];
++        buckets.Clear();
++        int sparks = 0;
++        for (int i = 0; i < count; i++)
++        {
++            var p = particles[i];
++            int band = p.Additive ? 4 : 0;
++            if (p.Additive) sparks++;
++            if (p.Pos.DistanceSquaredTo(world.Hero.Pos) < NearRadius * NearRadius) band += 2;
++            if (p.Age < p.Duration * .45f) band++;
++            _priority[i] = (byte)band;
++            buckets[band]++;
++        }
++
++        int inks = count - sparks;
++        int inkSeats = InkQuota + Math.Max(0, SparkQuota - sparks);
++        int sparkSeats = SparkQuota + Math.Max(0, InkQuota - inks);
++        for (int band = 3; band >= 0; band--)
++        {
++            int ink = Math.Min(inkSeats, buckets[band]);
++            int spark = Math.Min(sparkSeats, buckets[band + 4]);
++            buckets[band] = ink;
++            buckets[band + 4] = spark;
++            inkSeats -= ink;
++            sparkSeats -= spark;
++        }
++        for (int i = 0; i < count; i++)
++        {
++            int band = _priority[i];
++            _draw[i] = buckets[band] > 0;
++            if (_draw[i]) buckets[band]--;
++        }
++    }
++}
+diff --git a/lingguan-ink/Code/InkVfxRenderer.cs b/lingguan-ink/Code/InkVfxRenderer.cs
+index 69f9d47..5e5053f 100644
+--- a/lingguan-ink/Code/InkVfxRenderer.cs
++++ b/lingguan-ink/Code/InkVfxRenderer.cs
+@@ -6,6 +6,7 @@ namespace LingguanInk;
+ public partial class InkVfxRenderer : Node2D
+ {
+     private CombatWorld? _world;
++    private InkParticleDrawBudget _particleDraw = null!;
+     private readonly Vector2[] _cut = new Vector2[4];
+ 
+     private readonly Vector2[] _lotusCenters = new Vector2[4];
+@@ -34,7 +35,11 @@ public partial class InkVfxRenderer : Node2D
+         }
+     }
+ 
+-    public void Bind(CombatWorld world) => _world = world;
++    internal void Bind(CombatWorld world, InkParticleDrawBudget particleDraw)
++    {
++        _world = world;
++        _particleDraw = particleDraw;
++    }
+ 
+     public override void _Draw()
+     {
+@@ -122,6 +127,7 @@ public partial class InkVfxRenderer : Node2D
+         for (int i = 0; i < _world.Particles.Count; i++)
+         {
+             var p = _world.Particles[i];
++            if (!_particleDraw.Allows(i)) continue;
+             if (!p.Additive) continue;
+             float life = 1f - p.Age / p.Duration;
+             Color col = new Color(p.Color.R, p.Color.G, p.Color.B, life * 0.92f);
+-- 
+2.56.1
+

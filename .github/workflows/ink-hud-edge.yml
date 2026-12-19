@@ -1,0 +1,64 @@
+name: Ink HUD edge · optional native review
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/ink-hud-edge/**', '.github/workflows/ink-hud-edge.yml']
+permissions:
+  contents: read
+jobs:
+  hud-edge:
+    if: contains(github.event.head_commit.message, '[ink-hud-edge]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          sparse-checkout: .github/ink-hud-edge
+          persist-credentials: false
+      - name: Check out the exact R9 HUD control
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: b126aff2a77120cf98ef081e70f402e83d371758
+          path: .hud-edge-control
+          sparse-checkout: lingguan-ink
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Install optional display requirements and pinned official engine
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/ink-hud-edge"
+          mkdir -p "$w/engine" "$w/dotnet-home"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk python3-pil xvfb xauth > /dev/null
+          a=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$w/$a" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$a"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $w/$a" | sha256sum -c -
+          unzip -q "$w/$a" -d "$w/engine"
+          exe="$w/engine/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          dotnet --list-sdks >"$w/sdk-list.txt"
+          sdk=$(awk '$1 ~ /^8[.]0[.][0-9]+$/ {print $1}' "$w/sdk-list.txt" | sort -V | tail -1)
+          test -n "$sdk"
+          printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" >"$w/global.json"
+          (cd "$w"; dotnet --version | tee "$w/dotnet-selected.txt")
+          grep -xF "$sdk" "$w/dotnet-selected.txt"
+          printf 'GODOT_MONO=%s\nGODOT_FEED=%s\nDOTNET_ROOT=%s\nDOTNET_CLI_HOME=%s\nDOTNET_CLI_TELEMETRY_OPTOUT=1\n' \
+            "$exe" "$(dirname "$exe")/GodotSharp/Tools/nupkgs" "$(dirname "$(readlink -f "$(command -v dotnet)")")"             "$w/dotnet-home" >>"$GITHUB_ENV"
+      - name: Compare actual walk-to-pickup HUD geometry and pixels
+        run: |
+          set -euo pipefail
+          tool="$GITHUB_WORKSPACE/.github/ink-hud-edge"
+          echo "c216799d6dd5c20b2be6f2248d1a42f6846d2f6e758c7bf632f85628982109c4  $tool/candidate.patch" | sha256sum -c -
+          PYTHON=/usr/bin/python3 bash "$tool/run-witness.sh" "$GITHUB_WORKSPACE/.hud-edge-control" b126aff2a77120cf98ef081e70f402e83d371758 "$RUNNER_TEMP/ink-hud-edge/actual" native
+      - name: Preserve only diagnostic stills and checks
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-HUD-Edge-Diagnostics
+          path: |
+            ${{ runner.temp }}/ink-hud-edge/actual/1280x720/
+            ${{ runner.temp }}/ink-hud-edge/actual/960x540/
+            ${{ runner.temp }}/ink-hud-edge/actual/*.log
+            ${{ runner.temp }}/ink-hud-edge/dotnet-selected.txt
+          if-no-files-found: warn
+          retention-days: 5

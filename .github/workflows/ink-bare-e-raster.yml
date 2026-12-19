@@ -1,0 +1,69 @@
+name: Ink bare flying sword · optional raster review
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+jobs:
+  bare-e-raster:
+    if: contains(github.event.head_commit.message, '[ink-bare-e-raster]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          sparse-checkout: lingguan-ink
+          persist-credentials: false
+      - name: Prepare recording utilities and pinned Godot
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk xvfb xauth > /dev/null
+          work="$RUNNER_TEMP/ink-bare-e-review"
+          mkdir "$work" "$work/proof" "$work/engine"
+          archive=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$work/$archive" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$archive"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $work/$archive" | sha256sum -c -
+          unzip -q "$work/$archive" -d "$work/engine"
+          exe="$work/engine/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          dotnet --list-sdks > "$work/proof/sdk-list.txt"
+          sdk=$(awk '$1 ~ /^8[.]0[.][0-9]+$/ {print $1}' "$work/proof/sdk-list.txt" | sort -V | tail -n 1)
+          test -n "$sdk" || { echo 'No .NET 8 SDK installed on the standard runner'; exit 2; }
+          printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" > "$work/global.json"
+          (cd "$work"; dotnet --version | tee "$work/proof/dotnet-selected.txt")
+          grep -xF "$sdk" "$work/proof/dotnet-selected.txt"
+          printf 'GODOT_MONO=%s\nGODOT_FEED=%s\n' "$exe" "$(dirname "$exe")/GodotSharp/Tools/nupkgs" >> "$GITHUB_ENV"
+      - name: Compare opening pixels on the same camera and input
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          w="$RUNNER_TEMP/ink-bare-e-review"
+          tool="lingguan-ink/tools/bare-e-review"
+          git rev-parse HEAD | tee "$w/proof/source.commit"
+          git apply --check "$tool/candidate.patch"
+          sha256sum "$tool/candidate.patch" > "$w/proof/candidate.sha256"
+          git apply "$tool/candidate.patch"
+          bash "$tool/run.sh" lingguan-ink "$w/raster" raster all
+          for seed in 20261217 97; do
+            for arm in fan line; do
+              clip="$w/raster/$seed-$arm"
+              for frame in 9 18 28 32 36; do
+                ffmpeg -nostdin -v error -i "$clip.avi" -vf "select=eq(n\,$frame)" -frames:v 1 -threads 1 -y "$w/proof/$seed-$arm-$frame.png"
+              done
+              cp "$clip.log" "$clip.camera" "$w/proof/"
+            done
+          done
+          ffmpeg -nostdin -v error -i "$w/raster/20261217-manual.avi" -vf 'select=eq(n\,18)' -frames:v 1 -threads 1 -y "$w/proof/manual-18.png"
+          cp "$w/raster/20261217-manual.log" "$w/raster/assembly.sha256" "$w/proof/"
+          test "$(find "$w/proof" -name '*.png' | wc -l)" = 21
+      - name: Keep bounded diagnostic stills and evidence only
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-Bare-E-Opening-Diagnostics
+          path: |
+            ${{ runner.temp }}/ink-bare-e-review/proof/
+            ${{ runner.temp }}/ink-bare-e-review/raster/*.log
+          if-no-files-found: warn
+          retention-days: 5

@@ -1,0 +1,19 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LingguanInk", "LingguanInk.csproj", "{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		ExportDebug|Any CPU = ExportDebug|Any CPU
+		ExportRelease|Any CPU = ExportRelease|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}.ExportDebug|Any CPU.ActiveCfg = ExportDebug|Any CPU
+		{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}.ExportDebug|Any CPU.Build.0 = ExportDebug|Any CPU
+		{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}.ExportRelease|Any CPU.ActiveCfg = ExportRelease|Any CPU
+		{B7E3A2F1-4D8C-4926-9E51-3A6F2C1D8E04}.ExportRelease|Any CPU.Build.0 = ExportRelease|Any CPU
+	EndGlobalSection
+EndGlobal

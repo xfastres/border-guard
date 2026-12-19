@@ -1,0 +1,359 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+internal static class ArrivalProbe
+{
+    const double Dt = 1.0 / InkJourney.Hz;
+    private static string Opt(string key, string fallback)
+    {
+        string prefix = "--" + key + "=";
+        return OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..] ?? fallback;
+    }
+
+    private static bool InView(Vector2 p, Vector2 cam, Vector2 half, float xPad = 0, float yPad = 0) =>
+        MathF.Abs(p.X - cam.X) <= half.X + xPad && MathF.Abs(p.Y - cam.Y) <= half.Y + yPad;
+
+    // Broad-phase overlap for a true rendered warning, not an assertion of pixel coverage.
+    private static bool DangerMayBeVisible(JourneyStrike m, Vector2 cam, Vector2 half)
+    {
+        var ext = m.Shape == JourneyStrikeShape.Lane
+            ? (m.Axis * m.Length).Abs() + (m.Axis.Orthogonal() * m.Width).Abs()
+            : new Vector2(m.Length, m.Length);
+        return InView(m.Center, cam, half, ext.X, ext.Y);
+    }
+
+    private sealed class Gap
+    {
+        public int Tick, Age, Alive, Warn, Pending, Corpse, Orbs;
+    }
+
+    private sealed class PhaseStat
+    {
+        public int Frames, Empty, Unwarned, Longest, LongestRaw, Near, Born, Peak;
+        public Gap? Current, Raw;
+    }
+
+    private record struct Prior(Vector2 Pos, float Hold, EnemyState Instance);
+    private record struct Recent(Vector2 At, int Start, int Last);
+    private record struct Returning(string Row, int FirstBodyTick, Vector2 BodyOffset);
+
+    public static void Run()
+    {
+        string dir = Directory.GetParent(ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\'))!.FullName;
+        using var routes = new StreamWriter(Path.Combine(dir, "routes.csv"));
+        using var phases = new StreamWriter(Path.Combine(dir, "phases.csv"));
+        using var gaps = new StreamWriter(Path.Combine(dir, "gaps.csv"));
+        using var arrival = new StreamWriter(Path.Combine(dir, "arrival.csv"));
+        using var reentry = new StreamWriter(Path.Combine(dir, "reentry.csv"));
+        routes.WriteLine("profile,seed,school,half_x,half_y,ticks,kills,spawned,alive,level,hp,taken,dead,win,rejoins,observed_rejoins,near_ticks,first_enemy_track_tick,gameplay_hash");
+        phases.WriteLine("profile,seed,school,half_x,half_y,phase,frames,empty,empty_without_hint,longest_empty,longest_empty_without_hint,near,born,peak_alive");
+        gaps.WriteLine("profile,seed,school,half_x,half_y,phase,sensor,start_tick,duration_ticks,start_alive,start_visible_warnings,start_pending,start_corpses,start_orbs");
+        arrival.WriteLine("profile,seed,school,half_x,half_y,id,tick,kind,feet_visible,body_bounds_visible,delayed,visible_lane_warning_frames,visible_delayed_warning_frames,position_x,position_y");
+        reentry.WriteLine("profile,seed,school,half_x,half_y,id,tick,kind,prior_visible,new_visible,identity_preserved,first_body_tick,first_foot_tick,first_body_x,first_body_y,first_foot_x,first_foot_y,relative_x,relative_y");
+        int seconds = int.Parse(Opt("seconds", "180"));
+        bool low = Opt("low", "0") == "1";
+        bool verify = Opt("verify", "0") == "1";
+        if (verify && seconds < 105)
+            throw new InvalidOperationException("strict arrival checks need the full first Breath");
+        int checkedRoutes = 0;
+        foreach (var view in Opt("views", "800x450").Split(','))
+        {
+            var split = view.Split('x');
+            var half = new Vector2(int.Parse(split[0]), int.Parse(split[1]));
+            foreach (var profile in Opt("profiles", "chase,roam,straight").Split(','))
+            foreach (var seedName in Opt("seeds", "20261217,20261218,20261221").Split(','))
+            foreach (var schoolName in Opt("schools", "0,1,2").Split(','))
+            {
+                int seed = int.Parse(seedName), school = int.Parse(schoolName);
+                string key = $"{profile},{seed},{school},{half.X},{half.Y}";
+                var sim = new CombatSimulation { VisibleHalf = half };
+                sim.BeginGrowthRun(seed);
+                if (!sim.ChooseGrowthStarter((SwordSchool)school)) throw new InvalidOperationException("starter unavailable");
+                var w = sim.World;
+                var h = w.Hero;
+                var j = sim.Journey!;
+                w.LowVfx = low;
+                var samples = Enumerable.Range(0,5).Select(_ => new PhaseStat()).ToArray();
+                var previousActors = w.Enemies.ToDictionary(e => e.Id, e => new Prior(e.Pos,e.RejoinHold,e));
+                var rejoining = new Dictionary<int,Returning>();
+                var lanes = new List<Recent>();
+                var toes = new List<Recent>();
+                var priorMarch = new List<JourneyArrival>();
+                int firstSeen = -1, oldPhase = 0, observedRejoins = 0, within210 = 0, allAlive = 0;
+                int quietBreath = 0, marchedBack = 0, announcedBirths = 0;
+                bool suddenReturn = false, replacedBody = false;
+                ulong gameplay = 14695981039346656037UL;
+                Vector2 oldCam = w.CameraPos;
+                for (int f = 0; f < seconds*60 && !w.GameOver && !w.Victory; f++)
+                {
+                    if (w.ManualOpen)
+                    {
+                        while (sim.GrowthPending > 0)
+                        {
+                            var offer = sim.GrowthOffer!;
+                            int row = h.Hp < h.MaxHp*.5f && offer.Rows.Contains(102) ? 102 : offer.Rows[0];
+                            if (!sim.AcceptGrowth(row)) throw new InvalidOperationException("real draft unavailable");
+                        }
+                        w.ManualOpen = false;
+                    }
+                    // AI input only sees the logical camera. Measure screen coverage
+                    // with cosmetic shake below, without feeding it into the pilot.
+                    Vector2 cam = w.CameraPos;
+                    Vector2 away = Vector2.Zero;
+                    int crowd = 0;
+                    float d2 = float.MaxValue;
+                    EnemyState? near = null;
+                    foreach (var e in w.Enemies)
+                    {
+                        if (e.Dead) continue;
+                        var gap = e.Pos-h.Pos;
+                        float sq = gap.LengthSquared();
+                        if (sq < 90*90) crowd++;
+                        if (sq < d2 && InView(e.Pos,cam,half)) { near = e; d2 = sq; }
+                        if (e.TelegraphTimer > 0 && sq > 1 && sq < 200*200) away -= gap.Normalized();
+                    }
+                    Vector2 aim = near is {} foe ? (foe.Pos-h.Pos).Normalized() : h.AimDir;
+                    Vector2 tangent = aim.Orthogonal();
+                    var move = profile switch
+                    {
+                        "straight" => new Vector2(.7071f,.7071f),
+                        "roam" => Vector2.FromAngle(Mathf.Pi*.25f + (j.Seconds / 9 % 4)*Mathf.Pi*.5f),
+                        "stand" => Vector2.Zero,
+                        _ => near != null ? (d2 > 132*132 ? aim : d2 < 78*78 ? (-aim+tangent*.7f).Normalized() : tangent) : Vector2.Zero
+                    };
+                    if (profile == "chase" && near == null)
+                    {
+                        XpOrb? closest = null; float sq = float.MaxValue;
+                        foreach (var orb in w.XpOrbs)
+                        {
+                            float candidate = h.Pos.DistanceSquaredTo(orb.Pos);
+                            if (candidate < sq && InView(orb.Pos,cam,half)) { closest = orb; sq = candidate; }
+                        }
+                        if (closest != null) move = (closest.Pos-h.Pos).Normalized();
+                    }
+                    bool dash = false;
+                    if (away.LengthSquared() > .1f && profile is "chase" or "roam")
+                    {
+                        move = away.Normalized();
+                        dash = h.DashCooldown <= 0 && h.DashTimer <= 0;
+                    }
+                    if (profile is "chase" or "roam")
+                        foreach (var hazard in sim.JourneyDanger)
+                        {
+                            int until = hazard.Impact-j.Ticks;
+                            if (hazard.Spent || until < 0 || until > 55 || !hazard.Contains(h.Pos)) continue;
+                            if (hazard.Shape==JourneyStrikeShape.Lane)
+                            {
+                                var side = hazard.Axis.Orthogonal();
+                                float lateral = (h.Pos-hazard.Center).Dot(side);
+                                move = side * (MathF.Abs(lateral)<5 ? (move.Dot(side)>=0 ? 1 : -1) : Math.Sign(lateral));
+                            }
+                            else
+                            {
+                                var v=h.Pos-hazard.Center;
+                                float d=v.Length();
+                                move=v.Normalized()*((d-hazard.Width)<(hazard.Length-d) ? -1 : 1);
+                            }
+                            dash = until<18 && h.DashCooldown<=0 && h.DashTimer<=0;
+                            break;
+                        }
+                    bool cast = profile=="chase" || profile=="roam";
+                    bool ticking = w.HitstopTimer <= 0;
+                    int lastTick=j.Ticks,lastNext=w.NextEnemyId,lastBorn=sim.Meter.Spawned;
+                    sim.Step(Dt,new InputFrame {Move=move,AimDir=aim,
+                        LightHeld=cast && d2<172*172,
+                        HeavyPressed=cast && ticking && h.HeavyCooldown<=0 && d2<240*240,
+                        FlyingPressed=cast && ticking && h.FlyingCooldown<=0 && d2<520*520,
+                        DashPressed=dash,
+                        UltPressed=cast && ticking && h.Intent>=h.MaxIntent && crowd>=3});
+                    w.AudioEvents.Clear();
+                    if(j.Ticks==lastTick)continue;
+                    cam = w.CameraPos+w.ShakeOffset;
+                    lanes.RemoveAll(x=>j.Ticks-x.Last>105);
+                    toes.RemoveAll(x=>j.Ticks-x.Last>105);
+                    bool laneVisible=false, toesVisible=false;
+                    if (sim.HasJourneyArrival)
+                        for (int k=0;k<sim.JourneyLaneCount;k++)
+                        {
+                            var p=sim.JourneyLane(k);
+                            if(!InView(p,cam,half,27,27))continue;
+                            Mark(lanes,p,j.Ticks);
+                            laneVisible=true;
+                        }
+                    foreach (var entry in sim.JourneyMarch)
+                    {
+                        if (entry.Due-j.Ticks<9 || (entry.Position-entry.Seam).LengthSquared()>55*55 ||
+                            !InView(entry.Seam,cam,half,16,16)) continue;
+                        Mark(toes,entry.Seam,j.Ticks);
+                        toesVisible=true;
+                    }
+                    int visibleWarnings = sim.JourneyDanger.Count(hazard => DangerMayBeVisible(hazard,cam,half)) +
+                        (laneVisible?1:0) + (toesVisible?1:0);
+                    bool feet=false,nearFeet=false;
+                    MixInt(j.Ticks);
+                    MixInt(w.KillCount);
+                    MixInt(sim.Meter.Spawned);
+                    MixFloat(h.Level);
+                    MixFloat(h.Pos.X);
+                    MixFloat(h.Pos.Y);
+                    MixFloat(h.Hp);
+                    MixFloat(h.Intent);
+                    MixFloat(sim.Meter.Taken);
+                    allAlive=0;
+                    foreach (var e in w.Enemies)
+                    {
+                        if (e.Dead)continue;
+                        allAlive++;
+                        MixInt(e.Id);
+                        MixInt((int)e.Kind);
+                        MixFloat(e.Pos.X);
+                        MixFloat(e.Pos.Y);
+                        MixFloat(e.Hp);
+                        bool inFeet=InView(e.Pos,cam,half);
+                        bool inBody=InView(e.Pos,cam,half,e.Radius+26,e.Radius+58);
+                        feet |= inFeet;
+                        nearFeet |= h.Pos.DistanceSquaredTo(e.Pos)<=210*210;
+                        if (e.Id>=lastNext)
+                        {
+                            bool fromDelayed=priorMarch.Any(m=>m.Kind==e.Kind && e.Pos.DistanceSquaredTo(m.Position)<15*15);
+                            int laneFrames=RecentTicks(lanes,e.Pos,j.Ticks);
+                            int toeFrames=RecentTicks(toes,e.Pos,j.Ticks);
+                            if (inFeet && laneFrames>=18)announcedBirths++;
+                            arrival.WriteLine(FormattableString.Invariant($"{key},{e.Id},{j.Ticks},{e.Kind},{B(inFeet)},{B(inBody)},{B(fromDelayed)},{laneFrames},{toeFrames},{e.Pos.X:F1},{e.Pos.Y:F1}"));
+                        }
+                        if (previousActors.TryGetValue(e.Id,out var was) && e.RejoinHold > was.Hold+.5f)
+                        {
+                            var delta=e.Pos-cam;
+                            bool wasVisible=InView(was.Pos,oldCam,half,e.Radius+26,e.Radius+58);
+                            bool sameActor=ReferenceEquals(was.Instance,e);
+                            suddenReturn |= wasVisible || inBody;
+                            replacedBody |= !sameActor;
+                            observedRejoins++;
+                            // Continuous travel may move the same pursuer again before it
+                            // comes into view. Preserve both relocations instead of overwriting.
+                            if(rejoining.TryGetValue(e.Id,out var prior)) Record(prior,-1,Vector2.Zero);
+                            rejoining[e.Id]=new(FormattableString.Invariant($"{key},{e.Id},{j.Ticks},{e.Kind},{B(wasVisible)},{B(inBody)},{B(sameActor)},@,{delta.X:F1},{delta.Y:F1}"),-1,Vector2.Zero);
+                        }
+                        if (rejoining.TryGetValue(e.Id,out var pending))
+                        {
+                            var offset=e.Pos-cam;
+                            if (inBody && pending.FirstBodyTick<0)
+                                rejoining[e.Id]=pending=pending with { FirstBodyTick=j.Ticks, BodyOffset=offset };
+                            if (inFeet)
+                            {
+                                Record(pending,j.Ticks,offset);
+                                rejoining.Remove(e.Id);
+                                marchedBack++;
+                            }
+                        }
+                    }
+                    if (feet && firstSeen<0)firstSeen=j.Ticks;
+                    if (nearFeet)within210++;
+                    int phase=(int)j.Phase;
+                    // The previous Ebb may finish delivering old orders in the first
+                    // three seconds of Breath. Do not require enemies to vanish.
+                    if (j.Seconds%96>=87 && j.Phase==JourneyPhase.Breath &&
+                        sim.Meter.Spawned==lastBorn && !sim.HasJourneyArrival) quietBreath++;
+                    if(phase!=oldPhase){Flush(samples[oldPhase],oldPhase);oldPhase=phase;}
+                    var st=samples[phase];
+                    st.Frames++;
+                    st.Born+=sim.Meter.Spawned-lastBorn;
+                    st.Peak=Math.Max(st.Peak,allAlive);
+                    if(nearFeet)st.Near++;
+                    if(!feet)
+                    {
+                        st.Empty++;
+                        if(st.Raw==null)st.Raw=NewGap();
+                        st.Raw.Age++;
+                    } else End(ref st.Raw,ref st.LongestRaw,phase,"feet");
+                    if(!feet && visibleWarnings==0)
+                    {
+                        st.Unwarned++;
+                        if(st.Current==null)st.Current=NewGap();
+                        st.Current.Age++;
+                    } else End(ref st.Current,ref st.Longest,phase,"no_enemy_or_hint");
+                    previousActors.Clear();
+                    foreach(var e in w.Enemies)if(!e.Dead)previousActors[e.Id]=new(e.Pos,e.RejoinHold,e);
+                    oldCam=cam;
+                    priorMarch.Clear();
+                    priorMarch.AddRange(sim.JourneyMarch);
+
+                    Gap NewGap()=>new() { Tick=j.Ticks, Alive=allAlive, Warn=visibleWarnings, Pending=sim.JourneyMarch.Count, Corpse=w.Corpses.Count, Orbs=w.XpOrbs.Count };
+                }
+                Flush(samples[oldPhase],oldPhase);
+                foreach(var pending in rejoining.Values) Record(pending,-1,Vector2.Zero);
+                for(int phase=0;phase<samples.Length;phase++)
+                {
+                    var s=samples[phase];
+                    if(s.Frames==0)continue;
+                    phases.WriteLine($"{key},{(JourneyPhase)phase},{s.Frames},{s.Empty},{s.Unwarned},{s.LongestRaw},{s.Longest},{s.Near},{s.Born},{s.Peak}");
+                }
+                routes.WriteLine(FormattableString.Invariant($"{key},{j.Ticks},{w.KillCount},{sim.Meter.Spawned},{allAlive},{h.Level},{h.Hp:F1},{sim.Meter.Taken:F1},{B(w.GameOver)},{B(w.Victory)},{sim.Rejoins},{observedRejoins},{within210},{firstSeen},{gameplay:x16}"));
+                if (verify)
+                {
+                    int gap = Math.Max(samples[0].Longest,Math.Max(samples[1].Longest,samples[2].Longest));
+                    Require(!suddenReturn && !replacedBody && observedRejoins==sim.Rejoins,
+                        $"observed offscreen identity/visibility failure ({observedRejoins}/{sim.Rejoins})");
+                    Require(gap<4*InkJourney.Hz,$"no enemy feet or incoming hint for {gap/(double)InkJourney.Hz:F2}s outside Breath");
+                    Require(samples[(int)JourneyPhase.Breath].Frames>=12*InkJourney.Hz && quietBreath>=9*InkJourney.Hz,
+                        $"intentional Breath lost its quiet tail ({quietBreath} quiet ticks)");
+                    Require(announcedBirths>=8,$"only {announcedBirths} visibly announced bodies entered");
+                    if(profile is "roam" or "straight")
+                        Require(observedRejoins>=4 && marchedBack>=4,$"did not exercise walking back ({observedRejoins} relocations, {marchedBack} visible returns)");
+                    checkedRoutes++;
+                }
+                void Mix(uint bits) => gameplay=unchecked((gameplay^bits)*1099511628211UL);
+                void MixInt(int item) => Mix(unchecked((uint)item));
+                void MixFloat(float item) => Mix(BitConverter.SingleToUInt32Bits(item));
+                void Require(bool ok,string reason) {
+                    if(!ok)throw new InvalidOperationException($"INK ARRIVAL REGRESSION {key}: {reason}");
+                }
+                void Record(Returning entry,int footTick,Vector2 footOffset)
+                {
+                    string crossings=FormattableString.Invariant($"{entry.FirstBodyTick},{footTick},{entry.BodyOffset.X:F1},{entry.BodyOffset.Y:F1},{footOffset.X:F1},{footOffset.Y:F1}");
+                    reentry.WriteLine(entry.Row.Replace("@",crossings));
+                }
+                void Flush(PhaseStat s, int p)
+                {
+                    End(ref s.Raw,ref s.LongestRaw,p,"feet");
+                    End(ref s.Current,ref s.Longest,p,"no_enemy_or_hint");
+                }
+                void End(ref Gap? gap,ref int longest,int p,string sensor)
+                {
+                    if (gap==null)return;
+                    longest=Math.Max(longest,gap.Age);
+                    if(gap.Age>=30)gaps.WriteLine($"{key},{(JourneyPhase)p},{sensor},{gap.Tick},{gap.Age},{gap.Alive},{gap.Warn},{gap.Pending},{gap.Corpse},{gap.Orbs}");
+                    gap=null;
+                }
+            }
+        }
+        GD.Print(verify ? $"INK ARRIVAL REGRESSION PASS routes={checkedRoutes}" : "INK ARRIVAL PROBE COMPLETE");
+    }
+
+    private static int B(bool x)=>x?1:0;
+
+    private static void Mark(List<Recent> set,Vector2 pos,int tick)
+    {
+        int i=set.FindIndex(v=>v.At==pos);
+        if(i<0)set.Add(new(pos,tick,tick));
+        else {
+            var was=set[i];
+            set[i]=new(pos,was.Last==tick-1?was.Start:tick,tick);
+        }
+    }
+
+    private static int RecentTicks(List<Recent> set,Vector2 pos,int now)
+    {
+        // A lane announces the loose wedge rather than each footprint. 82 is generous.
+        int frames=0;
+        foreach(var note in set)
+            if ((note.At-pos).LengthSquared()<=82*82)
+                frames=Math.Max(frames,Math.Min(now-1,note.Last)-note.Start+1);
+        return frames;
+    }
+}

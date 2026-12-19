@@ -1,0 +1,70 @@
+name: Ink · optional PixelFX native contact A/B
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+jobs:
+  pixelfx-raster:
+    if: github.repository == 'xfastres/border-guard' && contains(github.event.head_commit.message, '[ink-pixelfx-raster]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - name: Check out only the reviewed diagnostic sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: .ink-pixelfx-tools
+          sparse-checkout: lingguan-ink/tools/pixelfx-raster
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check out the pinned original game source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 65ffe8116f965e7180128dde49defb35e1cc78c9
+          path: .ink-pixelfx-base
+          sparse-checkout: lingguan-ink
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify official Godot Mono and install display utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk libgl1-mesa-dri python3-pil xvfb xauth > /dev/null
+          engine="$RUNNER_TEMP/ink-pixelfx-engine"
+          mkdir "$engine"
+          archive=Godot_v4.7.2-stable_mono_linux_x86_64.zip
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 \
+            -o "$engine/$archive" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$archive"
+          echo "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $engine/$archive" | sha256sum -c -
+          unzip -q "$engine/$archive" -d "$engine"
+          exe="$engine/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"
+          chmod +x "$exe"
+          dotnet_exe="$(readlink -f "$(command -v dotnet)")"
+          printf 'GODOT_MONO=%s\nGODOT_FEED=%s\nDOTNET_EXE=%s\nDOTNET_ROOT=%s\n' \
+            "$exe" "$(dirname "$exe")/GodotSharp/Tools/nupkgs" "$dotnet_exe" "$(dirname "$dotnet_exe")" >> "$GITHUB_ENV"
+      - name: Capture four matched arms and seal original stills
+        shell: bash
+        run: |
+          set -euo pipefail
+          kit="$GITHUB_WORKSPACE/.ink-pixelfx-tools/lingguan-ink/tools/pixelfx-raster"
+          old="$GITHUB_WORKSPACE/.ink-pixelfx-base"
+          new="$RUNNER_TEMP/ink-pixelfx-provisional"
+          raw="$RUNNER_TEMP/ink-pixelfx-raw"
+          test "$(git -C "$old" rev-parse HEAD)" = 65ffe8116f965e7180128dde49defb35e1cc78c9
+          test "$(git -C "$old" rev-parse HEAD:lingguan-ink)" = 904b02f7715f7d2c141ca0698b87c1e7fec2378f
+          mkdir "$new"
+          git -C "$old" archive HEAD lingguan-ink | tar -C "$new" -xf -
+          echo "b16b6b283ea099c922e023629e86ff154d47def38cb1457d3ba945e698a7bfd9  $kit/candidate.patch" | sha256sum -c -
+          ( cd "$new"; git apply --check "$kit/candidate.patch"; git apply "$kit/candidate.patch" )
+          timeout 540 xvfb-run -a -s '-screen 0 1280x720x24' /bin/bash "$kit/run.sh" "$old/lingguan-ink" "$new/lingguan-ink" "$raw"
+          python3 "$kit/seal.py" "$raw" "$RUNNER_TEMP/ink-pixelfx-approved"
+      - name: Store only hash-checked original stills and numeric receipt
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Lingguan-Ink-PixelFX-Native-Contact-Check
+          path: ${{ runner.temp }}/ink-pixelfx-approved/
+          if-no-files-found: error
+          retention-days: 3

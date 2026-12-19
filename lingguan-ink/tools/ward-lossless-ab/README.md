@@ -1,0 +1,13 @@
+# Ward A/B: one same-SHA DLL, toggle one draw layer, direct PNG
+
+This is only for a disposable Git archive of the source to test. Nothing is pushed and no default feature or collision is changed. The controller first runs the existing earned Ward movie input from seed 20261217. It then hides or shows that already-existing ContactRelief node once at startup. All clocks, camera updates, incoming geometry, scripts, shaders, other UI and art are identical. Both arms are spawned from the **same DLL build**; FramePostDraw writes exactly 15 framebuffer PNG samples in each. There are no AVI, MJPEG or H.264 stages.
+
+Prerequisites: Godot 4.7.2 .NET and SDK8, Bash/python3, ffmpeg, Xvfb/xauth for the actual graphical run, two fresh temporary directories for private profiles. Set GODOT to its editor executable (DOTNET_ROOT if needed, optional local GODOT_FEED). Run with the exact source SHA from which you want evidence:
+
+    bash /path/to/test-bundle/run.sh /path/to/source-checkout 8a4d3e4edb5666f7c654c2f51ab8511a3f160a4a /path/to/new/QA-Ward-AB
+
+Use --trace-only as a fourth parameter to explicitly run **only** the headless deterministic-data check. In either case, test code is added to the disposable projected source, not repo checkout. Existing Ward headless verification ran both variants with 0 compiler errors/warnings, mode Z order 10/12/15, 900 identical rows and no actual images. Sample roster F39/40/41,55,65,75,90,105,120,165,299,456,633,765/899.
+
+At CI, an opt-in diagnostic step should run the command against a checkout of the requested commit. Publish the **entire new QA output** if metrics.json exists even if the comparator exits 3; do not suppress a failing receipt. Receipt files contain source commit, DLL checksum, capture variant, format and count. Code aborts on wrong rendering dimensions/paired step, missing samples, failed projection or accidentally using a live Git checkout. PNG comparison fails if the two game/camera/state or geometry ledgers don't match byte-for-byte, if ordinary control/recap frames changed any pixel, if any image changes happened outside the optional costume ink bounds, if F40/F75 lack an actual silhouette difference, or if the incoming red line suddenly loses its saturation/continuity sample. Review F40, F75 and repeated closeups manually even on a numeric pass. A quick no-install viewer can extract paired crops with ffmpeg; don't substitute cropping/scale for source image evidence.
+
+Same-SHA trace-only passes currently; native CI PNG actually unrun locally. metrics.json compares independent lossless pixels; it does not attest 60FPS real-time performance.

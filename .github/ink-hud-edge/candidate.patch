@@ -1,0 +1,12 @@
+diff --git a/lingguan-ink/Code/InkHud.cs b/lingguan-ink/Code/InkHud.cs
+index f46eab4..8769862 100644
+--- a/lingguan-ink/Code/InkHud.cs
++++ b/lingguan-ink/Code/InkHud.cs
+@@ -186,6 +186,7 @@ public partial class InkHud : CanvasLayer
+         {
+             AnchorLeft = 1f,
+             AnchorRight = 1f,
++            GrowHorizontal = Control.GrowDirection.Begin, // Dynamic hints grow inward, preserving the edge gutter.
+             OffsetLeft = -332,
+             OffsetRight = -20,
+             OffsetTop = 18,

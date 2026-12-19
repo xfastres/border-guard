@@ -1,0 +1,282 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Text;
+
+namespace LingguanInk;
+
+// Diagnostic-only source injected into the disposable A/B assembly.
+public partial class InkGame
+{
+    private const int FxRasterLimit=360, FxRasterW=1280, FxRasterH=720;
+    private static readonly (int Count,int Preset,int Seed,bool Low)[] FxRasterCases =
+    {
+        (0,4,20261217,true), (50,4,20261217,false), (50,4,20261217,true),
+        (100,5,20261218,false), (100,5,20261218,true), (200,6,20261217,false), (200,6,20261217,true)
+    };
+    private static string FxRasterTag(int i) => FxRasterCases[i].Count == 0 ? "quiet-low"
+        : System.FormattableString.Invariant($"p{FxRasterCases[i].Count:D3}-{(FxRasterCases[i].Low ? "low" : "full")}");
+    private string? _fxRasterOut,_fxRasterVariant,_fxRasterSource,_fxRasterProposal,_fxRasterAssembly;
+    private readonly StringBuilder _fxRasterTrace=new(), _fxRasterShots=new(), _fxRasterPoints=new(), _fxRasterOmissions=new();
+    private readonly InkParticleDrawBudget _fxRasterProjection=new();
+    private bool _fxRasterTraceOnly,_fxRasterPending,_fxRasterSubscribed;
+    private int _fxRasterCase=-1,_fxRasterFrame,_fxRasterWrites;
+    private int[] _fxRasterPinned=Array.Empty<int>();
+    private HitFlashVfx? _fxRasterCrit;
+    private string _fxRasterDisplay="";
+
+    private void PrepareFxRaster(string[] args)
+    {
+        const string prefix="--ink-fx-raster=";
+        var arg=args.FirstOrDefault(x=>x.StartsWith(prefix,StringComparison.Ordinal));
+        if(arg==null)return;
+        _fxRasterVariant=arg[prefix.Length..];
+        if(_fxRasterVariant is not ("off" or "on"))throw new InvalidOperationException("A/B arm must be off or on");
+        _fxRasterTraceOnly=Array.IndexOf(args,"--ink-fx-raster-trace-only")>=0;
+        _fxRasterDisplay=DisplayServer.GetName();
+        if(!_fxRasterTraceOnly && _fxRasterDisplay=="headless")
+            throw new InvalidOperationException("actual lossless capture needs a visual renderer");
+        _fxRasterOut=System.Environment.GetEnvironmentVariable("INK_FX_RASTER_OUT");
+        _fxRasterSource=System.Environment.GetEnvironmentVariable("INK_FX_RASTER_SOURCE");
+        _fxRasterProposal=System.Environment.GetEnvironmentVariable("INK_FX_RASTER_PROPOSAL");
+        // Godot can stream the managed DLL, leaving Assembly.Location empty.
+        // Verify the hashed physical assembly's module ID against the live module.
+        var dll=ProjectSettings.GlobalizePath("res://.godot/mono/temp/bin/Debug/LingguanInk.dll");
+        using(var input=File.OpenRead(dll))
+        {
+            using(var pe=new PEReader(input,PEStreamOptions.LeaveOpen))
+            {
+                var meta=pe.GetMetadataReader();
+                if(meta.GetGuid(meta.GetModuleDefinition().Mvid)!=typeof(InkGame).Module.ModuleVersionId)
+                    throw new InvalidOperationException("loaded module does not match the compiled checksum target");
+            }
+            input.Position=0;
+            _fxRasterAssembly=Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
+        }
+        if(string.IsNullOrWhiteSpace(_fxRasterOut)||!Path.IsPathFullyQualified(_fxRasterOut)||
+           _fxRasterSource?.Length!=40 || _fxRasterProposal?.Length!=40 ||
+           _fxRasterAssembly!=System.Environment.GetEnvironmentVariable("INK_FX_RASTER_ASSEMBLY"))
+            throw new InvalidOperationException("new absolute output and exact assembly/source receipts required");
+        var lockFile=System.Environment.GetEnvironmentVariable("INK_FX_RASTER_LOCK");
+        if(!string.IsNullOrEmpty(lockFile))
+        {
+            var rows=File.ReadAllLines(lockFile);
+            if(rows.Length!=FxRasterCases.Length)throw new InvalidOperationException("frame-lock roster changed");
+            _fxRasterPinned=new int[rows.Length];
+            for(int i=0;i<rows.Length;i++)
+            {
+                var cell=rows[i].Split(',');
+                if(cell.Length!=2||cell[0]!=FxRasterTag(i)||!int.TryParse(cell[1],out _fxRasterPinned[i]))
+                    throw new InvalidOperationException("invalid frame-lock");
+            }
+        }
+        Directory.CreateDirectory(_fxRasterOut);
+        if(Directory.EnumerateFileSystemEntries(_fxRasterOut).Any())throw new InvalidOperationException("capture directory must be empty");
+        var relief=GetNode<InkBossContactRelief>("ContactRelief");
+        if(_actors.ZIndex>=_vfx.ZIndex || _vfx.ZIndex>=relief.ZIndex || relief.ZIndex>=_danger.ZIndex)
+            throw new InvalidOperationException("actual actor/glow/coat/danger layering changed");
+        InkParticleDrawBudget.CaptureBypass=_fxRasterVariant=="off";
+        BindSession(_lab);
+        if(!_fxRasterTraceOnly){RenderingServer.FramePostDraw+=CaptureFxRaster;_fxRasterSubscribed=true;}
+        GD.Print($"FX RASTER start arm={_fxRasterVariant} display={_fxRasterDisplay} trace={_fxRasterTraceOnly}");
+    }
+
+    private void BeginFxRasterStage()
+    {
+        _fxRasterFrame=0;
+        var (count,preset,seed,low)=FxRasterCases[_fxRasterCase];
+        _lab.Invincible=true;_lab.Assist=true;_lab.AutoSlash=true;_lab.Slow=false;
+        _lab.Reset();_lab.ApplyPreset(preset);_lab.PracticePack(Math.Max(0,count-1),seed);
+        _lab.VisibleHalf=new Vector2(800,450);
+        var w=_lab.World;
+        w.LowVfx=low;w.ShowNumbers=true;w.ManualOpen=false;w.ReduceShake=true;
+        if(count>0)
+        {
+            _lab.SummonBossNow();
+            var b=w.ActiveBoss!;
+            // Lab fixture: place a live boss near the real opening so the genuine
+            // enemy state machine emits a ring, even over a sustained 200-enemy workload.
+            b.Pos=new Vector2(106f,-72f);b.AttackCooldown=.32f;b.Hp=b.MaxHp=65536f;
+            w.Hero.Intent=w.Hero.MaxIntent;
+        }
+        w.AudioEvents.Clear();
+    }
+
+    // Called at the real _Process entry. No interactive input or game saves are touched.
+    private bool AdvanceFxRaster()
+    {
+        if(_fxRasterPending){FailFxRaster("no actual draw for the preceding frame");return false;}
+        if(_fxRasterWrites>_fxRasterCase)
+        {
+            _fxRasterCase++;
+            if(_fxRasterCase>=FxRasterCases.Length){FinishFxRaster();return false;}
+            BeginFxRasterStage();
+        }
+        if(_fxRasterFrame>=FxRasterLimit)
+        {
+            // Keep the deterministic discovery trace even when the input fixture stops qualifying.
+            File.WriteAllText(Path.Combine(_fxRasterOut!,"failed-trace.csv"),_fxRasterTrace.ToString());
+            FailFxRaster($"no qualifying locked shot for {FxRasterTag(_fxRasterCase)}");return false;
+        }
+        _fxRasterFrame++;
+        var (count,_,_,_)=FxRasterCases[_fxRasterCase];
+        var w=Sim.World;
+        if(count>0)
+        {
+            var target=w.Enemies.Where(x=>!x.Dead).MinBy(x=>x.Pos.DistanceSquaredTo(w.Hero.Pos));
+            Vector2 aim=target==null?Vector2.Right:(target.Pos-w.Hero.Pos).Normalized();
+            var t=_fxRasterFrame;
+            // Stand to fight instead of running out of the ring before the packed cut.
+            Sim.Step(1.0/60,new InputFrame{AimDir=aim,LightHeld=true,HeavyPressed=t%47==14,
+                FlyingPressed=t%71==23,UltPressed=t%181==39});
+            Sim.MaintainCrowd(count);
+        }
+        else Sim.Step(1.0/60,new InputFrame{AimDir=Vector2.Right});
+
+        // Both arms drain the same real produced queue. A wall-clock audio device is not part of the raster.
+        var hear=string.Join('|',w.AudioEvents);
+        w.AudioEvents.Clear();
+        var b=w.ActiveBoss;
+        ulong sig=14695981039346656037UL;
+        void Add(int x)=>sig=unchecked((sig^(uint)x)*1099511628211UL);
+        void B(float x)=>Add(BitConverter.SingleToInt32Bits(x));
+        foreach(var e in w.Enemies){Add(e.Id);B(e.Pos.X);B(e.Pos.Y);B(e.Hp);Add(e.Dead?1:0);}
+        foreach(var p in w.Particles){B(p.Pos.X);B(p.Pos.Y);B(p.Vel.X);B(p.Vel.Y);B(p.Age);B(p.Duration);B(p.Size);Add(p.Additive?1:0);}
+        foreach(var x in Sim.Meter.Casts)Add(x);
+        _fxRasterTrace.AppendLine(FormattableString.Invariant(
+          $"{FxRasterTag(_fxRasterCase)},{_fxRasterFrame},{Sim.LogicTicks},{w.KillCount},{w.Hero.Hp:R},{w.Hero.Pos.X:R},{w.Hero.Pos.Y:R},{w.CameraPos.X:R},{w.CameraPos.Y:R},{w.Particles.Count},{b?.BossPattern},{b?.TelegraphTimer:R},{w.HitFlashes.Count},{Sim.Meter.Total:R},{sig:x16},{w.HitFlashes.Count(p=>p.IsCrit&&p.Age<=p.Duration*.48f)},{(b==null?0f:w.Hero.Pos.DistanceTo(b.Pos)):R},{hear}"));
+        return true;
+    }
+
+    private void QueueFxRaster()
+    {
+        if(_fxRasterOut==null)return;
+        var w=Sim.World;
+        var (count,_,_,low)=FxRasterCases[_fxRasterCase];
+        var b=w.ActiveBoss;
+        bool candidate=count==0?_fxRasterFrame==1 : w.Particles.Count >= 180 &&
+          b is { Dead:false,BossPattern:1,TelegraphTimer:>0.06f } &&
+          w.Hero.Pos.DistanceSquaredTo(b.Pos) < 210f*210f;
+        _fxRasterCrit=w.HitFlashes.Where(x=>x.IsCrit && x.Age<=x.Duration*.48f &&
+             x.Pos.DistanceSquaredTo(w.Hero.Pos)<270f*270f)
+          .MinBy(x=>x.Age);
+        if(count>0 && _fxRasterCrit==null)candidate=false;
+        if(_fxRasterPinned.Length>0 && _fxRasterFrame!=_fxRasterPinned[_fxRasterCase])return;
+        if(!candidate){if(_fxRasterPinned.Length>0)FailFxRaster("locked shot no longer has actual crowd/crit/boss evidence");return;}
+        _fxRasterPending=true;
+        if(_fxRasterTraceOnly)RecordFxRaster(null);
+    }
+
+    private void CaptureFxRaster()
+    {
+        if(!_fxRasterPending)return;
+        try
+        {
+            using var img=GetViewport().GetTexture().GetImage();
+            if(img==null||img.IsEmpty()||img.GetWidth()!=FxRasterW||img.GetHeight()!=FxRasterH)
+                throw new InvalidOperationException("not an actual 1280×720 framebuffer");
+            RecordFxRaster(img);
+        }
+        catch(Exception e){FailFxRaster(e.Message);}
+    }
+
+    private void RecordFxRaster(Image? img)
+    {
+        if(!_fxRasterPending||_fxRasterOut==null)return;
+        var w=Sim.World;var b=w.ActiveBoss;var tag=FxRasterTag(_fxRasterCase);
+        var (count,_,_,low)=FxRasterCases[_fxRasterCase];
+        var view=GetViewport();
+        Vector2 dims=view.GetVisibleRect().Size;
+        Vector2 scale=new(FxRasterW/dims.X,FxRasterH/dims.Y);
+        var canvas=view.GetCanvasTransform();
+        Vector2 Pixel(Vector2 v)=>(canvas*v)*scale;
+        string Pt(Vector2 v){var q=Pixel(v);return FormattableString.Invariant($"{q.X:F5},{q.Y:F5}");}
+        void Points(string kind,IEnumerable<Vector2> vertices) =>
+            _fxRasterPoints.AppendLine(tag+","+kind+","+string.Join(',',vertices.Select(Pt)));
+        if(img!=null && (Mathf.Abs(scale.X-scale.Y)>.0001f ||
+                         Mathf.Abs(canvas.X.Length()-canvas.Y.Length())>.0001f))
+            throw new InvalidOperationException("non-isotropic framebuffer would misregister masks");
+        int removed=0,admitted=0,ink=0,spark=0;
+        bool arm=InkParticleDrawBudget.CaptureBypass;
+        try
+        {
+            // Independent projection of what the candidate would remove, never a change to either rendered layer.
+            InkParticleDrawBudget.CaptureBypass=false;
+            _fxRasterProjection.Prepare(w);
+            for(int i=0;i<w.Particles.Count;i++)
+            {
+                var p=w.Particles[i];
+                if(_fxRasterProjection.Allows(i)){admitted++;if(p.Additive)spark++;else ink++;continue;}
+                removed++;
+                float life=1f-p.Age/p.Duration;
+                Vector2 lo,hi;
+                if(p.Additive && p.Elongated && p.Vel.LengthSquared()>25f)
+                {
+                    var dir=p.Vel.Normalized();
+                    var a=p.Pos-dir*(p.Size*2.2f*life);var c=p.Pos+dir*(p.Size*1.1f);
+                    lo=a.Min(c);hi=a.Max(c);
+                    var pen=Vector2.One*(p.Size*.65f*life*.5f+3f);lo-=pen;hi+=pen;
+                }
+                else {var pen=Vector2.One*(p.Size*life+3f);lo=p.Pos-pen;hi=p.Pos+pen;}
+                _fxRasterOmissions.AppendLine(tag+','+Pt(lo)+','+Pt(hi));
+            }
+        }
+        finally{InkParticleDrawBudget.CaptureBypass=arm;}
+        if(img!=null)
+        {
+            var hero=ActorPoses.Hero(w.Hero,w.Manual.Primary(ActionSlot.Light));
+            InkActorArt.ProjectRobeCollar(hero.Shoulder,hero.Hip,hero.Torque*.44f,out var cl,out var cr);
+            Points("coat",new[]{cl,cr,hero.Hip+Vector2.Right*7f,hero.Hip-Vector2.Right*7f});
+            Points("hero",new[]{hero.Pos,hero.Head,hero.Hip,hero.LeftFoot,hero.RightFoot});
+            if(b!=null)
+            {
+                var pose=ActorPoses.Enemy(b,w.ElapsedTime);
+                Points("armor",InkActorArt.Outline(b.Kind,pose.Offset,1f,pose.ScaleY).Select(x=>b.Pos+x.Rotated(pose.Lean)));
+                Points("ring",new[]{b.Pos,b.Pos+Vector2.Right*195f});
+            }
+            if(_fxRasterCrit is {} hf)
+            {
+                float t=hf.Age/hf.Duration;
+                var dir=Vector2.FromAngle(hf.Angle)*(hf.Size*(.75f+t*.65f)*.85f);
+                Points("crit",new[]{hf.Pos-dir,hf.Pos+dir});
+            }
+            if(img.SavePng(Path.Combine(_fxRasterOut,tag+".png"))!=Error.Ok)
+                throw new IOException("could not save lossless framebuffer");
+        }
+        _fxRasterShots.AppendLine(FormattableString.Invariant(
+          $"{tag},{_fxRasterFrame},{w.Enemies.Count(e=>!e.Dead)},{w.Particles.Count},{removed},{admitted},{ink},{spark},{w.KillCount},{b?.BossPattern},{b?.TelegraphTimer:R},{_fxRasterCrit?.Age:R}"));
+        GD.Print(FormattableString.Invariant($"FX RASTER shot={tag} tick={_fxRasterFrame} live={w.Enemies.Count(e=>!e.Dead)} particles={w.Particles.Count} removed={removed}"));
+        _fxRasterPending=false;_fxRasterWrites++;
+    }
+
+    private void FinishFxRaster()
+    {
+        if(_fxRasterOut==null||_fxRasterWrites!=FxRasterCases.Length){FailFxRaster("incomplete shot roster");return;}
+        if(_fxRasterSubscribed){RenderingServer.FramePostDraw-=CaptureFxRaster;_fxRasterSubscribed=false;}
+        File.WriteAllText(Path.Combine(_fxRasterOut,"trace.csv"),_fxRasterTrace.ToString());
+        File.WriteAllText(Path.Combine(_fxRasterOut,"shots.csv"),_fxRasterShots.ToString());
+        if(!_fxRasterTraceOnly)
+        {
+            File.WriteAllText(Path.Combine(_fxRasterOut,"points.csv"),_fxRasterPoints.ToString());
+            File.WriteAllText(Path.Combine(_fxRasterOut,"omissions.csv"),_fxRasterOmissions.ToString());
+        }
+        File.WriteAllLines(Path.Combine(_fxRasterOut,"receipt.txt"),
+          new[]{_fxRasterSource!,_fxRasterProposal!,_fxRasterAssembly!,_fxRasterVariant!,
+            _fxRasterTraceOnly?"trace-only":"png",_fxRasterDisplay,_fxRasterWrites.ToString(CultureInfo.InvariantCulture)});
+        GD.Print($"FX RASTER COMPLETE {_fxRasterVariant} {_fxRasterWrites}");
+        GetTree().Quit();
+    }
+    private void FailFxRaster(string why)
+    {
+        GD.PushError("FX RASTER "+why);
+        SetProcess(false);SetProcessInput(false);
+        if(_fxRasterSubscribed){RenderingServer.FramePostDraw-=CaptureFxRaster;_fxRasterSubscribed=false;}
+        GetTree().Quit(5);
+    }
+}

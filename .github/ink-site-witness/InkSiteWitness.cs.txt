@@ -1,0 +1,259 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+namespace LingguanInk;
+
+// Pinned R8 scene + candidate patch only. Scratch input replay and raw FramePostDraw capture.
+public partial class InkGame
+{
+    private bool _stReplay,_stWarning,_stTrace,_stSpawn,_stReached,_stClaimed;
+    private string _stOutput="",_stPending="";
+    private JourneySite _stMemory;
+    private Vector2 _stAt;
+    private Vector2I _stNativeSize=new(1280,720);
+    private Rect2 _stPriorBounds;
+    private int _stWalked,_stBeforeCount,_stLead;
+    private bool _stFailed;
+
+    private static void STNeed(bool ok,string detail)
+    {
+        if(!ok)throw new InvalidOperationException("R9 SITE WITNESS "+detail);
+    }
+    private static float[] STPoint(Vector2 p)=>[p.X,p.Y];
+    private static void STLog(string label,object info)=>GD.Print("R9_SITE_"+label+" "+JsonSerializer.Serialize(info));
+    private static void STPressF()
+    {
+        foreach (bool pressed in new[] {true,false})
+        {
+            using var ev=new InputEventKey{Keycode=Key.F,PhysicalKeycode=Key.F,Pressed=pressed};
+            Input.ParseInputEvent(ev);
+            Input.FlushBufferedEvents();
+            STNeed(Input.IsKeyPressed(Key.F)==pressed,"real F event did not reach input receiver");
+        }
+    }
+
+    private void PrepareSiteWitness(string[] args)
+    {
+        string? mode=args.SingleOrDefault(x=>x.StartsWith("--ink-site-witness=",StringComparison.Ordinal));
+        if(mode==null)return;
+        STNeed(mode is "--ink-site-witness=walk" or "--ink-site-witness=warning","unknown mode");
+        _stReplay=true;_stWarning=mode.EndsWith("=warning",StringComparison.Ordinal);_stTrace=args.Contains("--ink-site-witness-trace");
+        _stOutput=System.Environment.GetEnvironmentVariable("INK_SITE_WITNESS_OUT")??"";
+        STNeed(Path.IsPathFullyQualified(_stOutput)&&Directory.Exists(_stOutput),"need existing isolated output folder");
+        string? physical=System.Environment.GetEnvironmentVariable("INK_SITE_WITNESS_SIZE");
+        STNeed(physical is null or "1280x720" or "960x540","unexpected native size setting");
+        if(physical=="960x540")_stNativeSize=new(960,540);
+        var lead=args.SingleOrDefault(x=>x.StartsWith("--site-warn-lead=",StringComparison.Ordinal));
+        if(lead!=null)STNeed(int.TryParse(lead.Split('=')[1],out _stLead)&&_stLead is >=0 and <=3,"bad warning route index");
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        STNeed(_ground.GetParent()==this&&_danger.GetParent()==this&&_camera.GetParent()==this&&
+            _ground.ZIndex<_actors.ZIndex&&_danger.ZIndex>_vfx.ZIndex,"not the production scene and visual hierarchy");
+        var s=_run;
+        s.BeginGrowthRun(128);
+        STNeed(s.ChooseGrowthStarter(SwordSchool.ReturnEdge),"real starter not selected");
+        _stMemory=s.Journey!.Site(0,0);_stAt=new(_stMemory.X,_stMemory.Y);
+        STNeed(_stMemory.Kind==JourneySiteKind.Memory&&_stAt==new Vector2(201,197)&&s.World.Hero.Pos==Vector2.Zero,"not normal seed128");
+        if(_stWarning)
+        {
+            s.VisibleHalf=new(800f,450f);
+            for(int i=0;i<1198;i++)
+            {
+                var f=SiteWarningPilot();
+                s.Step(1d/60d,f);
+                s.World.AudioEvents.Clear(); // hidden real input pre-roll only
+                STNeed(!s.World.GameOver&&s.Journey!.Ticks==i+1,"real warning pilot died/paused before first gallery");
+            }
+        }
+        if(!_stTrace)RenderingServer.FramePostDraw+=ReadSiteFramebuffer;
+    }
+
+    private InputFrame SiteWarningPilot()
+    {
+        var s=_run;var w=s.World;var h=w.Hero;
+        // Ordinary pause-menu options: give the current swing a chance to complete,
+        // not a write to animation timers, enemies, range, health, or the gallery.
+        if(s.Journey!.Ticks==1165)
+        {
+            foreach(var a in new[]{ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying}) s.SetAutoSkill(a,false);
+            STLog("QUIET_INPUT",new{t=s.Journey.Ticks,route=_stLead,hold=false,light=s.AutoSlash,heavy=s.AutoHeavy,flying=s.AutoFlying});
+        }
+        while(s.GrowthPending>0)
+        {
+            var rows=s.GrowthOffer?.Rows??throw new InvalidOperationException("missing earned options");
+            STNeed(rows.Count==0?s.SkipGrowth():s.AcceptGrowth(rows[0]),"real draft button did not resolve");
+        }
+        if(w.ManualOpen)w.ManualOpen=false; // same pause dismissal as the recorded game route
+        var axis=Vector2.FromAngle(Mathf.DegToRad(128f));
+        var goal=_stAt+new Vector2(0,48)-axis*130;
+        if(s.Journey!.Ticks<1123) goal+=_stLead switch {
+            1=>new Vector2(0,-238),2=>new Vector2(224,-135),3=>new Vector2(-153,-160),_=>Vector2.Zero};
+        Vector2 seek=goal-h.Pos-h.Vel*.060f;
+        Vector2 move=seek.LengthSquared()>36?seek.Normalized():Vector2.Zero;
+        EnemyState? near=w.Enemies.Where(x=>!x.Dead).OrderBy(x=>x.Pos.DistanceSquaredTo(h.Pos)).FirstOrDefault();
+        Vector2 aim=near==null?h.AimDir:h.Pos.DirectionTo(near.Pos);
+        return new InputFrame{Move=move,AimDir=aim};
+    }
+
+    private InputFrame SiteWitnessStep(ref float dt)
+    {
+        try { return SiteWitnessFrame(ref dt); }
+        catch(Exception e) { _stFailed=true;GD.PushError(e.ToString());GetTree().Quit(6);return default; }
+    }
+
+    private void ObserveSiteWitnessSafely()
+    {
+        if(_stFailed)return;
+        try { ObserveSiteWitness(); }
+        catch(Exception e) { _stFailed=true;GD.PushError(e.ToString());GetTree().Quit(6); }
+    }
+
+    private InputFrame SiteWitnessFrame(ref float dt)
+    {
+        if(_stWarning)return SiteWarningPilot();
+        var s=_run;var h=s.World.Hero;
+        if(!_stSpawn)
+        {
+            dt=0; // real render at initial authored spawn before the exact first input tick
+            STPressF();
+            STNeed(s.Journey!.Ticks==0&&s.Journey.SitesClaimed==0&&
+                s.ResolveJourneyInteraction() is null,"remote F touched the decorative landmark");
+            return default;
+        }
+        if(_stReached&&!_stClaimed)
+        {
+            _stBeforeCount=s.World.XpOrbs.Count;
+            STPressF();
+            STNeed(s.Journey!.IsClaimed(_stMemory)&&s.Journey.SitesClaimed==1&&
+                s.World.XpOrbs.Count==_stBeforeCount+1&&s.World.XpOrbs[^1].Value==12,
+                "first actual F did not pay exactly one ordinary 12 XP orb");
+            STPressF();
+            STNeed(s.World.XpOrbs.Count==_stBeforeCount+1,"second F paid the same site twice");
+            _stClaimed=true;
+            return default;
+        }
+        _stWalked++;
+        var move=h.Pos.DirectionTo(_stAt);
+        return new InputFrame{Move=move,AimDir=move};
+    }
+
+    private void ObserveSiteWitness()
+    {
+        var s=_run;var j=s.Journey!;var h=s.World.Hero;
+        bool enabled=_ground.ShowJourneySiteTag;
+        var on=InkJourneySiteTag.Plan(s,true);
+        var chosen=InkJourneySiteTag.Plan(s,enabled);
+        if(_stWarning)
+        {
+            if(j.Ticks is not (1199 or 1200))return;
+            var lane=s.JourneyDanger.SingleOrDefault(x=>!x.Ward);
+            STLog("WARNING_STATE",new{t=j.Ticks,hero=STPoint(h.Pos),distance=h.Pos.DistanceTo(_stAt),
+                tag=on?.Text,valid=s.ResolveJourneyInteraction()?.Site==_stMemory,hasArrival=s.HasJourneyArrival,attack=h.AttackAnimTimer,
+                effects=s.World.EnemyShots.Count,lanes=s.JourneyDanger.Count,live=s.World.Enemies.Count(x=>!x.Dead),hp=h.Hp,
+                target=lane==null?null:STPoint(lane.Center),route=_stLead,
+                enemy=s.World.Enemies.Where(x=>!x.Dead).Select(x=>new{x.Id,kind=x.Kind.ToString(),xy=STPoint(x.Pos),warn=x.TelegraphTimer}),
+                corpses=s.World.Corpses.Select(x=>STPoint(x.Pos)),echoes=s.World.ShadowEchoes.Select(x=>STPoint(x.Pos)),
+                afterimages=s.World.Afterimages.Select(x=>STPoint(x.Pos)),
+                incoming=s.JourneyMarch.Where(x=>InkArrivalEdgeCue.HasDelayedMark(x,j.Ticks)).Select(x=>STPoint(x.Seam))});
+            STNeed(!s.World.GameOver&&s.ResolveJourneyInteraction()?.Site==_stMemory&&!j.IsClaimed(_stMemory),
+                "ordinary warning pilot no longer standing at an eligible Memory");
+            if(j.Ticks==1199)
+            {
+                STNeed(on is {Text:"[F] 收魄"}&&lane==null,"eligible quiet frame cannot show pre-warning positive cue");
+                _stPriorBounds=on!.Value.Bounds;
+                CueSiteFrame("warning-before");
+            }
+            else
+            {
+                STNeed(lane is {Start:1200,Impact:1283,Shape:JourneyStrikeShape.Lane}&&lane.Contains(_stPriorBounds.GetCenter())&&chosen is null,
+                    "natural warning must actually cross the otherwise valid badge");
+                CueSiteFrame("warning-onset");
+            }
+            return;
+        }
+        if(!_stSpawn)
+        {
+            STNeed(j.Ticks==0&&j.SitesClaimed==0&&on is null&&InkGroundRenderer.SiteWitnessLampPos().Length()<InkJourney.SiteReach,
+                "decorative lamp or spawn is not the observed non-interactable setup");
+            _stSpawn=true;
+            CueSiteFrame("spawn-lamp");
+            return;
+        }
+        if(!_stReached&&s.ResolveJourneyInteraction()?.Site==_stMemory)
+        {
+            STNeed(_stWalked==30&&on is {Text:"[F] 收魄"}&&chosen.HasValue==enabled,"true Memory prompt at baseline 30-tick walk changed");
+            _stReached=true;
+            CueSiteFrame("reachable-memory");
+        }
+        if(_stClaimed)
+        {
+            STNeed(j.IsClaimed(_stMemory)&&j.SitesClaimed==1&&s.World.XpOrbs.Any(x=>x.Value==12)&&on is null,
+                "claimed real Memory still advertised or actual orb not found");
+            CueSiteFrame("after-claim");
+        }
+    }
+
+    private void CueSiteFrame(string key)
+    {
+        STNeed(string.IsNullOrEmpty(_stPending),"preceding frame not physically consumed");
+        if(_stTrace)ReadSiteFrame(key,null);
+        else _stPending=key;
+    }
+
+    private void ReadSiteFramebuffer()
+    {
+        if(string.IsNullOrEmpty(_stPending))return;
+        string key=_stPending;_stPending="";
+        try
+        {
+            using var img=GetViewport().GetTexture().GetImage();
+            STNeed(!img.IsEmpty()&&img.GetSize()==_stNativeSize&&GetWindow().Size==_stNativeSize,
+                $"not a genuine {_stNativeSize} framebuffer; image={img.GetSize()} window={GetWindow().Size}");
+            ReadSiteFrame(key,img);
+        }
+        catch(Exception e)
+        {
+            RenderingServer.FramePostDraw-=ReadSiteFramebuffer;
+            GD.PushError(e.ToString());GetTree().Quit(4);
+        }
+    }
+
+    private void ReadSiteFrame(string key,Image? img)
+    {
+        var s=_run;var w=s.World;var h=w.Hero;var j=s.Journey!;
+        var vp=GetViewport();var view=vp.GetVisibleRect().Size;
+        STNeed(view.DistanceTo(new Vector2(1600,900))<.1f,"wrong projection viewport");
+        var physical = img == null ? _stNativeSize : img.GetSize();
+        var scale=new Vector2(physical.X/view.X,physical.Y/view.Y);
+        Vector2 Project(Vector2 p)=>(img==null?p-w.CameraPos-w.ShakeOffset+view*.5f:vp.GetCanvasTransform()*p)*scale;
+        bool enabled=_ground.ShowJourneySiteTag;
+        var chosen=InkJourneySiteTag.Plan(s,enabled);
+        var box=new Rect2(_stAt+new Vector2(-50,34),new Vector2(100,28));
+        var lamp=InkGroundRenderer.SiteWitnessLampPos();
+        var lane=s.JourneyDanger.SingleOrDefault(x=>!x.Ward);
+        STLog("FRAME",new{key,t=j.Ticks,enabled,tag=chosen?.Text,hero=STPoint(h.Pos),camera=STPoint(w.CameraPos+w.ShakeOffset),
+            memory=STPoint(_stAt),lamp=STPoint(lamp),valid=s.ResolveJourneyInteraction()?.Site==_stMemory,claimed=j.IsClaimed(_stMemory),
+            lampScreen=STPoint(Project(lamp)),memoryScreen=STPoint(Project(_stAt)),tagRect=new[]{STPoint(Project(box.Position)),STPoint(Project(box.End))},
+            orbs=w.XpOrbs.Select(x=>x.Value).ToArray(),warning=lane==null?null:new{lane.Start,lane.Impact,
+                center=STPoint(lane.Center),axis=STPoint(lane.Axis),lane.Length,lane.Width,
+                crossesTag=lane.Contains(box.GetCenter())},raster=img!=null,physical=new[]{physical.X,physical.Y}});
+        if(img!=null)STNeed(img.SavePng(Path.Combine(_stOutput,key+".png"))==Error.Ok,"raw game framebuffer save failed");
+        if(key is not ("after-claim" or "warning-onset"))return;
+        if(!_stTrace)RenderingServer.FramePostDraw-=ReadSiteFramebuffer;
+        GD.Print($"R9 SITE WITNESS PASS mode={(_stWarning?"warning":"walk")} enabled={enabled} raster={!_stTrace}");
+        GetTree().Quit();
+    }
+}
+
+public partial class InkGroundRenderer
+{
+    // Exact renderer coordinates of the first purely decorative hashed lamp; not a site object.
+    internal static Vector2 SiteWitnessLampPos()
+    {
+        uint h=Hash2(3,11);
+        if((h&3)!=0)throw new InvalidOperationException("first landmark is not the authored lamp");
+        return new Vector2(((h&255)/255f-.5f)*280f,(((h>>8)&255)/255f-.5f)*280f);
+    }
+}

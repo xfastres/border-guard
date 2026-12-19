@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Godot;
+
+namespace LingguanInk;
+
+// Injected in an isolated source copy only. Both arms execute this same compiled assembly.
+// Do not route this debug-only capture, directory or option into the shipped game.
+public partial class InkGame
+{
+    private static readonly int[] AbFrames = {39,40,41,55,65,75,90,105,120,165,299,456,633,765,899};
+    private string? _abOutput, _abVariant, _abCommit, _abDll;
+    private bool _abTraceOnly;
+    private int _abPending=-1,_abCount;
+    private readonly StringBuilder _abTrace = new();
+    private readonly StringBuilder _abPose = new();
+    private readonly StringBuilder _abShapes = new();
+    
+    private void PrepareWardLosslessAb(string[] args)
+    {
+        const string prefix="--ink-ward-ab=";
+        var arg=Array.Find(args,x=>x.StartsWith(prefix,StringComparison.Ordinal));
+        if(arg==null) return;
+        if(!_wardMovie)throw new InvalidOperationException("start the genuine --ink-ward-movie alongside the A/B.");
+        var mode=arg[prefix.Length..];
+        if(mode is not("off" or "on"))throw new InvalidOperationException("expected exactly off/on");
+        _abTraceOnly=Array.IndexOf(args,"--ink-ward-ab-trace-only")>=0;
+        _abOutput=System.Environment.GetEnvironmentVariable("INK_WARD_AB_OUT");
+        _abCommit=System.Environment.GetEnvironmentVariable("INK_WARD_AB_COMMIT");
+        _abDll=System.Environment.GetEnvironmentVariable("INK_WARD_AB_DLL_SHA256");
+        if(string.IsNullOrWhiteSpace(_abOutput)||!Path.IsPathFullyQualified(_abOutput)||
+           _abCommit==null||_abCommit.Length!=40||_abDll==null||_abDll.Length!=64)
+           throw new InvalidOperationException("provide an absolute capture output, source commit and DLL checksum");
+        Directory.CreateDirectory(_abOutput);
+        if(Directory.EnumerateFileSystemEntries(_abOutput).Any())
+            throw new InvalidOperationException("capture destination is not empty");
+        var layer=GetNode<InkBossContactRelief>("ContactRelief");
+        var q=GetNode<InkVfxRenderer>("VfxGlowLayer");
+        if(layer.ZIndex<=q.ZIndex||layer.ZIndex>=_danger.ZIndex)
+            throw new InvalidOperationException("proposed actor layer is not below actual incoming danger");
+        // The only A/B switch: same node, same scene order, same active loop; just hide its canvas draws.
+        layer.Visible= mode == "on";
+        _abVariant=mode;
+        GD.Print($"WARD PNG mode={mode} traceOnly={_abTraceOnly} ally={q.ZIndex} cloth={layer.ZIndex} danger={_danger.ZIndex}");
+        if(!_abTraceOnly) RenderingServer.FramePostDraw+=CaptureWardLosslessAb;
+    }
+
+    // Called after actual Step, camera position, HUD refresh and other renderer invalidation.
+    private void QueueWardLosslessAb()
+    {
+        if(_abOutput==null)return;
+        int frame=_wardMovieFrame-1;
+        if(frame<0||frame>899)return;
+        var w=Sim.World;var h=w.Hero;var b=w.ActiveBoss;
+        _abTrace.AppendLine(FormattableString.Invariant(
+            $"{frame},{Sim.Journey!.Ticks},{w.CameraPos.X:F7},{w.CameraPos.Y:F7},{w.ShakeOffset.X:F7},{w.ShakeOffset.Y:F7},{h.Pos.X:F7},{h.Pos.Y:F7},{h.Vel.X:F7},{h.Vel.Y:F7},{h.Hp:F4},{h.DashTimer:F5},{h.LungeTimer:F5},{h.InvulnTimer:F5},{w.HitstopTimer:F5},{b?.Pos.X??float.NaN:F7},{b?.Pos.Y??float.NaN:F7},{b?.Hp??float.NaN:F4},{b?.Vel.X??float.NaN:F7},{b?.Vel.Y??float.NaN:F7},{Sim.WardActive},{Sim.WardExposed},{Sim.WardCuts},{Sim.WardOpportunities},{Sim.WardInterrupts},{w.Counter.Earned},{w.Counter.Casts},{w.Form?.Kind.ToString()??"-"},{w.Slashes.Count},{w.LightningBolts.Count},{w.HitFlashes.Count},{w.KillCount},{w.Victory}"));
+        if(Array.BinarySearch(AbFrames,frame)<0)return;
+        if(_abTraceOnly)
+        {
+            _abCount++;
+            GD.Print($"WARD PNG trace-ready frame={frame} visible={GetNode<InkBossContactRelief>("ContactRelief").Visible}");
+            if(frame==AbFrames[^1]) FinishWardLosslessAb();
+            return;
+        }
+        if(_abPending!=-1)
+        {
+            GD.PushError("previous physical frame did not render; do not compare these samples");
+            GetTree().Quit(5);return;
+        }
+        _abPending=frame;
+    }
+
+    private void CaptureWardLosslessAb()
+    {
+        if(_abPending<0 || _abOutput==null)return;
+        int frame=_abPending;_abPending=-1;
+        try
+        {
+            var vp=GetViewport();
+            using var img=vp.GetTexture().GetImage();
+            if(img==null||img.IsEmpty()||img.GetWidth()!=1280||img.GetHeight()!=720)
+                throw new InvalidOperationException("actual framebuffer is not 1280×720 (requires visual runner, no dummy frames)");
+            if(_wardMovieFrame-1!=frame)throw new InvalidOperationException("render was not paired with requested real engine step");
+            var sz=vp.GetVisibleRect().Size;
+            var scale=new Vector2(img.GetWidth()/sz.X,img.GetHeight()/sz.Y);
+            if(Mathf.Abs(scale.X-scale.Y)>.0001f)throw new InvalidOperationException("non-isotropic camera or resized window");
+            var canvas=vp.GetCanvasTransform();
+            Vector2 Pixel(Vector2 p)=>(canvas*p)*scale;
+            string Pt(Vector2 p)
+            {
+                var t=Pixel(p);
+                return FormattableString.Invariant($"{t.X:F5},{t.Y:F5}");
+            }
+
+            var w=Sim.World;
+            var h=ActorPoses.Hero(w.Hero,w.Manual.Primary(ActionSlot.Light));
+            var r=w.ActiveBoss is { Dead:false } b && !w.ManualOpen && !w.Victory && !w.GameOver &&
+                w.Hero.Pos.DistanceSquaredTo(b.Pos)<144f*144f
+                ? InkBossContactRelief.Assess(w,h,ActorPoses.Enemy(b,w.ElapsedTime)) : default;
+
+            // Conservative bound around all optional garment strokes; world draw offsets
+            // are kept in projected costume, not sword, cape, warning or particles.
+            Vector2[] joints={h.Head,h.Shoulder,h.Hip,h.Hem};
+            Vector2 lo=joints[0],hi=joints[0];
+            foreach(var p in joints){lo=lo.Min(p);hi=hi.Max(p);}
+            lo-=new Vector2(26,17);hi+=new Vector2(26,17);
+            _abPose.AppendLine(FormattableString.Invariant(
+                $"{frame},{Pt(h.Pos)},{Pt(lo)},{Pt(hi)},{r.Head:F5},{r.Coat:F5},{r.Hem:F5},{sz.X:F4},{sz.Y:F4}"));
+            foreach(var mark in Sim.JourneyDanger)
+                _abShapes.AppendLine(FormattableString.Invariant(
+                    $"{frame},{mark.Shape},{Pt(mark.Center)},{mark.Axis.X:F7},{mark.Axis.Y:F7},{mark.Length*scale.X:F5},{mark.Width*scale.X:F5},{mark.Ward},{mark.ImpactVisible}"));
+
+            string target=Path.Combine(_abOutput,$"ward-{frame:D4}.png");
+            var ok=img.SavePng(target);
+            if(ok!=Error.Ok)throw new IOException($"Saving precise framebuffer failed: {ok}");
+            GD.Print($"WARD PNG captured={frame} size={img.GetWidth()}x{img.GetHeight()} colors={img.GetFormat()}");
+            _abCount++;
+            if(frame==AbFrames[^1])
+            {
+                RenderingServer.FramePostDraw-=CaptureWardLosslessAb;
+                FinishWardLosslessAb();
+            }
+        }
+        catch(Exception ex)
+        {
+            RenderingServer.FramePostDraw-=CaptureWardLosslessAb;
+            GD.PushError($"WARD PNG failed: {ex.Message}");
+            GetTree().Quit(5);
+        }
+    }
+
+    private void FinishWardLosslessAb()
+    {
+        if(_abCount!=AbFrames.Length)throw new InvalidOperationException($"captured {_abCount}/{AbFrames.Length} samples");
+        if(_abOutput==null)throw new InvalidOperationException("missing output");
+        File.WriteAllText(Path.Combine(_abOutput,"trace.csv"),_abTrace.ToString());
+        File.WriteAllText(Path.Combine(_abOutput,"poses.csv"),_abPose.ToString());
+        File.WriteAllText(Path.Combine(_abOutput,"shapes.csv"),_abShapes.ToString());
+        string[] info={_abCommit!,_abDll!,_abVariant!,_abTraceOnly?"trace-only":"png",_abCount.ToString(CultureInfo.InvariantCulture)};
+        File.WriteAllLines(Path.Combine(_abOutput,"receipt.txt"),info);
+        GD.Print($"WARD PNG COMPLETE {_abVariant} {_abCount}/{AbFrames.Length} traceOnly={_abTraceOnly}");
+    }
+}

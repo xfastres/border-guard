@@ -1,0 +1,184 @@
+using System;
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace LingguanInk;
+
+// Appended only to a disposable QA projection. No production switches.
+public sealed partial class CombatSimulation { internal bool R6RestoreWorldIntro; }
+
+public partial class InkGame
+{
+    internal const string R6IntroLine = "关底首领 · 墨渊镇关将 现身！";
+    internal static bool R6CaptionMaskOnly, R6CaptionMaskDraw;
+    private static readonly int[] R6Frames = {0,15,23,31,42};
+    private string? _r6Arm, _r6Out;
+    private bool _r6TraceOnly, _r6Natural;
+    private int _r6Pending=-1, _r6Total;
+
+    private void InitR6Caption(string[] args)
+    {
+        const string prefix="--ink-r6-caption=";
+        var flag=args.SingleOrDefault(x=>x.StartsWith(prefix,StringComparison.Ordinal));
+        if(flag==null)return;
+        _r6Arm=flag[prefix.Length..];
+        _r6TraceOnly=args.Contains("--ink-r6-caption-trace");
+        _r6Natural=args.Contains("--ink-r6-caption-natural");
+        _r6Out=System.Environment.GetEnvironmentVariable("INK_R6_CAPTION_OUT");
+        bool opaque=_r6Arm is "black-on" or "black-off" or "white-on" or "white-off";
+        R6Need((_r6Arm is "old" or "new" or "mask" || opaque) && !string.IsNullOrEmpty(_r6Out) &&
+            Path.IsPathFullyQualified(_r6Out) && Directory.Exists(_r6Out) &&
+            !Directory.EnumerateFileSystemEntries(_r6Out).Any(),"bad arm or non-empty output");
+        R6Need(_r6Natural ? (_r6Arm is "old" or "new") && !args.Any(x=>x.StartsWith("--ink-ward-contact-clip=",StringComparison.Ordinal))
+            : args.Contains("--ink-ward-contact-clip=off"),"use the identical R5 OFF drill or real normal replay");
+        _run.R6RestoreWorldIntro=_r6Arm!="new";
+        R6CaptionMaskOnly=_r6Arm=="mask" || opaque;
+        R6CaptionMaskDraw=_r6Arm is not ("black-off" or "white-off");
+        bool light=_r6Arm.StartsWith("white-",StringComparison.Ordinal);
+        if(opaque)GD.Print($"R6 OPAQUE {_r6Arm} clear={(light?"white":"black")} paint={(R6CaptionMaskDraw?"on":"off")}");
+        if(R6CaptionMaskOnly && !_r6TraceOnly)
+        {
+            GetViewport().TransparentBg=!opaque;
+            RenderingServer.SetDefaultClearColor(opaque ? (light ? Colors.White : Colors.Black) : Colors.Transparent);
+            // Only annotation arms isolate a background or skip the glyph; the old/new scene is unchanged.
+            foreach(var child in GetChildren())
+            {
+                if(child is CanvasItem item&&child!=_camera&&child!=_actors)item.Hide();
+                if(child is CanvasLayer layer)layer.Hide();
+            }
+        }
+    }
+
+    private void PrepareR6CaptionOutput()
+    {
+        if(_r6Arm==null)return;
+        if(_r6Natural){RunR6Natural();return;}
+        R6Need(_r5Clip&&!_r5Enabled,"pinned R5 controller not running in OFF");
+        if(!_r6TraceOnly)RenderingServer.FramePostDraw+=ReadR6Framebuffer;
+    }
+
+    private void QueueR6Caption()
+    {
+        if(_r6Arm==null||_r6Natural)return;
+        int f=_r5Frame-1;
+        if(Array.BinarySearch(R6Frames,f)<0)return;
+        R6Need(_r6Pending<0,"a requested raster frame did not finish");
+        var w=Sim.World;
+        var hero=w.Hero;
+        var b=w.ActiveBoss!;
+        var mark=Sim.JourneyDanger.Single(x=>x.Ward);
+        GD.Print(FormattableString.Invariant(
+            $"R6 FRAME {f},{Sim.Journey!.Ticks},{hero.Pos.X:F5},{hero.Pos.Y:F5},{hero.Hp:F4},{b.Pos.X:F5},{b.Pos.Y:F5},{b.Hp:F4},{w.CameraPos.X:F5},{w.CameraPos.Y:F5},{w.ShakeOffset.X:F5},{w.ShakeOffset.Y:F5},{mark.Shape},{mark.Center.X:F5},{mark.Center.Y:F5},{mark.Axis.X:F5},{mark.Axis.Y:F5},{mark.Length:F5},{mark.Width:F5},{mark.Impact},{mark.ImpactVisible}"));
+        var titles=w.Callouts.Where(c=>c.Text==R6IntroLine).ToArray();
+        R6Need(titles.Length==(_r6Arm=="new"?0:1),$"wrong caption count at f{f}");
+        if(_r6TraceOnly){CompleteR6Frame(f,titles.SingleOrDefault(),null);return;}
+        _r6Pending=f;
+    }
+
+    private void ReadR6Framebuffer()
+    {
+        if(_r6Pending<0)return;
+        int f=_r6Pending;_r6Pending=-1;
+        try
+        {
+            R6Need(_r5Frame-1==f,"wrong physical frame");
+            var vp=GetViewport();
+            using var img=vp.GetTexture().GetImage();
+            R6Need(img is { }&&!img.IsEmpty()&&img.GetWidth()==1280&&img.GetHeight()==720,"requires a populated 1280x720 framebuffer");
+            var title=Sim.World.Callouts.SingleOrDefault(c=>c.Text==R6IntroLine);
+            CompleteR6Frame(f,title,img);
+            if(f==R6Frames[^1])RenderingServer.FramePostDraw-=ReadR6Framebuffer;
+        }
+        catch(Exception ex)
+        {
+            RenderingServer.FramePostDraw-=ReadR6Framebuffer;
+            GD.PushError(ex.ToString());GetTree().Quit(5);
+        }
+    }
+
+    private void CompleteR6Frame(int f,FloatingCallout? title,Image? img)
+    {
+        var vp=GetViewport();
+        R6Need(vp.GetVisibleRect().Size.DistanceTo(new Vector2(1600,900))<.1f,"camera crop was not 1600x900 logical");
+        if(title!=null)
+        {
+            // Same projection used by the existing Ward lossless capture. The alpha
+            // mask supplies the precise allowed pixels; this bounds witness is independent.
+            var r=_actors.R6CaptionWorldBounds(title);
+            var scale=new Vector2(.8f,.8f);
+            var camera=Sim.World.CameraPos+Sim.World.ShakeOffset;
+            // The null display can expose the previous canvas transform before render,
+            // especially at f0. Trace-only uses the intended camera; actual PNG mode
+            // always takes the renderer's synchronized projection at FramePostDraw.
+            Vector2 Project(Vector2 p) => (img==null
+                ? p-camera+vp.GetVisibleRect().Size*.5f : vp.GetCanvasTransform()*p)*scale;
+            var a=Project(r.Position);
+            var b=Project(r.End);
+            GD.Print(FormattableString.Invariant($"R6 BOUNDS {f},{a.X:F5},{a.Y:F5},{b.X:F5},{b.Y:F5}"));
+        }
+        if(img!=null)
+        {
+            var dest=Path.Combine(_r6Out!,$"caption-{f:D3}.png");
+            R6Need(img.SavePng(dest)==Error.Ok,"failed to save actual lossless framebuffer");
+        }
+        ++_r6Total;
+        if(f==R6Frames[^1])
+        {
+            R6Need(_r6Total==5,"incomplete frame roster");
+            GD.Print($"R6 CAPTION COMPLETE arm={_r6Arm} frames={_r6Total} traceOnly={_r6TraceOnly}");
+        }
+    }
+
+    // True normal entrance from tick zero via the previously reviewed Ward Movie pilot.
+    // No AdvanceClock, positions, HP, XP, spawns, forced equip or pinned boss fixture.
+    private void RunR6Natural()
+    {
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        _run.VisibleHalf=GetViewport().GetVisibleRect().Size*.5f;
+        R6Need(_run.VisibleHalf.DistanceTo(new Vector2(800,450))<.1f,"unexpected natural-run viewport");
+        _run.BeginGrowthRun(20261217);
+        R6Need(_run.ChooseGrowthStarter(SwordSchool.Thunder),"real starter not selected");
+        var w=_run.World;var j=_run.Journey!;
+        int called=-1;
+        for(int frame=0;frame<30*60*60&&!w.BossSpawned&&!w.GameOver;frame++)
+        {
+            w.AudioEvents.Clear();
+            _run.Step(1d/60d,MovieHand(_run));
+            if(called<0&&_run.IsJourneyBossArrival&&_run.HasJourneyArrival)called=j.Ticks;
+        }
+        _hud.Refresh();
+        var title=_hud.R6ShownBossTitle;
+        R6Need(w.ActiveBoss!=null&&!w.GameOver&&j.Ticks>=InkJourney.EarlyTicks&&called>0&&j.Ticks-called>=120&&
+            w.KillCount>=InkJourney.EarlyKills&&w.AudioEvents.Any(a=>a=="boss")&&w.ShockRings.Any(r=>r.Duration==.55f)&&
+            title.Contains("墨渊镇关将",StringComparison.Ordinal),"real earned entrance, ring/audio, or actual visible Boss HUD absent");
+        int shown=w.Callouts.Count(x=>x.Text==R6IntroLine);
+        R6Need(shown==(_r6Arm=="old"?1:0),"natural world title variant absent");
+        GD.Print(FormattableString.Invariant($"R6 NATURAL seed=20261217 called={called} arrived={j.Ticks} kills={w.KillCount} early={j.WasEarly} hp={w.ActiveBoss!.Hp:F2} hud={title}"));
+        GD.Print($"R6 NATURAL TITLE arm={_r6Arm} floating={shown}");
+        GetTree().Quit();
+    }
+
+    private static void R6Need(bool ok,string problem)
+    {
+        if(!ok)throw new InvalidOperationException("R6 CAPTION: "+problem);
+    }
+}
+
+public partial class InkHud
+{
+    internal string R6ShownBossTitle => _bossBarPanel.IsVisibleInTree() ? _bossHpLabel.Text : "";
+}
+
+public partial class InkActorRenderer
+{
+    internal Rect2 R6CaptionWorldBounds(FloatingCallout c)
+    {
+        int fontSize=Mathf.RoundToInt(22*c.Scale);
+        Vector2 sz=_calloutFont.GetStringSize(c.Text,HorizontalAlignment.Center,-1,fontSize);
+        Vector2 p=c.Pos-new Vector2(sz.X*.5f,0);
+        // Include glyph overhang and the unchanged +2,+2 shadow; alpha makes the exact mask.
+        float a=_calloutFont.GetAscent(fontSize), d=_calloutFont.GetDescent(fontSize);
+        return new Rect2(p-new Vector2(6,a+6),new Vector2(sz.X+14,a+d+14));
+    }
+}

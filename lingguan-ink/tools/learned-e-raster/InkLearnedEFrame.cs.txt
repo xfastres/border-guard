@@ -1,0 +1,74 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+namespace LingguanInk;
+
+// Reuse the same real corridor pilot. Stop at one selected authored tick, allow
+// normal Main _Process and HUD/camera draws at dt=0, then read original framebuffer.
+public partial class InkGame
+{
+    private bool _learnedFrame,_learnedTrace;
+    private string _learnedFrameName="";
+    private int _learnedFrameTick,_learnedFramePivot,_learnedFrameFirstE,_learnedFrameFirstJ;
+    private void PrepareLearnedFrame(string[] args)
+    {
+        const string prefix="--ink-learned-frame=";
+        var knob=args.SingleOrDefault(a=>a.StartsWith(prefix,StringComparison.Ordinal));
+        if(knob==null)return;
+        var parts=knob[prefix.Length..].Split(':');
+        ECheck(parts.Length==4,"frame is seed:school:base|wait:age");
+        int seed=int.Parse(parts[0]), age=int.Parse(parts[3]);
+        var school=Enum.Parse<SwordSchool>(parts[1]);
+        string mode=parts[2];
+        ECheck(seed==20261217&&((school==SwordSchool.Lantern&&age is 11 or 18) ||
+                (school==SwordSchool.ReturnEdge&&age is 12 or 18))
+                && mode is "base" or "wait","only grounded 9a3 normal-opener comparison beats allowed");
+        var output=System.Environment.GetEnvironmentVariable("INK_LEARNED_FRAME_OUT")??"";
+        ECheck(Path.IsPathFullyQualified(output)&&Directory.Exists(output),"isolated frame output missing");
+        GetWindow().ContentScaleAspect=Window.ContentScaleAspectEnum.Keep;
+        var arm=LearnedEAuditOne(seed,school,"auto-"+mode,age);
+        int exactAnchor=school==SwordSchool.Lantern?467:8295;
+        _learnedFramePivot=exactAnchor;
+        _learnedFrameFirstE=arm.Wave;
+        _learnedFrameFirstJ=arm.FirstJ;
+        _learnedFrameTick=exactAnchor+age;
+        ECheck(arm.Anchor==exactAnchor&&Sim.Journey!.Ticks==_learnedFrameTick&&
+            !Sim.World.GameOver&&!Sim.World.ManualOpen,"matched natural frame drifted");
+        _learnedFrameName=Path.Combine(output,$"{seed}-{school}-{mode}-t{_learnedFrameTick}.png");
+        _learnedTrace=args.Contains("--ink-learned-frame-trace");
+        _learnedFrame=true;
+        if(!_learnedTrace)RenderingServer.FramePostDraw+=ReadLearnedFrame;
+    }
+
+    private void ReadLearnedFrame()
+    {
+        if(!_learnedTrace)RenderingServer.FramePostDraw-=ReadLearnedFrame;
+        try
+        {
+            ECheck(Sim.Journey!.Ticks==_learnedFrameTick,"actual renderer moved beyond the matched tick");
+            var view=GetViewport();
+            ECheck(view.GetVisibleRect().Size.DistanceTo(new Vector2(1600,900))<.1f,"different game framing");
+            // Trace mode never substitutes a made-up render.
+            if(!_learnedTrace)
+            {
+                using var img=view.GetTexture().GetImage();
+                ECheck(!img.IsEmpty()&&img.GetWidth()==1280&&img.GetHeight()==720,"missing true gameplay framebuffer");
+                ECheck(img.SavePng(_learnedFrameName)==Error.Ok,"could not save raw pixels");
+            }
+            GD.Print("LEARNED_E_CAMERA "+JsonSerializer.Serialize(new{t=_learnedFrameTick,
+                hp=Sim.World.Hero.Hp,hero=EPoint(Sim.World.Hero.Pos),
+                camera=EPoint(Sim.World.CameraPos+Sim.World.ShakeOffset),
+                originalPivot=_learnedFramePivot,firstNewE=_learnedFrameFirstE,firstNewDirectJ=_learnedFrameFirstJ,
+                allECasts=Sim.Meter.Casts[(int)HitSource.Flying],heroDirectJ=Sim.Meter.Damage[(int)HitSource.Light],
+                swords=Sim.World.FlyingSwords.Count,raster=!_learnedTrace}));
+            GetTree().Quit();
+        }
+        catch(Exception e)
+        {
+            GD.PushError(e.ToString());GetTree().Quit(5);
+        }
+    }
+}

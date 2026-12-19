@@ -1,0 +1,382 @@
+diff --git a/lingguan-ink/Code/InkGame.cs b/lingguan-ink/Code/InkGame.cs
+index 086c8ca9331a58a03bc47a14865fafa37522d28a..f8a7ffc4e0d2f7de7d6c2962f2beb2ff9ce3573b 100644
+--- a/lingguan-ink/Code/InkGame.cs
++++ b/lingguan-ink/Code/InkGame.cs
+@@ -45,6 +45,7 @@ public partial class InkGame : Node2D
+     {
+         _camera = GetNode<Camera2D>("WorldCamera");
+         _ground = GetNode<InkGroundRenderer>("GroundLayer");
++        _ground.ShowJourneySiteTag = System.Array.IndexOf(OS.GetCmdlineUserArgs(), InkJourneySiteTag.Option) >= 0;
+         _actors = GetNode<InkActorRenderer>("ActorLayer");
+         _vfx = GetNode<InkVfxRenderer>("VfxGlowLayer");
+         _hud = GetNode<InkHud>("HudLayer");
+@@ -98,6 +99,8 @@ public partial class InkGame : Node2D
+         }
+         if (System.Array.IndexOf(userArgs, "--ink-balance") >= 0)
+             RunBatch(() => InkBench.Balance());
++        if (System.Array.IndexOf(userArgs, "--ink-journey-site-tag-check") >= 0)
++            RunBatch(() => InkJourneySiteTagChecks.Run(this));
+         if (System.Array.IndexOf(userArgs, "--ink-smoke") >= 0)
+             RunBatch(() => { InkMemoryTradeChecks.Run(this); InkBookKeyChecks.Run(this); InkUltimateDashChecks.Run(this); InkSmoke.Run(); });
+         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
+diff --git a/lingguan-ink/Code/InkJourney.cs b/lingguan-ink/Code/InkJourney.cs
+index d64e2c81ebbe826f48be7a6d2ebdc4f6847a4442..c95bdfdfa55c1ed1f1f1e7493408d31eb865b777 100644
+--- a/lingguan-ink/Code/InkJourney.cs
++++ b/lingguan-ink/Code/InkJourney.cs
+@@ -117,12 +117,15 @@ public sealed class InkJourney
+         }
+         return best;
+     }
+-    public bool Claim(JourneySite s,float x,float y)
++    internal bool CanClaim(JourneySite s,float x,float y)
+     {
+         if (BossBegun || s!=Site(s.CellX,s.CellY) || !float.IsFinite(x) || !float.IsFinite(y)) return false;
+         double dx=s.X-x,dy=s.Y-y;
+-        return dx*dx+dy*dy<=SiteReach*SiteReach && _claimed.Add((s.CellX,s.CellY));
++        return dx*dx+dy*dy<=SiteReach*SiteReach && !IsClaimed(s);
+     }
++
++    public bool Claim(JourneySite s,float x,float y) =>
++        CanClaim(s,x,y) && _claimed.Add((s.CellX,s.CellY));
+     private static uint Mix(uint x)
+     {
+         unchecked { x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu; return x^(x>>16); }
+diff --git a/lingguan-ink/Code/InkJourneyGround.cs b/lingguan-ink/Code/InkJourneyGround.cs
+index e80e8c0a51b97c68e25307e95dc868d732134e8b..58cde26c5fdabcd8b79cce8495eb521b357cab63 100644
+--- a/lingguan-ink/Code/InkJourneyGround.cs
++++ b/lingguan-ink/Code/InkJourneyGround.cs
+@@ -7,6 +7,8 @@ public partial class InkGroundRenderer
+ {
+     private CombatSimulation? _journeySim;
+     public void BindJourney(CombatSimulation sim) => _journeySim=sim;
++    internal bool ShowJourneySiteTag { get; set; }
++    private Font? _siteTagFont;
+ 
+     // Gameplay ink marks sit below actors and the dedicated danger overlay. A visible sign
+     // means the next entrant will actually arrive here; no effect samples feed the simulation.
+@@ -70,5 +72,16 @@ public partial class InkGroundRenderer
+             if(progress>.01f)DrawArc(at,radius,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*progress,InkArrivalEdgeCue.LanePoints,c,boss?5:3,true);
+         }
+         DrawArrivalEdgeCue(sim);
++        if (InkJourneySiteTag.Plan(sim,ShowJourneySiteTag) is { } tag)
++        {
++            _siteTagFont ??= new SystemFont { FontNames = new[] { "Microsoft YaHei UI", "SimHei", "Noto Sans CJK SC" } };
++            const int size = 20;
++            DrawRect(tag.Bounds,new Color(.035f,.053f,.075f,.84f));
++            DrawRect(tag.Bounds,new Color(.74f,.83f,.85f,.68f),false,1f,true);
++            var text = _siteTagFont.GetStringSize(tag.Text,HorizontalAlignment.Left,-1,size);
++            var start = tag.Bounds.Position+new Vector2((tag.Bounds.Size.X-text.X)*.5f,
++                (tag.Bounds.Size.Y-_siteTagFont.GetHeight(size))*.5f+_siteTagFont.GetAscent(size));
++            DrawString(_siteTagFont,start,tag.Text,HorizontalAlignment.Left,-1,size,new Color(.91f,.96f,.94f));
++        }
+     }
+ }
+diff --git a/lingguan-ink/Code/InkJourneySiteTag.cs b/lingguan-ink/Code/InkJourneySiteTag.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b829956a0c86df0f0366296aeba57e7c9a349344
+--- /dev/null
++++ b/lingguan-ink/Code/InkJourneySiteTag.cs
+@@ -0,0 +1,65 @@
++using Godot;
++
++namespace LingguanInk;
++
++internal readonly record struct JourneySiteTag(Vector2 At, Rect2 Bounds, string Text);
++
++// A quiet, opt-in ground label: at most one, no new interacting objects.
++internal static class InkJourneySiteTag
++{
++    internal const string Option = "--journey-site-tags";
++
++    internal static JourneySiteTag? Plan(CombatSimulation sim, bool enabled)
++    {
++        if (!enabled || sim.Lab || sim.Journey is not { } map || sim.WardActive ||
++            sim.World.ActiveBoss != null || sim.ResolveJourneyInteraction() is not { } action)
++            return null;
++        var w = sim.World;
++        // The entire danger layer always goes above the badge. Do not even draw
++        // it under active incoming warning marks or while the hero is acting.
++        if (sim.HasJourneyArrival || sim.JourneyDanger.Count != 0 || w.EnemyShots.Count != 0 ||
++            w.Hero.AttackAnimTimer > 0f || w.Hero.DashTimer > 0f || w.Hero.UltActiveTimer > 0f)
++            return null;
++
++        var bounds = new Rect2(action.At + new Vector2(-50,34),new Vector2(100,28));
++        var padded = bounds.Grow(4f);
++        if (padded.Intersects(new Rect2(w.Hero.Pos-new Vector2(86,105),new Vector2(172,133))))
++            return null;
++        foreach (var e in w.Enemies)
++        {
++            if(e.Dead)continue;
++            if(e.TelegraphTimer>0f || ActorNearTag(padded,e.Pos,e.Kind))return null;
++        }
++        foreach (var ghost in w.Afterimages)
++            if (ActorNearTag(padded,ghost.Pos,EnemyKind.Charger)) return null;
++        foreach (var ghost in w.ShadowEchoes)
++            if (ActorNearTag(padded,ghost.Pos,EnemyKind.Charger)) return null;
++        foreach (var corpse in w.Corpses)
++            if (ActorNearTag(padded,corpse.Pos,corpse.Kind)) return null;
++        foreach (var arrival in sim.JourneyMarch)
++            if (InkArrivalEdgeCue.HasDelayedMark(arrival,map.Ticks) &&
++                padded.Grow(InkArrivalEdgeCue.DelayedRadius+2f).HasPoint(arrival.Seam)) return null;
++
++        var text=action.Site?.Kind switch
++        {
++            JourneySiteKind.Spring=>"[F] 疗伤",
++            JourneySiteKind.Beacon=>"[F] 召将",
++            JourneySiteKind.Memory=>"[F] 收魄",
++            _=>"[F] 挑战"
++        };
++        return new(action.At,bounds,text);
++    }
++
++    // Room for feet, body profile and weapon movement, not just the sim radius.
++    private static bool ActorNearTag(Rect2 padded, Vector2 position, EnemyKind kind)
++    {
++        var extent=kind switch
++        {
++            EnemyKind.Wisp=>new Vector2(48,59),
++            EnemyKind.Charger=>new Vector2(78,82),
++            EnemyKind.Brute=>new Vector2(136,142),
++            _=>new Vector2(172,185)
++        };
++        return padded.Intersects(new Rect2(position-extent,new Vector2(extent.X*2,extent.Y+extent.X*.6f)));
++    }
++}
+diff --git a/lingguan-ink/Code/InkJourneySiteTagChecks.cs b/lingguan-ink/Code/InkJourneySiteTagChecks.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..61b2b7e4db3c3ac547ed6071528ba35e93e3e8af
+--- /dev/null
++++ b/lingguan-ink/Code/InkJourneySiteTagChecks.cs
+@@ -0,0 +1,175 @@
++using System;
++using Godot;
++
++namespace LingguanInk;
++
++internal static class InkJourneySiteTagChecks
++{
++    private const float Dt = 1f / 60f;
++    private static void Need(bool ok, string why)
++    {
++        if (!ok) throw new InvalidOperationException("INK SITE TAG: " + why);
++    }
++
++    private static void Press(InkGame game, bool shift = false)
++    {
++        using var key = new InputEventKey { Keycode = Key.F, Pressed = true, ShiftPressed = shift };
++        game._Input(key);
++    }
++
++    private static void Start(CombatSimulation sim, int seed)
++    {
++        sim.BeginGrowthRun(seed);
++        Need(sim.ChooseGrowthStarter(SwordSchool.ReturnEdge), "choose actual starter");
++    }
++
++    private static JourneySite NearestKind(InkJourney map, JourneySiteKind kind)
++    {
++        JourneySite? best = null;
++        float d = float.PositiveInfinity;
++        for (var y = -2; y <= 2; y++)
++        for (var x = -2; x <= 2; x++)
++        {
++            var site = map.Site(x,y);
++            var ss = At(site).LengthSquared();
++            if (site.Kind == kind && ss < d) { best = site; d = ss; }
++        }
++        return best ?? throw new InvalidOperationException("no matching test site");
++    }
++
++    private static Vector2 At(JourneySite s) => new(s.X,s.Y);
++
++    internal static void Run(InkGame game)
++    {
++        var sim = game.Sim;
++        Start(sim, 128);
++        var map = sim.Journey!;
++        var hero = sim.World.Hero;
++        var memory = map.Site(0,0);
++        Need(hero.Pos == Vector2.Zero && memory.Kind == JourneySiteKind.Memory && At(memory)==new Vector2(201,197), "normal seed changed");
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "false F at start");
++        Press(game);
++        Need(map.SitesClaimed == 0, "remote F claimed an object");
++        int walked = 0;
++        while (walked < 105 && hero.Pos.DistanceTo(At(memory)) > InkJourney.SiteReach)
++        {
++            var move = hero.Pos.DirectionTo(At(memory));
++            sim.Step(Dt, new InputFrame { Move = move, AimDir = move });
++            walked++;
++        }
++        Need(!sim.World.ManualOpen && !sim.World.GameOver && hero.Pos.DistanceTo(At(memory)) <= InkJourney.SiteReach, "normal steering did not reach live site");
++        var live = InkJourneySiteTag.Plan(sim,true);
++        Need(live is { Text: "[F] 收魄" } && live.Value.At == At(memory),
++            "reachable unclaimed memory has no real F tag");
++        Need(InkJourneySiteTag.Plan(sim,false) == null, "experimental flag is not off by default");
++        int before = sim.World.XpOrbs.Count;
++        Press(game);
++        Need(map.IsClaimed(memory) && sim.World.XpOrbs.Count == before+1
++            && sim.World.XpOrbs[^1].Value == 12 && InkJourneySiteTag.Plan(sim,true) == null,
++            "real F reward missing, duplicated, or left an active tag");
++        GD.Print($"INK SITE WALK PASS seed={map.Seed} walked={walked} site={At(memory)} range={hero.Pos.DistanceTo(At(memory)):F2} F=+12XP claimed=True tagAfter=False");
++        Fixtures(game);
++        GD.Print("INK SITE TAG PASS exact reach/free/paid, no decorative/busy/spent/full/obscured/paused/ward/end; unchanged input and reward");
++    }
++
++    private static void Fixtures(InkGame game)
++    {
++        var sim = game.Sim;
++        Start(sim,128);
++        var h = sim.World.Hero;
++        var w = sim.World;
++        var map = sim.Journey!;
++        var m = map.Site(0,0);
++        w.Enemies.Clear();
++        // Center of the renderer-only stone lamp in decorative chunk (0,0).
++        h.Pos = new Vector2(-69.72549f,-48.86275f);
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "decorative lantern labeled actionable");
++        Press(game);
++        Need(map.SitesClaimed == 0 && !sim.HasJourneyArrival, "decoration changed gameplay");
++
++        h.Pos = At(m) + Vector2.Up * (InkJourney.SiteReach+.01f);
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "advertised outside true range");
++        h.Pos = At(m) + Vector2.Up * InkJourney.SiteReach;
++        Need(InkJourneySiteTag.Plan(sim,true) != null, "inclusive exact range lost");
++        h.Intent = h.MaxIntent;
++        Press(game,true);
++        Need(!map.IsClaimed(m) && InkJourneySiteTag.Plan(sim,true) != null, "failed paid action took free claim");
++        w.LowVfx = true;
++        Need(InkJourneySiteTag.Plan(sim,true) != null, "low FX removed nondecorative cue");
++        w.ManualOpen = true;
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "tag under sword or first reward panel");
++        w.ManualOpen = false;
++        w.GameOver = true;
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "tag on end states");
++        w.GameOver = false;
++        w.Victory = true;
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "tag on victory");
++        w.Victory = false;
++        w.Enemies.Add(new EnemyState { Pos = At(m)+Vector2.Down*45, Kind=EnemyKind.Wisp, Hp=5 });
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "tag visually competes with actor");
++        w.Enemies.Clear();
++        w.Enemies.Add(new EnemyState { Pos = At(m)+Vector2.Left*180, Kind=EnemyKind.Charger, Hp=5, TelegraphTimer=.2f });
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "tag competes with incoming red warning");
++        w.Enemies.Clear();
++        Press(game);
++        var sp = NearestKind(map,JourneySiteKind.Spring);
++        h.Pos = At(sp) + Vector2.Up*15;
++        h.Hp = 80;
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "tag bypasses shared site cooldown");
++        for (int i=0; i<45*InkJourney.Hz; ++i) map.AdvanceClock();
++        h.Hp=h.MaxHp;
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "full-health spring advertises");
++        h.Hp = 80;
++        Need(InkJourneySiteTag.Plan(sim,true) is { Text: "[F] 疗伤" }, "healing spring does not advertise");
++        Press(game);
++        Need(map.IsClaimed(sp) && Mathf.IsEqualApprox(h.Hp,108.8f), "F no longer actually heals");
++
++        Start(sim,97);
++        w.Enemies.Clear();
++        map = sim.Journey!;
++        var be = NearestKind(map,JourneySiteKind.Beacon);
++        h.Pos = At(be) + Vector2.Up*12;
++        Need(InkJourneySiteTag.Plan(sim,true) is { Text:"[F] 召将" }, "valid beacon label absent");
++        Press(game);
++        Need(map.IsClaimed(be) && sim.HasJourneyArrival && InkJourneySiteTag.Plan(sim,true) == null, "beacon busy/claimed transition");
++
++        Start(sim,97);
++        w.Enemies.Clear();
++        map = sim.Journey!;
++        for (int i=0; i<InkJourney.EarlyTicks; ++i) map.AdvanceClock();
++        w.KillCount=InkJourney.EarlyKills;
++        sim.Step(Dt,default);
++        Need(sim.JourneyGate.HasValue,"eligible early gate did not appear");
++        h.Pos = sim.JourneyGate!.Value + Vector2.Up*18;
++        Need(sim.ResolveJourneyInteraction() is { Site:null } &&
++            (sim.HasJourneyArrival || sim.JourneyDanger.Count>0) && InkJourneySiteTag.Plan(sim,true)==null,
++            "the early-crest warning did not keep a just-opened gate badge out of its way");
++
++        // 20:37 falls within the normal tide's quiet Breathing phase, with no new warning.
++        Start(sim,97);
++        w.Enemies.Clear();
++        map = sim.Journey!;
++        for (int i=0; i<InkJourney.EarlyTicks+37*InkJourney.Hz; ++i) map.AdvanceClock();
++        w.KillCount=InkJourney.EarlyKills;
++        sim.Step(Dt,default);
++        Need(map.Phase==JourneyPhase.Breath && !sim.HasJourneyArrival && sim.JourneyDanger.Count==0
++            && sim.JourneyGate.HasValue, "quiet eligible gate fixture");
++        h.Pos = sim.JourneyGate!.Value + Vector2.Up*18;
++        Need(InkJourneySiteTag.Plan(sim,true) is { Text:"[F] 挑战" }, "eligible quiet early gate label absent");
++        Press(game,true);
++        Need(!map.BossBegun && InkJourneySiteTag.Plan(sim,true) is { Text:"[F] 挑战" }, "Shift mistakenly used early gate");
++        Press(game,false);
++        Need(InkJourneySiteTag.Plan(sim,true) == null, "already-requested gate still advertised before tick");
++        sim.Step(Dt,default);
++        Need(map.BossBegun && sim.IsJourneyBossArrival && InkJourneySiteTag.Plan(sim,true) == null, "boss transition did not suppress interactive tag");
++        for(int i=0; i<122; ++i)sim.Step(Dt,default);
++        Need(w.ActiveBoss!=null,"early arrival did not spawn actual boss");
++        var boss=w.ActiveBoss!;
++        sim.AutoSlash=sim.Assist=false;
++        h.Pos=boss.Pos+Vector2.Right*102;
++        h.DamageMult=250f; // trigger first ward through actual damage rather than assigning flags
++        for(int i=0; i<65 && !sim.WardActive; ++i)
++            sim.Step(Dt,new InputFrame{LightPressed=true,AimDir=h.Pos.DirectionTo(boss.Pos)});
++        Need(sim.WardActive && InkJourneySiteTag.Plan(sim,true)==null,"active authored Ward advertised a site tag");
++    }
++}
+diff --git a/lingguan-ink/Code/InkJourneyWorld.cs b/lingguan-ink/Code/InkJourneyWorld.cs
+index 6cd6878e664a2b10885c409f7dca073f419b14e0..ebdec232cdffcd0f4e7fd9be5c6be53cf4848774 100644
+--- a/lingguan-ink/Code/InkJourneyWorld.cs
++++ b/lingguan-ink/Code/InkJourneyWorld.cs
+@@ -5,6 +5,7 @@ using Godot;
+ namespace LingguanInk;
+ 
+ public readonly record struct JourneyWindow(int Second, JourneyPhase Phase, int Entered, int Killed, int OtherRemoved, int Alive, int Near, int BlockedExits, float Received);
++internal readonly record struct JourneyInteraction(JourneySite? Site, Vector2 At, float IntentRefill);
+ public sealed partial class CombatSimulation
+ {
+     public InkJourney? Journey { get; private set; }
+@@ -177,24 +178,34 @@ public sealed partial class CombatSimulation
+ 
+     public bool TryJourneyInteract() => TryJourneyInteract(spendSandForIntent: false);
+ 
+-    internal bool TryJourneyInteract(bool spendSandForIntent)
++    // The drawing code may ask what a real F press can do, without changing the site,
++    // proposal, world or any random stream. The gate still takes priority over a site.
++    internal JourneyInteraction? ResolveJourneyInteraction(bool spendSandForIntent = false)
+     {
+         var j=Journey;var h=World.Hero;
+-        if(j==null || World.GameOver || World.Victory || World.ManualOpen || j.BossBegun)return false;
++        if(j==null || World.GameOver || World.Victory || World.ManualOpen || j.BossBegun)return null;
+         if(JourneyGate is Vector2 gate && gate.DistanceSquaredTo(h.Pos)<=InkJourney.SiteReach*InkJourney.SiteReach)
+-            return !spendSandForIntent && j.AskBoss(World.KillCount);
+-        if(j.Ticks<_siteAfter)return false;
++            return !spendSandForIntent && j.EarlyEligible(World.KillCount) ? new(null,gate,0f) : null;
++        if(j.Ticks<_siteAfter)return null;
+         var site=j.Nearest(h.Pos.X,h.Pos.Y);
+         float refill = spendSandForIntent ? MemoryIntentGain(h) : 0f;
+-        // The chord must never silently consume a free option, including the
+-        // shrine. Validate cost before acquiring the same one-use site claim.
++        // The chord must never silently consume a free option, including the shrine.
+         if (spendSandForIntent && (!GrowthActive || NeedsStarter || site.Kind != JourneySiteKind.Memory ||
+-            GrowthShards < MemorySandCost || refill <= 0f)) return false;
+-        if(site.Kind==JourneySiteKind.Spring && h.Hp>=h.MaxHp)return false;
+-        if(site.Kind==JourneySiteKind.Beacon && (_arrivalAt>0 || _beaconEnemy>0 || j.Ticks>InkJourney.FinaleTicks-220 || j.Cap-CountJourneyAlive()-_march.Count<4))return false;
++            GrowthShards < MemorySandCost || refill <= 0f)) return null;
++        if(site.Kind==JourneySiteKind.Spring && h.Hp>=h.MaxHp)return null;
++        if(site.Kind==JourneySiteKind.Beacon && (_arrivalAt>0 || _beaconEnemy>0 || j.Ticks>InkJourney.FinaleTicks-220 || j.Cap-CountJourneyAlive()-_march.Count<4))return null;
++        return j.CanClaim(site,h.Pos.X,h.Pos.Y) ? new(site,new Vector2(site.X,site.Y),refill) : null;
++    }
++
++    internal bool TryJourneyInteract(bool spendSandForIntent)
++    {
++        if(ResolveJourneyInteraction(spendSandForIntent) is not {} action)return false;
++        var j=Journey!;var h=World.Hero;
++        if(action.Site is not JourneySite site)return j.AskBoss(World.KillCount);
+         if(!j.Claim(site,h.Pos.X,h.Pos.Y))return false;
+         _siteAfter=j.Ticks+45*InkJourney.Hz;
+-        var at=new Vector2(site.X,site.Y);
++        var at=action.At;
++        float refill=action.IntentRefill;
+         switch(site.Kind)
+         {
+             case JourneySiteKind.Spring:
