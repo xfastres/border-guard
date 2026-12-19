@@ -1,0 +1,20 @@
+# 仓库根目录的 .gitignore 用 `*.log` 忽略所有日志。
+# 这里只对「已确认真实、且被测试与数据分析中心依赖」的 CI 日志做例外，
+# 不放宽任何其他日志文件。
+
+!data/imported/*.log
+
+# 真实批量平衡产物（1.9~2.9 MB），从 GitHub Actions 下载，不提交进仓库。
+# tests/realBalance.test.ts 在文件存在时执行，不存在时跳过。
+data/real/
+
+# 依赖与构建产物
+node_modules/
+dist/
+.vite/
+*.local
+
+# 工具自身产生的临时文件
+.tmp/
+coverage/
+*.tsbuildinfo

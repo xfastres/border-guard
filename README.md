@@ -11,6 +11,7 @@
 
 | 目录 / 文件 | 用途 |
 |---|---|
+| [`tools/game-design-lab/`](tools/game-design-lab/README.md) | 独立设计工作台。Windows 双击 `start.bat`，Linux 和 macOS 运行 `./start.sh` |
 | [`lingguan-ink/`](lingguan-ink/README.md) | 水墨割草候选，含演武场和剑谱 |
 | [`lingguan/`](lingguan/README.md) | 《失落灵关》当前开发源码，不含私有资源 |
 | [`GAME_VISION.md`](GAME_VISION.md) | 产品方向宪章 |

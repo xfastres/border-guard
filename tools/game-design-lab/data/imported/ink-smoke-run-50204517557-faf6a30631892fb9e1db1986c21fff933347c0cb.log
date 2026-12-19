@@ -1,0 +1,324 @@
+smoke	UNKNOWN STEP	﻿2026-12-18T01:50:44.5060518Z Current runner version: '2.338.2'
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5081464Z ##[group]Runner Image Provisioner
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5082119Z Hosted Compute Agent
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5082574Z Version: 20261111.635
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5082985Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5083482Z Build Date: 2026-11-11T01:49:01Z
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5083957Z Worker ID: {d018bcda-20a1-4ecc-84d8-cc3a169e6e59}
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5084452Z Region: centralus
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5084851Z Cloud: Azure
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5085207Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5086268Z ##[group]Operating System
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5086734Z Ubuntu
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5087144Z 24.04.5
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5087519Z LTS
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5087860Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5088403Z ##[group]Runner Image
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5088850Z Image: ubuntu-24.04
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5089257Z Version: 20261129.29.1
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5090144Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5091043Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5092018Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5092788Z ##[group]GITHUB_TOKEN Permissions
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5094399Z Contents: read
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5094774Z Metadata: read
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5095177Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5096789Z Secret source: Actions
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5097446Z Cache mode: write
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5098062Z Prepare workflow directory
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5383297Z Prepare all required actions
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.5421948Z Getting action download info
+smoke	UNKNOWN STEP	2026-12-18T01:50:44.8889888Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.0341867Z Download action repository 'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f' (SHA:b7c566a772e6b6bfb58ed0dc250532a479d7789f)
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.2771768Z Complete job name: smoke
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3335990Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3336524Z with:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3336776Z   persist-credentials: false
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3337073Z   sparse-checkout: lingguan-ink
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3337368Z   repository: xfastres/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3339578Z   token: ***
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3339817Z   ssh-strict: true
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3340061Z   ssh-user: git
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3340297Z   clean: true
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3340549Z   sparse-checkout-cone-mode: true
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3340846Z   fetch-depth: 1
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3341088Z   fetch-tags: false
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3341337Z   show-progress: true
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3341585Z   lfs: false
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3341816Z   submodules: false
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3342067Z   set-safe-directory: true
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3342348Z   allow-unsafe-pr-checkout: false
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.3342710Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5703473Z Syncing repository: xfastres/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5704962Z ##[group]Getting Git version info
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5705404Z Working directory is '/home/runner/work/border-guard/border-guard'
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5706138Z [command]/usr/bin/git version
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5809757Z git version 2.56.1
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5834287Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5840219Z Temporarily overriding HOME='/home/runner/work/_temp/745f1de9-de75-40ff-a43e-8dc33109ddab' before making global git config changes
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5841474Z Adding repository directory to the temporary git global config as a safe directory
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5846006Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/border-guard/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5898304Z Deleting the contents of '/home/runner/work/border-guard/border-guard'
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5901764Z ##[group]Determining repository object format
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5903763Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5904309Z ##[group]Initializing the repository
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.5908026Z [command]/usr/bin/git init /home/runner/work/border-guard/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6031013Z hint: Using 'master' as the name for the initial branch. This default branch name
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6031756Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6032447Z hint: to use in all of your new repositories, which will suppress this warning,
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6032867Z hint: call:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6033100Z hint:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6033415Z hint: 	git config --global init.defaultBranch <name>
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6033759Z hint:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6034088Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6034703Z hint: 'development'. The just-created branch can be renamed via this command:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6035352Z hint:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6035696Z hint: 	git branch -m <name>
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6036092Z hint:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6036699Z hint: Disable this message with "git config set advice.defaultBranchName false"
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6037835Z Initialized empty Git repository in /home/runner/work/border-guard/border-guard/.git/
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6050516Z [command]/usr/bin/git remote add origin https://github.com/xfastres/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6118521Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6119342Z ##[group]Disabling automatic garbage collection
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6120956Z [command]/usr/bin/git config --local gc.auto 0
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6166527Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6168328Z ##[group]Setting up auth
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6169146Z Removing SSH command configuration
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6173836Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6219421Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6580156Z Removing HTTP extra header
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6586064Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6627420Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6832894Z Removing includeIf entries pointing to credentials config files
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6838489Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.6882821Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7109188Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7157808Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/border-guard/border-guard/.git.path /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7200930Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/border-guard/border-guard/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7245859Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7292068Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7331520Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7332081Z ##[group]Fetching the repository
+smoke	UNKNOWN STEP	2026-12-18T01:50:45.7338502Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --filter=blob:none --depth=1 origin +faf6a30631892fb9e1db1986c21fff933347c0cb:refs/remotes/origin/rebuild/ink-prototype
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0106214Z From https://github.com/xfastres/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0107522Z  * [new ref]         faf6a30631892fb9e1db1986c21fff933347c0cb -> origin/rebuild/ink-prototype
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0116040Z [command]/usr/bin/git branch --list --remote origin/rebuild/ink-prototype
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0163891Z   origin/rebuild/ink-prototype
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0173129Z [command]/usr/bin/git rev-parse refs/remotes/origin/rebuild/ink-prototype
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0209534Z faf6a30631892fb9e1db1986c21fff933347c0cb
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0214975Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0216144Z ##[group]Determining the checkout info
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0217220Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0218697Z ##[group]Setting up sparse checkout
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0220510Z [command]/usr/bin/git sparse-checkout set lingguan-ink
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0287724Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0289128Z ##[group]Checking out the ref
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.0291031Z [command]/usr/bin/git checkout --progress --force -B rebuild/ink-prototype refs/remotes/origin/rebuild/ink-prototype
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4549137Z Switched to a new branch 'rebuild/ink-prototype'
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4550730Z branch 'rebuild/ink-prototype' set up to track 'origin/rebuild/ink-prototype'.
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4557429Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4610621Z [command]/usr/bin/git log -1 --format=%H
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4645462Z faf6a30631892fb9e1db1986c21fff933347c0cb
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4654308Z ##[group]Removing auth
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4657210Z Removing SSH command configuration
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4657794Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4697057Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4913128Z Removing HTTP extra header
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4917624Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.4960945Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5170384Z Removing includeIf entries pointing to credentials config files
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5173190Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5208985Z includeif.gitdir:/home/runner/work/border-guard/border-guard/.git.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5209743Z includeif.gitdir:/home/runner/work/border-guard/border-guard/.git/worktrees/*.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5210307Z includeif.gitdir:/github/workspace/.git.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5210906Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5221653Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/border-guard/border-guard/.git.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5253632Z /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5264288Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/border-guard/border-guard/.git.path /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5308163Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/border-guard/border-guard/.git/worktrees/*.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5339453Z /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5348912Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/border-guard/border-guard/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5392442Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5428482Z /github/runner_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5435876Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5495491Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5527643Z /github/runner_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5534523Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5577810Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5790774Z Removing credentials config '/home/runner/work/_temp/git-credentials-eeecc5af-ef65-4f28-8da6-e7208e264999.config'
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5800376Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5986906Z ##[group]Run set -euo pipefail
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5987405Z ^[[36;1mset -euo pipefail^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5987713Z ^[[36;1mmkdir "$RUNNER_TEMP/ink-editor"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5988285Z ^[[36;1mgodot=Godot_v4.7.2-stable_mono_linux_x86_64.zip^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5988980Z ^[[36;1mcurl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 240 -o "$RUNNER_TEMP/$godot" "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$godot"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5989765Z ^[[36;1mecho "129f82db7bafd54ae14bb5bb284041c73860e8c7a009a3a026ca5e946cbff247  $RUNNER_TEMP/$godot" | sha256sum -c -^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5990282Z ^[[36;1munzip -q "$RUNNER_TEMP/$godot" -d "$RUNNER_TEMP/ink-editor"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5990772Z ^[[36;1mexe="$RUNNER_TEMP/ink-editor/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5991203Z ^[[36;1mchmod +x "$exe"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5991560Z ^[[36;1mfeed="$(dirname "$exe")/GodotSharp/Tools/nupkgs"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5992108Z ^[[36;1mprintf '<configuration><packageSources><clear/><add key="godot" value="%s" /></packageSources></configuration>\n' "$feed" > NuGet.Config^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5992685Z ^[[36;1mdotnet build LingguanInk.csproj -p:NuGetAudit=false^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5993055Z ^[[36;1mtimeout 90 "$exe" --headless --path . --import^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5993541Z ^[[36;1mtimeout 60 "$exe" --headless --path . --quit-after 90 -- --ink-smoke 2>&1 | tee "$RUNNER_TEMP/test.log"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5994139Z ^[[36;1mif grep -Eq '^(SCRIPT ERROR:|ERROR:|FATAL:|Unhandled exception)' "$RUNNER_TEMP/test.log"; then exit 1; fi^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.5994631Z ^[[36;1mgrep -q 'INK SMOKE PASS' "$RUNNER_TEMP/test.log"^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.6035511Z shell: /usr/bin/bash -e {0}
+smoke	UNKNOWN STEP	2026-12-18T01:50:46.6035828Z ##[endgroup]
+smoke	UNKNOWN STEP	2026-12-18T01:50:47.4881279Z /home/runner/work/_temp/Godot_v4.7.2-stable_mono_linux_x86_64.zip: OK
+smoke	UNKNOWN STEP	2026-12-18T01:50:54.5132457Z   Determining projects to restore...
+smoke	UNKNOWN STEP	2026-12-18T01:50:55.1509705Z   Restored /home/runner/work/border-guard/border-guard/lingguan-ink/LingguanInk.csproj (in 279 ms).
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9112035Z   LingguanInk -> /home/runner/work/border-guard/border-guard/lingguan-ink/.godot/mono/temp/bin/Debug/LingguanInk.dll
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9513046Z 
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9513833Z Build succeeded.
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9514586Z     0 Warning(s)
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9514955Z     0 Error(s)
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9515200Z 
+smoke	UNKNOWN STEP	2026-12-18T01:50:59.9515425Z Time Elapsed 00:00:06.92
+smoke	UNKNOWN STEP	2026-12-18T01:51:00.2929224Z Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+smoke	UNKNOWN STEP	2026-12-18T01:51:00.3269825Z 
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3718839Z [   0% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Started Project initialization (5 steps)^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3719554Z [   0% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Scanning file structure...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3728915Z [  16% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Loading global class names...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3740911Z [  33% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Verifying GDExtensions...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3741496Z [  50% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Creating autoload scripts...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3741880Z [  66% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Initializing plugins...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3742341Z [  83% ] ^[[90m^[[1mfirst_scan_filesystem^[[22m | Starting file scan...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3742903Z ^[[92m[ DONE ]^[[39m ^[[1mfirst_scan_filesystem^[[22m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3743288Z ^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3884613Z [   0% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | Started Registering global classes... (12 steps)^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3885323Z [   0% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3885719Z [   7% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3886098Z [  15% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3886518Z [  23% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3887148Z [  30% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3965960Z [  38% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3966835Z [  46% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3967389Z [  53% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3968062Z [  61% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3968492Z [  69% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3968867Z [  76% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3969264Z [  84% ] ^[[90m^[[1mupdate_scripts_classes^[[22m | ^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3969638Z ^[[92m[ DONE ]^[[39m ^[[1mupdate_scripts_classes^[[22m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3969939Z ^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3970383Z [   0% ] ^[[90m^[[1mloading_editor_layout^[[22m | Started Loading editor (5 steps)^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3971000Z [   0% ] ^[[90m^[[1mloading_editor_layout^[[22m | Loading editor layout...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3971498Z [  16% ] ^[[90m^[[1mloading_editor_layout^[[22m | Loading docks...^[[39m^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3971920Z ^[[92m[ DONE ]^[[39m ^[[1mloading_editor_layout^[[22m
+smoke	UNKNOWN STEP	2026-12-18T01:51:04.3972216Z ^[[0m
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.2090233Z Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.2306971Z 
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.5400032Z PACK 0 casts=1 damage=649.04004 kills=100
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.5623516Z PACK 1 casts=1 damage=280.12 kills=100
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.5776510Z PACK 2 casts=1 damage=425.76398 kills=100
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6216789Z INK TRIAL seed=20261217 ticks=312 preset=1 mode=0 kills=100 seconds=4.63 clear=4.63 damage=5820 light=5820 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6348059Z INK TRIAL seed=20261217 ticks=276 preset=1 mode=1 kills=100 seconds=3.87 clear=3.87 damage=5820 light=4273 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6486335Z INK TRIAL seed=20261217 ticks=277 preset=1 mode=2 kills=100 seconds=3.78 clear=3.78 damage=5820 light=3786 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6611294Z INK TRIAL seed=20261217 ticks=316 preset=2 mode=0 kills=100 seconds=4.67 clear=4.67 damage=5820 light=1931 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6733975Z INK TRIAL seed=20261217 ticks=268 preset=2 mode=1 kills=100 seconds=4.07 clear=4.07 damage=5820 light=1432 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6852713Z INK TRIAL seed=20261217 ticks=269 preset=2 mode=2 kills=100 seconds=4.05 clear=4.05 damage=5820 light=1188 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.6972140Z INK TRIAL seed=20261217 ticks=358 preset=3 mode=0 kills=100 seconds=5.33 clear=5.33 damage=5820 light=1357 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7081654Z INK TRIAL seed=20261217 ticks=254 preset=3 mode=1 kills=100 seconds=3.57 clear=3.57 damage=5820 light=533 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7193044Z INK TRIAL seed=20261217 ticks=267 preset=3 mode=2 kills=100 seconds=3.88 clear=3.88 damage=5820 light=690 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7320403Z INK TRIAL seed=20261217 ticks=295 preset=4 mode=0 kills=100 seconds=4.32 clear=4.32 damage=5820 light=5171 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7447748Z INK TRIAL seed=20261217 ticks=249 preset=4 mode=1 kills=100 seconds=3.68 clear=3.68 damage=5820 light=4685 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7577786Z INK TRIAL seed=20261217 ticks=285 preset=4 mode=2 kills=100 seconds=4.12 clear=4.12 damage=5820 light=2183 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7712435Z INK TRIAL seed=20261217 ticks=309 preset=5 mode=0 kills=100 seconds=4.48 clear=4.48 damage=5820 light=4730 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7840492Z INK TRIAL seed=20261217 ticks=289 preset=5 mode=1 kills=100 seconds=4.15 clear=4.15 damage=5820 light=4664 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.7958375Z INK TRIAL seed=20261217 ticks=262 preset=5 mode=2 kills=100 seconds=3.60 clear=3.60 damage=5820 light=1410 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8106599Z INK TRIAL seed=20261217 ticks=291 preset=6 mode=0 kills=100 seconds=4.32 clear=4.32 damage=5820 light=1710 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8263349Z INK TRIAL seed=20261217 ticks=259 preset=6 mode=1 kills=100 seconds=3.72 clear=3.72 damage=5820 light=1597 heavy=1 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8384830Z INK TRIAL seed=20261217 ticks=255 preset=6 mode=2 kills=100 seconds=3.62 clear=3.62 damage=5820 light=889 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8516833Z INK TRIAL seed=20261218 ticks=305 preset=1 mode=0 kills=100 seconds=4.65 clear=4.65 damage=5820 light=5820 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8663623Z INK TRIAL seed=20261218 ticks=305 preset=1 mode=1 kills=100 seconds=4.52 clear=4.52 damage=5820 light=4168 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8807802Z INK TRIAL seed=20261218 ticks=273 preset=1 mode=2 kills=100 seconds=3.82 clear=3.82 damage=5820 light=3763 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.8936137Z INK TRIAL seed=20261218 ticks=299 preset=2 mode=0 kills=100 seconds=4.62 clear=4.62 damage=5820 light=2081 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9059066Z INK TRIAL seed=20261218 ticks=253 preset=2 mode=1 kills=100 seconds=3.65 clear=3.65 damage=5820 light=1207 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9190113Z INK TRIAL seed=20261218 ticks=284 preset=2 mode=2 kills=100 seconds=4.33 clear=4.33 damage=5820 light=1190 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9328955Z INK TRIAL seed=20261218 ticks=329 preset=3 mode=0 kills=100 seconds=4.92 clear=4.92 damage=5820 light=1442 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9434777Z INK TRIAL seed=20261218 ticks=264 preset=3 mode=1 kills=100 seconds=3.73 clear=3.73 damage=5820 light=875 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9545722Z INK TRIAL seed=20261218 ticks=246 preset=3 mode=2 kills=100 seconds=3.57 clear=3.57 damage=5820 light=429 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9672314Z INK TRIAL seed=20261218 ticks=309 preset=4 mode=0 kills=100 seconds=4.65 clear=4.65 damage=5820 light=5230 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9798190Z INK TRIAL seed=20261218 ticks=241 preset=4 mode=1 kills=100 seconds=3.52 clear=3.52 damage=5820 light=4764 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:05.9908287Z INK TRIAL seed=20261218 ticks=250 preset=4 mode=2 kills=100 seconds=3.57 clear=3.57 damage=5820 light=1809 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0033747Z INK TRIAL seed=20261218 ticks=296 preset=5 mode=0 kills=100 seconds=4.37 clear=4.37 damage=5820 light=4786 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0159280Z INK TRIAL seed=20261218 ticks=284 preset=5 mode=1 kills=100 seconds=4.17 clear=4.17 damage=5820 light=4766 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0263186Z INK TRIAL seed=20261218 ticks=255 preset=5 mode=2 kills=100 seconds=3.55 clear=3.55 damage=5820 light=1296 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0387113Z INK TRIAL seed=20261218 ticks=299 preset=6 mode=0 kills=100 seconds=4.62 clear=4.62 damage=5820 light=1752 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0508563Z INK TRIAL seed=20261218 ticks=235 preset=6 mode=1 kills=100 seconds=3.55 clear=3.55 damage=5820 light=1561 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0621323Z INK TRIAL seed=20261218 ticks=255 preset=6 mode=2 kills=100 seconds=3.62 clear=3.62 damage=5820 light=909 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0764323Z INK TRIAL seed=20261219 ticks=303 preset=1 mode=0 kills=100 seconds=4.52 clear=4.52 damage=5820 light=5820 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.0891841Z INK TRIAL seed=20261219 ticks=271 preset=1 mode=1 kills=100 seconds=3.85 clear=3.85 damage=5820 light=4296 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1022600Z INK TRIAL seed=20261219 ticks=281 preset=1 mode=2 kills=100 seconds=4.12 clear=4.12 damage=5820 light=3482 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1138855Z INK TRIAL seed=20261219 ticks=276 preset=2 mode=0 kills=100 seconds=4.20 clear=4.20 damage=5820 light=1802 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1256625Z INK TRIAL seed=20261219 ticks=250 preset=2 mode=1 kills=100 seconds=3.67 clear=3.67 damage=5820 light=1343 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1369322Z INK TRIAL seed=20261219 ticks=253 preset=2 mode=2 kills=100 seconds=3.72 clear=3.72 damage=5820 light=1181 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1484169Z INK TRIAL seed=20261219 ticks=305 preset=3 mode=0 kills=100 seconds=4.38 clear=4.38 damage=5820 light=1249 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1588214Z INK TRIAL seed=20261219 ticks=265 preset=3 mode=1 kills=100 seconds=3.75 clear=3.75 damage=5820 light=666 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1701231Z INK TRIAL seed=20261219 ticks=260 preset=3 mode=2 kills=100 seconds=3.70 clear=3.70 damage=5820 light=547 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1828979Z INK TRIAL seed=20261219 ticks=308 preset=4 mode=0 kills=100 seconds=4.63 clear=4.63 damage=5820 light=5059 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.1955789Z INK TRIAL seed=20261219 ticks=253 preset=4 mode=1 kills=100 seconds=3.72 clear=3.72 damage=5820 light=4514 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2073593Z INK TRIAL seed=20261219 ticks=267 preset=4 mode=2 kills=100 seconds=3.82 clear=3.82 damage=5820 light=2200 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2197453Z INK TRIAL seed=20261219 ticks=305 preset=5 mode=0 kills=100 seconds=4.38 clear=4.38 damage=5820 light=4806 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2320625Z INK TRIAL seed=20261219 ticks=292 preset=5 mode=1 kills=100 seconds=4.17 clear=4.17 damage=5820 light=4762 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2430280Z INK TRIAL seed=20261219 ticks=244 preset=5 mode=2 kills=100 seconds=3.43 clear=3.43 damage=5820 light=1329 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2552579Z INK TRIAL seed=20261219 ticks=305 preset=6 mode=0 kills=100 seconds=4.65 clear=4.65 damage=5820 light=1832 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2673832Z INK TRIAL seed=20261219 ticks=241 preset=6 mode=1 kills=100 seconds=3.58 clear=3.58 damage=5820 light=1558 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2779834Z INK TRIAL seed=20261219 ticks=267 preset=6 mode=2 kills=100 seconds=3.68 clear=3.68 damage=5820 light=839 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.2904001Z INK TRIAL seed=20261220 ticks=312 preset=1 mode=0 kills=100 seconds=4.63 clear=4.63 damage=5820 light=5820 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3024552Z INK TRIAL seed=20261220 ticks=251 preset=1 mode=1 kills=100 seconds=3.65 clear=3.65 damage=5820 light=4248 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3151059Z INK TRIAL seed=20261220 ticks=268 preset=1 mode=2 kills=100 seconds=3.83 clear=3.83 damage=5820 light=3585 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3269279Z INK TRIAL seed=20261220 ticks=330 preset=2 mode=0 kills=100 seconds=4.97 clear=4.97 damage=5820 light=1933 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3381776Z INK TRIAL seed=20261220 ticks=255 preset=2 mode=1 kills=100 seconds=3.75 clear=3.75 damage=5820 light=1362 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3500525Z INK TRIAL seed=20261220 ticks=267 preset=2 mode=2 kills=100 seconds=3.82 clear=3.82 damage=5820 light=1279 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3616179Z INK TRIAL seed=20261220 ticks=301 preset=3 mode=0 kills=100 seconds=4.55 clear=4.55 damage=5820 light=1232 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3719632Z INK TRIAL seed=20261220 ticks=271 preset=3 mode=1 kills=100 seconds=3.92 clear=3.92 damage=5820 light=763 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3831010Z INK TRIAL seed=20261220 ticks=253 preset=3 mode=2 kills=100 seconds=3.62 clear=3.62 damage=5820 light=689 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.3955886Z INK TRIAL seed=20261220 ticks=309 preset=4 mode=0 kills=100 seconds=4.58 clear=4.58 damage=5820 light=5048 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4078635Z INK TRIAL seed=20261220 ticks=245 preset=4 mode=1 kills=100 seconds=3.52 clear=3.52 damage=5820 light=4611 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4192303Z INK TRIAL seed=20261220 ticks=258 preset=4 mode=2 kills=100 seconds=3.67 clear=3.67 damage=5820 light=2195 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4314532Z INK TRIAL seed=20261220 ticks=285 preset=5 mode=0 kills=100 seconds=4.22 clear=4.22 damage=5820 light=4787 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4438253Z INK TRIAL seed=20261220 ticks=282 preset=5 mode=1 kills=100 seconds=4.17 clear=4.17 damage=5820 light=4769 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4549836Z INK TRIAL seed=20261220 ticks=252 preset=5 mode=2 kills=100 seconds=3.57 clear=3.57 damage=5820 light=1514 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4675846Z INK TRIAL seed=20261220 ticks=331 preset=6 mode=0 kills=100 seconds=4.92 clear=4.92 damage=5820 light=1910 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4797837Z INK TRIAL seed=20261220 ticks=252 preset=6 mode=1 kills=100 seconds=3.60 clear=3.60 damage=5820 light=1629 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.4904955Z INK TRIAL seed=20261220 ticks=247 preset=6 mode=2 kills=100 seconds=3.58 clear=3.58 damage=5820 light=734 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5029851Z INK TRIAL seed=20261221 ticks=309 preset=1 mode=0 kills=100 seconds=4.52 clear=4.52 damage=5820 light=5820 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5159357Z INK TRIAL seed=20261221 ticks=270 preset=1 mode=1 kills=100 seconds=3.73 clear=3.73 damage=5820 light=4179 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5291310Z INK TRIAL seed=20261221 ticks=276 preset=1 mode=2 kills=100 seconds=3.97 clear=3.97 damage=5820 light=3776 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5409740Z INK TRIAL seed=20261221 ticks=307 preset=2 mode=0 kills=100 seconds=4.78 clear=4.78 damage=5820 light=2041 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5521464Z INK TRIAL seed=20261221 ticks=252 preset=2 mode=1 kills=100 seconds=3.70 clear=3.70 damage=5820 light=1332 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5629212Z INK TRIAL seed=20261221 ticks=222 preset=2 mode=2 kills=100 seconds=3.33 clear=3.33 damage=5820 light=996 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5743632Z INK TRIAL seed=20261221 ticks=317 preset=3 mode=0 kills=100 seconds=4.68 clear=4.68 damage=5820 light=1505 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5847389Z INK TRIAL seed=20261221 ticks=242 preset=3 mode=1 kills=100 seconds=3.57 clear=3.57 damage=5820 light=740 heavy=1 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.5958916Z INK TRIAL seed=20261221 ticks=255 preset=3 mode=2 kills=100 seconds=3.58 clear=3.58 damage=5820 light=686 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6086553Z INK TRIAL seed=20261221 ticks=319 preset=4 mode=0 kills=100 seconds=4.52 clear=4.52 damage=5820 light=5040 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6210851Z INK TRIAL seed=20261221 ticks=256 preset=4 mode=1 kills=100 seconds=3.53 clear=3.53 damage=5820 light=4566 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6328488Z INK TRIAL seed=20261221 ticks=265 preset=4 mode=2 kills=100 seconds=3.72 clear=3.72 damage=5820 light=2256 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6452586Z INK TRIAL seed=20261221 ticks=284 preset=5 mode=0 kills=100 seconds=4.13 clear=4.13 damage=5820 light=4863 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6578479Z INK TRIAL seed=20261221 ticks=284 preset=5 mode=1 kills=100 seconds=4.13 clear=4.13 damage=5820 light=4863 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6701536Z INK TRIAL seed=20261221 ticks=252 preset=5 mode=2 kills=100 seconds=3.57 clear=3.57 damage=5820 light=1699 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6827113Z INK TRIAL seed=20261221 ticks=290 preset=6 mode=0 kills=100 seconds=4.50 clear=4.50 damage=5820 light=1852 heavy=0 flying=0
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.6949515Z INK TRIAL seed=20261221 ticks=243 preset=6 mode=1 kills=100 seconds=3.65 clear=3.65 damage=5820 light=1644 heavy=0 flying=1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.7062302Z INK TRIAL seed=20261221 ticks=253 preset=6 mode=2 kills=100 seconds=3.55 clear=3.55 damage=5820 light=892 heavy=2 flying=2
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.7063173Z INK SMOKE PASS
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.8133232Z WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.8133708Z    at: cleanup (core/object/object.cpp:2536)
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.8542862Z Post job cleanup.
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9179787Z [command]/usr/bin/git version
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9217621Z git version 2.56.1
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9250916Z Temporarily overriding HOME='/home/runner/work/_temp/f6d97d80-261d-4327-8453-cd281b08af5a' before making global git config changes
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9251606Z Adding repository directory to the temporary git global config as a safe directory
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9256046Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/border-guard/border-guard
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9292828Z Removing SSH command configuration
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9299019Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9339263Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9593257Z Removing HTTP extra header
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9594243Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9630515Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9853747Z Removing includeIf entries pointing to credentials config files
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9861097Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+smoke	UNKNOWN STEP	2026-12-18T01:51:06.9933774Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+smoke	UNKNOWN STEP	2026-12-18T01:51:07.0277142Z Cleaning up orphan processes
+smoke	UNKNOWN STEP	2026-12-18T01:51:07.0510297Z Terminate orphan process: pid (2250) (MSBuild)
+smoke	UNKNOWN STEP	2026-12-18T01:51:07.0536841Z Terminate orphan process: pid (2279) (VBCSCompiler)

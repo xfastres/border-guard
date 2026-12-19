@@ -1,0 +1,205 @@
+{
+  "generatedAt": "2026-12-18T04:18:33.902Z",
+  "url": "http://127.0.0.1:4173/",
+  "resolutions": [
+    "1920x1080",
+    "1600x900",
+    "1366x768"
+  ],
+  "total": 35,
+  "passed": 35,
+  "failed": 0,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "results": [
+    {
+      "name": "应用完成载入并渲染导航",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "导航显示真实内容数量",
+      "ok": true,
+      "detail": "徽标：114 / 12 / 21 / 3 / 0"
+    },
+    {
+      "name": "模块可打开：项目总览",
+      "ok": true,
+      "detail": "标题「项目总览」"
+    },
+    {
+      "name": "模块可打开：已实现基线",
+      "ok": true,
+      "detail": "标题「已实现基线」"
+    },
+    {
+      "name": "模块可打开：剑谱与技能",
+      "ok": true,
+      "detail": "标题「剑谱与技能设计器」"
+    },
+    {
+      "name": "模块可打开：构筑实验室",
+      "ok": true,
+      "detail": "标题「构筑实验室」"
+    },
+    {
+      "name": "模块可打开：敌人设计",
+      "ok": true,
+      "detail": "标题「敌人设计器」"
+    },
+    {
+      "name": "模块可打开：怪潮时间轴",
+      "ok": true,
+      "detail": "标题「怪潮时间轴编辑器」"
+    },
+    {
+      "name": "模块可打开：战斗数据分析",
+      "ok": true,
+      "detail": "标题「战斗数据分析中心」"
+    },
+    {
+      "name": "模块可打开：数值模型",
+      "ok": true,
+      "detail": "标题「数值模型实验室」"
+    },
+    {
+      "name": "模块可打开：配置管理",
+      "ok": true,
+      "detail": "标题「配置管理」"
+    },
+    {
+      "name": "剑谱列表显示 114 条候选剑诀",
+      "ok": true,
+      "detail": "实际 114 行"
+    },
+    {
+      "name": "搜索能过滤列表",
+      "ok": true,
+      "detail": "过滤后 1 行"
+    },
+    {
+      "name": "清空搜索后恢复全部",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "表单编辑生效",
+      "ok": true,
+      "detail": "「叠焰（浏览器验证）」"
+    },
+    {
+      "name": "编辑后撤销按钮可用",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "撤销恢复原值",
+      "ok": true,
+      "detail": "「叠焰」"
+    },
+    {
+      "name": "重做恢复编辑值",
+      "ok": true,
+      "detail": "「叠焰（浏览器验证）」"
+    },
+    {
+      "name": "标签页可切换：动作槽装配",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "标签页可切换：技能联动",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "标签页可切换：组合技",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "标签页可切换：剑诀列表",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "技能联动图渲染出 SVG",
+      "ok": true,
+      "detail": "6 个 svg"
+    },
+    {
+      "name": "总览页图表渲染出 canvas",
+      "ok": true,
+      "detail": "2 个 canvas"
+    },
+    {
+      "name": "刷新后修改仍然存在（IndexedDB 持久化）",
+      "ok": true,
+      "detail": "叠焰·持久化la-b01燃灯基础普攻点燃持续1候选设计通过复制删除"
+    },
+    {
+      "name": "分析中心在没有导入数据时明确说明为空",
+      "ok": true,
+      "detail": "战斗数据分析中心 导入并分析批量战斗模拟数据。支持 INK TRIAL 日志、批量平衡输出（balance.csv）、"
+    },
+    {
+      "name": "1920x1080 下没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1920 clientWidth=1920"
+    },
+    {
+      "name": "1920x1080 下导航可见",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1600x900 下没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1600 clientWidth=1600"
+    },
+    {
+      "name": "1600x900 下导航可见",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1366x768 下没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1366 clientWidth=1366"
+    },
+    {
+      "name": "1366x768 下导航可见",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "标题使用中文且字体族已解析",
+      "ok": true,
+      "detail": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", sans-serif"
+    },
+    {
+      "name": "全程没有控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "全程没有未捕获异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "module-剑谱与技能-1920x1080.png",
+    "module-已实现基线-1920x1080.png",
+    "module-怪潮时间轴-1920x1080.png",
+    "module-战斗数据分析-1920x1080.png",
+    "module-敌人设计-1920x1080.png",
+    "module-数值模型-1920x1080.png",
+    "module-构筑实验室-1920x1080.png",
+    "module-配置管理-1920x1080.png",
+    "module-项目总览-1920x1080.png",
+    "overview-1366x768.png",
+    "overview-1600x900.png",
+    "overview-1920x1080.png"
+  ]
+}
