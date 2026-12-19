@@ -140,6 +140,17 @@ public partial class InkWindAshLayer : Node2D
             float filament=smoothstep(.52,.91,rib+.24*froth)*(1.0-smoothstep(.38,.82,abs(swept)));
             vec3 stain=mix(vec3(.305,.368,.389),vec3(.775,.807,.790),veil);
             stain=mix(stain,vec3(.865,.875,.823),filament*.56);
+            // PixelFX Whirlpool: wind the streaks more tightly near the eye.
+            // Work inside the existing mask so this never paints extra attack range.
+            vec2 q=(p-vec2(.08,0.0))*vec2(1.0,1.13);
+            float rho=max(length(q),.07);
+            float turn=1.72*log(rho)+6.283185*t;
+            vec2 axis=vec2(cos(turn),-sin(turn));
+            float arm=abs(dot(q/rho,axis));
+            float band=smoothstep(.12,.28,rho)*(1.0-smoothstep(.66,.89,rho));
+            float curl=smoothstep(.80,.99,arm)*band;
+            stain=mix(stain,vec3(.13,.21,.25),.82*(1.0-smoothstep(.10,.28,rho)));
+            stain=mix(stain,vec3(.78,.94,.91),.92*curl);
             float grit=0.0;
             for(int i=0;i<4;i++){
                 if(i>=2 && dust_params.y<.5){break;}

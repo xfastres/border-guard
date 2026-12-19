@@ -317,6 +317,7 @@ public sealed class DissolvingCorpse
 
 public sealed class HitFlashVfx
 {
+    public bool AutoFlight;
     public Vector2 Pos;
     public float Angle;
     public float Size;

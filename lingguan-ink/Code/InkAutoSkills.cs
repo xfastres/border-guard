@@ -11,7 +11,9 @@ public sealed partial class CombatSimulation
 
     private bool HoldLearnedAutoE()
     {
-        if (!AutoSlash || !GrowthActive ||
+        // Caller already requires either auto slashes or a real manual light input.
+        // Independent E (no J input, T off) runs separately in EvaluateAutoSkills.
+        if (!GrowthActive ||
             Journey is not { } clock || World.Manual.EquippedCards(ActionSlot.Flying).Count == 0 ||
             FindTarget(152f * World.Hero.RangeMult + 12f, true) == null) return false;
 

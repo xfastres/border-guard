@@ -25,6 +25,7 @@ public sealed partial class CombatSimulation
     private readonly List<Action> _delayedActions = new();
     private readonly List<(float delay, Action action)> _scheduled = new();
     private readonly List<SwordSchool> _waveSchools = new(3);
+    private readonly List<SwordSchool> _flightSchools = new(3);
     private readonly Stack<InkParticle> _particlePool = new();
     private readonly Stack<DamageNumber> _numberPool = new();
     private bool _presentationCrit;
@@ -639,14 +640,13 @@ public sealed partial class CombatSimulation
         var schools = World.Manual.GetAll(ActionSlot.Light);
         var primary = World.Manual.Primary(ActionSlot.Light);
 
-        // Warm-Snow-inspired 4-hit golden cadence: 0.21s -> 0.25s -> 0.20s (snappy!) -> 0.42s (big finisher!)
         int step = h.ComboStep;
         bool isFinisher = step == 3;
         h.ComboStep = (step + 1) % 4;
         h.ComboResetTimer = 0.92f;
 
-        float[] cdTable = { 0.20f, 0.24f, 0.19f, 0.36f };
-        float[] animTable = { 0.18f, 0.22f, 0.17f, 0.34f };
+        ReadOnlySpan<float> cdTable = [0.20f, 0.24f, 0.19f, 0.36f];
+        ReadOnlySpan<float> animTable = [0.18f, 0.22f, 0.17f, 0.34f];
         h.AttackCooldown = cdTable[step];
         h.AttackAnimDuration = animTable[step];
         h.AttackAnimTimer = animTable[step];
@@ -1229,6 +1229,7 @@ public sealed partial class CombatSimulation
             World.HitFlashes.Add(new HitFlashVfx
             {
                 Pos = contact,
+                AutoFlight = source == HitSource.Flying && automatic,
                 Angle = impactAngle,
                 Size = isCrit ? 28f : meaty ? 22f : 16f,
                 Age = 0f,
@@ -1732,7 +1733,10 @@ public sealed partial class CombatSimulation
             for (int t = sw.Trail.Length - 1; t >= 1; t--) sw.Trail[t] = sw.Trail[t - 1];
             sw.Trail[0] = sw.Pos;
 
-            var list = new List<SwordSchool> { sw.School };
+            // DamageEnemy reads schools synchronously. Reuse the per-simulation scratch list.
+            var list = _flightSchools;
+            list.Clear();
+            list.Add(sw.School);
             if (sw.HasThunder && !list.Contains(SwordSchool.Thunder)) list.Add(SwordSchool.Thunder);
             if (sw.HasLantern && !list.Contains(SwordSchool.Lantern)) list.Add(SwordSchool.Lantern);
 

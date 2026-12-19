@@ -75,6 +75,37 @@ internal static class InkAutoChecks
         Check(Auto(near, HitSource.Flying) == 1 && near.World.FlyingSwords.Count == 8,
             "learned auto E did not resume with its original fan");
 
+        // T disables automatic slashes only. A held or tapped manual J still owns first contact.
+        foreach (bool held in new[] { true, false })
+        {
+            var (directed, target) = FlyingRoom(100, light: false);
+            var input = new InputFrame { LightHeld = held, LightPressed = !held, AimDir = Vector2.Left };
+            directed.Step(Dt, input);
+            Check(target.Hp < target.MaxHp && directed.Meter.Damage[(int)HitSource.Light] > 0f &&
+                Auto(directed, HitSource.Light) == 0 && Cast(directed, HitSource.Flying) == 0,
+                "learned E preempted manual melee with automatic slashes off");
+            for (int i = 0; i < 24 && Cast(directed, HitSource.Flying) == 0; i++)
+                directed.Step(Dt, held ? input : default);
+            Check(Auto(directed, HitSource.Flying) == 1 && directed.World.FlyingSwords.Count == 8,
+                "learned E did not resume after manual contact");
+        }
+
+        var slash = new SlashArcVfx { Pos = new Vector2(350, 420), Radius = 144, Duration = .2f, IsBasicSlash = true };
+        Check(InkVfxRenderer.MeleeOverlap(null, slash.Pos) == 0f &&
+            InkVfxRenderer.MeleeOverlap(slash, slash.Pos + Vector2.Right * 144) == 1f &&
+            InkVfxRenderer.MeleeOverlap(slash, slash.Pos + Vector2.Right * 200) == 0f,
+            "automatic blade focus escaped the moving melee footprint");
+        slash.Age = slash.Duration;
+        Check(InkVfxRenderer.MeleeOverlap(slash, slash.Pos) == 0f, "expired swing dimmed a later blade");
+
+        var (miss, _) = FlyingRoom(90, light: false);
+        var away = new InputFrame { LightHeld = true, AimDir = Vector2.Right };
+        for (int i = 0; i < 24; i++) miss.Step(Dt, away);
+        Check(Cast(miss, HitSource.Flying) == 0 && miss.Meter.Damage[(int)HitSource.Light] == 0f,
+            "whiff falsely counted as a paid manual hit");
+        miss.Step(Dt, away);
+        Check(Auto(miss, HitSource.Flying) == 1, "held manual whiff starved auto E");
+
         var (manual, _) = FlyingRoom(100);
         manual.World.Hero.AttackCooldown = 1f; // no paid J yet
         Ticks(manual, 1);

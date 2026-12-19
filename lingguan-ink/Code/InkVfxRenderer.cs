@@ -13,7 +13,7 @@ public partial class InkVfxRenderer : Node2D
 
     // Directional flare adapted from PixelFX's Hit spark. See THIRD-PARTY-NOTICES.md.
     // Draw only an existing contact; leave particles, hitstop and timing to the game.
-    private void DrawHitSpark(HitFlashVfx hit, bool lowFx)
+    private void DrawHitSpark(HitFlashVfx hit, bool lowFx, SlashArcVfx? swing)
     {
         if (hit.Duration <= 0f || hit.Age >= hit.Duration) return;
         float progress = Mathf.Clamp(hit.Age / hit.Duration, 0f, 1f);
@@ -25,6 +25,17 @@ public partial class InkVfxRenderer : Node2D
         float width = (hit.IsCrit ? 4.2f : 3.1f) * Mathf.Lerp(1f, .31f, snap);
         Color chalk = new(.94f, .90f, .81f);
         Color ink = chalk.Lerp(hit.Tint, .24f + .48f * snap);
+
+        // A supporting sword gets a small directional glint at the actual contact.
+        // Keep the full PixelFX flare for the player's strike and distant contacts.
+        float focus = hit.AutoFlight ? MeleeOverlap(swing, hit.Pos) : 0f;
+        if (focus > .01f)
+        {
+            reach *= 1f - .36f * focus;
+            width *= 1f - .32f * focus;
+            fade *= 1f - .24f * focus;
+            lowFx = true;
+        }
 
         // The forward ray lengthens as the short rear edge burns away.
         float heel = hit.Size * Mathf.Lerp(.28f, -.28f, snap);
@@ -131,9 +142,14 @@ public partial class InkVfxRenderer : Node2D
         for (int i = 0; i < _world.Slashes.Count; i++)
             DrawSlashCrescent(_world.Slashes[i]);
 
+        // ActiveSwing may outlive its arc. Only a still-rendered primary light counts.
+        var melee = _world.Hero.ActiveSwing;
+        if (melee is not { IsBasicSlash: true, IsShadow: false } || !_world.Slashes.Contains(melee))
+            melee = null;
+
         // 3. Resolved hit sparks, below actual danger ink.
         for (int i = 0; i < _world.HitFlashes.Count; i++)
-            DrawHitSpark(_world.HitFlashes[i], _world.LowVfx);
+            DrawHitSpark(_world.HitFlashes[i], _world.LowVfx, melee);
 
         // 4. Heavy piercing crescent waves
         for (int i = 0; i < _world.Waves.Count; i++)
@@ -141,7 +157,7 @@ public partial class InkVfxRenderer : Node2D
 
         // 5. Flying spirit swords + luminous trails
         for (int i = 0; i < _world.FlyingSwords.Count; i++)
-            DrawFlyingSword(_world.FlyingSwords[i]);
+            DrawFlyingSword(_world.FlyingSwords[i], _world.LowVfx, melee);
 
         // 6. Branching lightning bolts
         for (int i = 0; i < _world.LightningBolts.Count; i++)
@@ -302,22 +318,38 @@ public partial class InkVfxRenderer : Node2D
         DrawTaperedArcPolygon(origin, w.Radius * 0.97f, 2.6f, angle - 0.5f, angle + 0.5f, new Color(core.R, core.G, core.B, life), w.Radius * 0.82f);
     }
 
-    private void DrawFlyingSword(FlyingSwordState sw)
+    internal static float MeleeOverlap(SlashArcVfx? swing, Vector2 point)
+    {
+        if (swing == null || swing.Duration <= 0f || swing.Radius <= 0f) return 0f;
+        float time = 1f - Mathf.SmoothStep(.45f, .92f, swing.Age / swing.Duration);
+        float r2 = swing.Radius * swing.Radius;
+        return time * (1f - Mathf.SmoothStep(r2, 1.69f * r2, point.DistanceSquaredTo(swing.Pos)));
+    }
+
+    private void DrawFlyingSword(FlyingSwordState sw, bool lowFx, SlashArcVfx? melee)
     {
         Color outer = SwordManual.SchoolPrimary(sw.School);
         Color core = SwordManual.SchoolCore(sw.School);
-
-        for (int i = 0; i < sw.Trail.Length - 1; i++)
+        float focus = sw.Automatic ? MeleeOverlap(melee, sw.Pos) : 0f;
+        int segments = sw.Trail.Length - 1;
+        if (lowFx) segments = Math.Min(segments, 3);
+        for (int i = 0; i < segments; i++)
         {
-            float t = 1f - (float)i / sw.Trail.Length;
-            DrawLine(sw.Trail[i], sw.Trail[i + 1], new Color(outer.R, outer.G, outer.B, t * 0.65f), 7f * t, true);
+            // A blade can already be outside the melee circle while its tail crosses it.
+            if (sw.Trail[i] == sw.Trail[i + 1]) break;
+            float overlap = sw.Automatic ? MeleeOverlap(melee, sw.Trail[i + 1]) : 0f;
+            float t = 1f - (float)i / (segments + 1);
+            float alpha = .65f * t * (1f - .78f * overlap);
+            if (alpha < .07f) continue;
+            DrawLine(sw.Trail[i], sw.Trail[i + 1], new Color(outer.R, outer.G, outer.B, alpha),
+                7f * t * (1f - .58f * overlap), true);
         }
 
+        // Reuse the same four vertices as the spark diamonds. Keep the blade tip visible.
         Vector2 fwd = Vector2.FromAngle(sw.Angle);
-        Vector2 side = new Vector2(-fwd.Y, fwd.X);
-        Vector2[] blade = { sw.Pos + fwd * 22f, sw.Pos + side * 4.5f, sw.Pos - fwd * 14f, sw.Pos - side * 4.5f };
-        DrawColoredPolygon(blade, outer);
-        DrawLine(sw.Pos - fwd * 10f, sw.Pos + fwd * 21f, core, 2.5f, true);
+        DrawSparkDiamond(sw.Pos, fwd, 22f, 14f, 4.5f - 1.6f * focus,
+            new Color(outer.R, outer.G, outer.B, 1f - .38f * focus));
+        DrawLine(sw.Pos - fwd * 10f, sw.Pos + fwd * 21f, core, 2.5f - focus, true);
     }
 
     private void DrawUltDrop(UltSwordDrop d)
