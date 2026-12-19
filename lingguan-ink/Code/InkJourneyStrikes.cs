@@ -161,8 +161,8 @@ public sealed partial class CombatSimulation
                 // old footprint, never tracks the player while winding up.
                 int tell=(j.Tier==0?83:68)+(World.Hero.Hp<World.Hero.MaxHp*.22f?20:0);
                 var lane = AddJourneyStrike(false,World.Hero.Pos,Vector2.FromAngle(a),tell,
-                    (crest ? 23 : 18) + 2*j.Tier,false);
-                lane.Width = crest ? 51 : 39;
+                    ((j.Seconds < 30) ? 12 : crest ? 23 : 18) + 2*j.Tier,false);
+                if (j.Seconds >= 30) lane.Width = crest ? 51 : 39;
             }
             int gap = j.Ticks < 30 * InkJourney.Hz ? 12 : crest ? 5 : 9;
             _ambientAt = j.Ticks + gap * InkJourney.Hz;

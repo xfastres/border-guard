@@ -24,6 +24,8 @@ public sealed partial class CombatSimulation
         _ => "空格留火，引敌入圈再按 K 引爆"
     };
 
+    internal bool RecallReady => HasSecondVerse(SwordSchool.ReturnEdge);
+    internal bool EmberReady => _ember != null && World.FireRings.Contains(_ember) && HasSecondVerse(SwordSchool.Lantern);
     internal bool ThunderReady => _chargedUntil > World.ElapsedTime && HasSecondVerse(SwordSchool.Thunder);
 
     private void PlantEmber(Vector2 origin, bool automatic)

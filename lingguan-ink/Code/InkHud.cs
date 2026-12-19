@@ -503,7 +503,10 @@ public partial class InkHud : CanvasLayer
     {
         float cooldown = sim.World.Hero.HeavyCooldown;
         if (cooldown > 0f) return $"{cooldown:F1}s";
-        return sim.SwordWindReady ? "风卷" : "就绪";
+        if (sim.SwordWindReady) return "风卷";
+        if (sim.EmberReady) return "引火";
+        if (sim.ThunderReady) return "雷爆";
+        return sim.RecallReady ? "回剑" : "就绪";
     }
 
     public void Refresh()

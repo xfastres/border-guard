@@ -847,7 +847,7 @@ public sealed partial class CombatSimulation
         float dmg = 72f * h.DamageMult;
         float rad = (hasLantern ? 142f : 128f) * h.RangeMult;
 
-        bool recall = HasSecondVerse(SwordSchool.ReturnEdge);
+        bool recall = RecallReady;
         var volley = new Volley((hasReturn ? 2 : 1) + (recall ? 1 : 0));
         if (hasReturn)
         {
