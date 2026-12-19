@@ -135,6 +135,18 @@ internal static class V12HomeChecks
             Check(loaded.Profile.CoreName=="断桥"&&loaded.Profile.Support==SwordSchool.Thunder&&
                 loaded.Profile.CultivationRealm==1&&loaded.Profile.SwordRealm==1&&loaded.Profile.Runs==1,"real reload, no pretend run");
 
+            bool CopyHas(string text)=>Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.Contains(text));
+            var original=File.ReadAllBytes(loaded.SavePath);
+            layer.Enter(loaded);Press("H　档案");Press("剑诀图鉴");
+            Check(CopyHas("回剑穿阵")&&CopyHas("风归涧"),"codex shows actual discovered and named sword art");
+            Check(!Scan<Button>(layer).Any(b=>b.IsVisibleInTree()&&b.Text.StartsWith("题名")),"shortcut cannot perform the physical library's mutations");
+            Press("回档案目录");Press("成就");
+            Check(CopyHas("已达成 · 剑心初明")&&CopyHas("未达成 · 破关"),"list reflects real achievement evidence and incomplete goals");
+            Press("回档案目录");Press("历练战史");
+            Check(CopyHas("战败")&&CopyHas("种子 807")&&CopyHas("结算剑谱：fixture"),"history projects the persisted per-run result");
+            Press("归庭");
+            Check(File.ReadAllBytes(loaded.SavePath).SequenceEqual(original),"opening the full archive does not write the profile");
+
             var replicas=Path.Combine(folder,"replicas");Directory.CreateDirectory(replicas);
             var broken=new V12MetaStore(replicas);
             byte[] healthy=File.ReadAllBytes(loaded.SavePath);

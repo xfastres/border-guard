@@ -33,14 +33,20 @@ public sealed partial class V12MetaStore
                 {Materials:0,Cultivation:0}=>"没有波末收益；完成一潮后，灵材和修为才会入账。",
                 var bank=>$"本局带回 {bank.Materials} 灵材、{bank.Cultivation} 修为。"
             };
-            return new(progress,kept,DescribeDiscoveries(played.NewDiscoveries),NextCourtyardStep());
+            string evolution=string.IsNullOrWhiteSpace(played.PendingEvolution) ||
+                played.PendingEvolution=="已习剑诀无待补进化" ? "" : "未完成进化 · 下局可试：" + played.PendingEvolution;
+            string unlocked=played.NewUnlocks.Length==0 ? "" :
+                "新解锁：" + string.Join("、",played.NewUnlocks.Select(UnlockName)) + "。下次历练可用。";
+            return new(progress,kept,DescribeDiscoveries(played.NewDiscoveries),NextCourtyardStep(),
+                DescribePaidLinks(played.Facts),evolution,unlocked);
         }
         if(Active is {} wave && wave.Id==runId)
         {
             var bank=wave.BankedGain??PriorWaveGain(wave.Wave);
             return new("本次结算尚未写入",
                 $"已入账 {bank.Materials} 灵材、{bank.Cultivation} 修为；此后未保存的进度不计入。",
-                DescribeDiscoveries(wave.NewDiscoveries),"先解决存档问题，再重试结算。");
+                DescribeDiscoveries(wave.NewDiscoveries),"先解决存档问题，再重试结算。",
+                DescribePaidLinks(wave.Facts,"已入账实战联动："));
         }
         return new("没有找到本局结算","未确认本局带回的资源。","","可重载最近安全点。");
     }

@@ -28,7 +28,9 @@ public sealed record V12MetaGain(int Materials,int Cultivation)
     internal bool Sound() => Materials>=0 && Cultivation>=0;
 }
 
-public sealed record V12MetaRecapCopy(string Progress,string Retained,string Discoveries,string Next);
+public sealed record V12MetaRecapCopy(string Progress,string Retained,string Discoveries,string Next,
+    string Links="",string Evolution="",string Unlocked="");
+public readonly record struct V12MetaUnlocks(bool VoltStarter,bool VigilReward);
 public sealed record V12MetaBreakthroughStatus(bool SwordPath,int CurrentRealm,int MaximumRealm,int Current,
     int Required,int WithoutSealRequired,int WithSealRequired,bool HasSeal,bool CanProceed,bool UsesSeal);
 
@@ -39,12 +41,16 @@ public sealed record V12MetaCheckpoint(Guid Id, int Seed, SwordSchool Starter, i
 {
     public string[] NewDiscoveries { get; init; }=[];
     public V12MetaGain? BankedGain { get; init; }
+    public V12MetaUnlocks? RunUnlocks { get; init; }
+    public bool VoltStarter { get; init; }
 }
 public sealed record V12MetaRecap(Guid Id, int? Seed, SwordSchool? Starter, bool Won, int Waves,
     V12MetaEvidence Facts, string BuildSummary, string PendingEvolution, string[] NewDiscoveries,
     DateTimeOffset EndedUtc)
 {
     public V12MetaGain? RetainedGain { get; init; }
+    public string[] NewUnlocks { get; init; }=[];
+    public bool VoltStarter { get; init; }
 }
 
 public sealed class V12MetaProfile
@@ -80,6 +86,7 @@ public sealed class V12MetaProfile
     public Dictionary<string,V12MetaArtPage> ArtSources { get; set; } = new(StringComparer.Ordinal);
     public string? PreparedArt { get; set; }
     public SwordSchool? LastStarter { get; set; }
+    public bool LastVoltStarter { get; set; }
     public List<V12MetaRecap> History { get; set; } = [];
     public string[] Achievements => new[]{ Wins>0 ? "破关" : "", CoreHits>=100 ? "百斩" : "",
         Studied.Length>0 ? "剑心初明" : "", Facilities.Values.All(v=>v>0) ? "六庭重明" : "" }

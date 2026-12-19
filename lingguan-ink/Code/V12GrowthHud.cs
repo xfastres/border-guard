@@ -9,6 +9,7 @@ namespace LingguanInk;
 public partial class V12GrowthHud : Control
 {
     V12GrowthRun? _growth; CombatSimulation? _sim; Action? _changed, _pageChanged;
+    Func<Func<bool>,bool>? _commit;
     HBoxContainer _bar=null!; PanelContainer _window=null!; ColorRect _veil=null!;
     VBoxContainer _body=null!,_header=null!; Button _open=null!;
     ScrollContainer _scroll=null!; Label _saveWarning=null!; int _renderTicket;
@@ -62,7 +63,7 @@ public partial class V12GrowthHud : Control
         FitWindow();Resized+=FitWindow;
         _window.AddThemeStyleboxOverride("panel",InkUiTheme.MakeFlatBox(InkUiTheme.InkDeepBg,InkUiTheme.BrassMid,2,5,24,18));
         var layout=Column(_window,"ModalLayout");
-        _saveWarning=LabelLine(layout,"这次更改尚未写入存档。解决保存问题后再保存退出。",17,InkUiTheme.VermilionRim);
+        _saveWarning=LabelLine(layout,"安全点写入失败。未确认的改动不会生效，请重试。",17,InkUiTheme.VermilionRim);
         _saveWarning.Name="SaveIssue";_saveWarning.Hide();
         _header=Column(layout,"FixedHeading");
         _scroll=new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,
@@ -70,26 +71,35 @@ public partial class V12GrowthHud : Control
         layout.AddChild(_scroll);_body=Column(_scroll,"Contents");_body.AddThemeConstantOverride("separation",12);
         Sync();
     }
-    public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged,Action? onPageChanged=null)
+    public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged,Action? onPageChanged=null,
+        Func<Func<bool>,bool>? commit=null)
     {
-        _growth=growth;_sim=sim;_changed=onChanged;_pageChanged=onPageChanged;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_showOverview=false;_revealPreview=false;_dirty=true;Sync();
+        _growth=growth;_sim=sim;_changed=onChanged;_pageChanged=onPageChanged;_commit=commit;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_showOverview=false;_revealPreview=false;_dirty=true;Sync();
     }
-    void Act(Func<bool> f,string failure="",bool persist=true)
+    void Act(Func<bool> f,string failure="",bool persist=true,bool overviewOnSuccess=false)
     {
         if(_growth==null || _sim==null || !_growth.Safe) return;
         var previous=_growth.Page;
-        if(f())
+        bool useCommit=persist && _commit!=null, attempted=false, accepted=false;
+        bool Mutate(){attempted=true;return accepted=f();}
+        bool ok=useCommit?_commit!(Mutate):Mutate();
+        if(ok)
         {
             _notice="";_dirty=true;
-            if(persist) _changed?.Invoke();
-            if(previous!=_growth.Page) _pageChanged?.Invoke();
+            if(overviewOnSuccess)_showOverview=true;
+            if(persist && !useCommit)_changed?.Invoke();
+            if(previous!=_growth.Page)_pageChanged?.Invoke();
         }
-        else { _notice=failure;_dirty=true; }
+        else
+        {
+            _notice=useCommit && (!attempted || accepted)?"此次操作未保存，原状态保留。":failure;
+            _dirty=true;
+        }
         Sync();
     }
     // Opening reveals durable RNG only the first time; temporarily hiding a known
     // offer or reading the book must not do a synchronous file transaction.
-    void OpenRewards() => Act(()=>_growth!.OpenRewards(V12GrowthService.Catalog(_sim!.World.Manual)),
+    void OpenRewards() => Act(()=>_growth!.OpenRewards(V12GrowthService.Catalog(_sim!.World.Manual,_growth)),
         "尚未积下可领的剑诀。",persist:_growth?.HasBankedOffer==false);
     void OpenBook()=>Act(()=>_growth!.OpenBook(),persist:false);
     void ClosePage()=>Act(()=>{_growth!.Close();return true;},persist:false);
@@ -97,7 +107,7 @@ public partial class V12GrowthHud : Control
     {
         if(_growth?.Offer is not {} offer || (uint)i>=offer.Rows.Length)return;
         int id=offer.Rows[i];
-        string blocked=V12GrowthService.OfferBlockReason(_sim!.World.Manual,id);
+        string blocked=V12GrowthService.OfferBlockReason(_sim!.World.Manual,id,_growth);
         if(blocked.Length>0){_notice=blocked;_dirty=true;Sync();return;}
         Act(()=>V12GrowthService.Choose(_growth,_sim,id),"此诀暂无法领取，待领奖励未被消耗。");
     }
@@ -131,6 +141,12 @@ public partial class V12GrowthHud : Control
         var page=safe?_growth!.Page:V12GrowthPage.Closed; int pending=_growth?.Pending??0;
         bool issue=safe && page!=V12GrowthPage.Closed && !string.IsNullOrEmpty(SaveIssue?.Invoke());
         if(_saveWarning.Visible!=issue) _saveWarning.Visible=issue;
+        if(issue)
+        {
+            string detail=SaveIssue?.Invoke()??"";
+            string label=detail.Contains("Esc",StringComparison.Ordinal)?detail:"安全点写入失败，原状态保留。解除占用后可重试。";
+            if(_saveWarning.Text!=label)_saveWarning.Text=label;
+        }
         if(!_dirty && safe==_wasSafe && page==_lastPage && pending==_lastPending)return;
         bool overview=_showOverview;
         bool reveal=_revealPreview;
@@ -204,7 +220,7 @@ public partial class V12GrowthHud : Control
             int index=i,id=offer.Rows[i];var tile=new PanelContainer{SizeFlagsHorizontal=SizeFlags.ExpandFill};
             tile.AddThemeStyleboxOverride("panel",InkUiTheme.MakeFlatBox(InkUiTheme.InkCardBg,InkUiTheme.BrassDim,1,3,10,10));
             line.AddChild(tile);var col=Column(tile,"Reward"+i);
-            LabelLine(col,i==0?"壹 · 应谱":i==1?"贰 · 游历":InkCards.IsSurprise(id)?"叁 · 奇遇":"叁 · 机缘",14,InkUiTheme.MutedInk);
+            LabelLine(col,i==0?"壹 · 应谱":i==1?"贰 · 游历":(InkCards.IsSurprise(id)||id==InkMetaRewardPool.VigilReward)?"叁 · 奇遇":"叁 · 机缘",14,InkUiTheme.MutedInk);
             LabelLine(col,Title(id),24,InkCards.IsCard(id)?SwordManual.SchoolCore(InkCards.School(id)):InkUiTheme.BrassBright);
             if(InkCards.IsCard(id) || InkCards.IsSurprise(id))
             {
@@ -220,24 +236,25 @@ public partial class V12GrowthHud : Control
                 if(_details && InkCards.IsCard(id))LabelLine(col,V12BuildBook.Links(m,id),14,InkUiTheme.MutedInk);
             }
             else LabelLine(col,Copy(id),17,InkUiTheme.XuanWhite);
-            string blocked=V12GrowthService.OfferBlockReason(m,id);
+            string blocked=V12GrowthService.OfferBlockReason(m,id,g);
             if(blocked.Length>0)LabelLine(col,blocked,15,InkUiTheme.VermilionRim);
             var top=MakeButton(col,$"领悟 [{i+1}]","Take"+(i+1),()=>ChooseRow(index));
             top.CustomMinimumSize=new Vector2(0,38);top.Disabled=blocked.Length>0;
-            var ban=MakeButton(col,"本局排除","Exclude"+(i+1),()=>Act(()=>g.Banish(V12GrowthService.Catalog(m),id)));
+            var ban=MakeButton(col,"本局排除","Exclude"+(i+1),()=>Act(()=>g.Banish(V12GrowthService.Catalog(m,g),id)));
             ban.Disabled=id>=100||g.ExclusionsRemaining==0;
         }
         var actions=Row(_body);
-        var refresh=MakeButton(actions,offer.Refreshed?"本次已刷新":"免费刷新一次","Refresh",()=>Act(()=>{
-            bool changed=g.Refresh(V12GrowthService.Catalog(m));if(changed)_showOverview=true;return changed;
-        }));refresh.Disabled=offer.Refreshed;
+        var refresh=MakeButton(actions,offer.Refreshed?"本次已刷新":"免费刷新一次","Refresh",
+            ()=>Act(()=>g.Refresh(V12GrowthService.Catalog(m,g)),overviewOnSuccess:true));
+        refresh.Disabled=offer.Refreshed;
         MakeButton(actions,"放弃换 1 灵砂","Skip",()=>Act(g.Skip));
         LabelLine(_body,$"本局可排除 {g.ExclusionsRemaining} 项。暂存不换牌、不重置刷新。",15,InkUiTheme.MutedInk);
     }
-    static string Title(int id)=>id switch {V12GrowthRun.Sand=>"取砂",V12GrowthRun.Tonic=>"回春",V12GrowthRun.Intent=>"蓄势",_=>InkCards.Name(id)};
+    static string Title(int id)=>id switch {V12GrowthRun.Sand=>"取砂",V12GrowthRun.Tonic=>"回春",V12GrowthRun.Intent=>"蓄势",InkMetaRewardPool.VigilReward=>InkMetaRewardPool.VigilName,_=>InkCards.Name(id)};
     static string Copy(int id)=>id switch {
         V12GrowthRun.Sand=>"收存 3 灵砂，可在剑谱中调息。",V12GrowthRun.Tonic=>"恢复 30 气血，留 1 灵砂。",
-        V12GrowthRun.Intent=>"补回 35 剑势，留 1 灵砂。",_=>V12BuildBook.Verb(id)};
+        V12GrowthRun.Intent=>"补回 35 剑势，留 1 灵砂。",
+        InkMetaRewardPool.VigilReward=>"下次交战，敌人靠近时脚下亮起灯阵；阵内灼敌并为你回血（3.2秒，每局一次）。",_=>V12BuildBook.Verb(id)};
     static void ShowPreview(Control parent,V12CardPreview preview,bool book=false)
     {
         // Pinning is not a cosmetic modifier: the overview must show how to retrieve

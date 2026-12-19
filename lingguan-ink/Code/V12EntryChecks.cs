@@ -33,6 +33,10 @@ public partial class InkGame
             Need(_v12Select && !_v12Home.Active && _v12Menu.Visible, "home -> starter via normal R");
             Need(!_v12NextButton!.IsVisibleInTree() && !_v12SaveButton!.IsVisibleInTree() && !_v12TrialButton!.IsVisibleInTree(),
                 "rest commands leaked visibly onto the starter screen");
+            Need(_v12MenuBody.FindChild("VoltStarter",true,false) is Button { Disabled:true },
+                "clean save advertised an earned-only starter as available");
+            V12PushKey(Key.Key4);
+            Need(_v12Select && _v12Store!.Active==null, "locked starter hotkey bypassed the same gate as the button");
             V12PushKey(Key.Key2);
             await V12NextProcessFrame();
             Need(_v12 is { Practice: false, Starter: SwordSchool.Thunder } && Sim.V12TideWave == 1,
@@ -74,12 +78,57 @@ public partial class InkGame
                 active.Step(1d/60, V12Replay.Act(active,i));
             Need(active.Clock.CanSave, "normal entry did not earn its first break");
             await V12NextProcessFrame();
+            string Snapshot() => System.Text.Json.JsonSerializer.Serialize(active.Growth.Capture());
+            string initialDraft=Snapshot(), initialDisk=File.ReadAllText(_v12Store.SavePath);
+            using (var rewardLock = File.Open(_v12Store.SavePath+".lock",FileMode.OpenOrCreate,
+                       System.IO.FileAccess.ReadWrite,FileShare.None))
+            {
+                V12PushKey(Key.G);
+                await V12NextProcessFrame();
+                Need(active.Growth.Offer==null && !active.Growth.Paused && Snapshot()==initialDraft
+                    && File.ReadAllText(_v12Store.SavePath)==initialDisk,
+                    "first reveal leaked uncommitted cards or consumed RNG behind a write lock");
+            }
             if (_v12GrowthHud.FindChild("OpenRewards",true,false) is not Button reward)
                 throw new InvalidOperationException("R8 reward button not found");
             reward.GrabFocus();
             V12PushKey(Key.Enter);
             await V12NextProcessFrame();
             Need(active.Growth.Paused && !_v12Note.IsVisibleInTree(), "focused Enter did not open rewards without progressing safety or hiding the duplicate note");
+            string bankedOffer=Snapshot(), bankedDisk=File.ReadAllText(_v12Store.SavePath);
+            string bookBefore=System.Text.Json.JsonSerializer.Serialize(Sim.World.Manual.V12CaptureBuild());
+            float hpBefore=Sim.World.Hero.Hp, intentBefore=Sim.World.Hero.Intent;
+            using (var rewardLock=File.Open(_v12Store.SavePath+".lock",FileMode.OpenOrCreate,
+                       System.IO.FileAccess.ReadWrite,FileShare.None))
+            {
+                foreach(string id in new[]{"Refresh","Exclude1","Take1","Skip"})
+                {
+                    var button=_v12GrowthHud.FindChild(id,true,false) as Button
+                        ?? throw new InvalidOperationException("Missing reward test control "+id);
+                    Need(!button.Disabled,"fixture reward control disabled "+id);
+                    button.GrabFocus();
+                    V12PushKey(Key.Enter);
+                    await V12NextProcessFrame();
+                    Need(Snapshot()==bankedOffer && active.Growth.Page==V12GrowthPage.Rewards &&
+                        File.ReadAllText(_v12Store.SavePath)==bankedDisk &&
+                        System.Text.Json.JsonSerializer.Serialize(Sim.World.Manual.V12CaptureBuild())==bookBefore &&
+                        Sim.World.Hero.Hp==hpBefore && Sim.World.Hero.Intent==intentBefore,
+                        "write lock changed committed cards/book/resource/phase for "+id);
+                }
+            }
+            var refresh=_v12GrowthHud.FindChild("Refresh",true,false) as Button
+                ?? throw new InvalidOperationException("missing Refresh after lock release");
+            int priorRevision=_v12Store.Active!.Revision;
+            refresh.GrabFocus();
+            V12PushKey(Key.Enter);
+            await V12NextProcessFrame();
+            Need(active.Growth.Offer?.Refreshed==true && _v12Store.Active?.Revision==priorRevision+1,
+                "refresh did not publish exactly one committed outcome after lock release");
+            var fromDisk=V12Run.Resume(new CombatSimulation(),new V12MetaStore(path));
+            Need(fromDisk.Growth.OpenRewards(V12GrowthService.Catalog(fromDisk.Sim.World.Manual,fromDisk.Growth)) &&
+                System.Text.Json.JsonSerializer.Serialize(fromDisk.Growth.Capture())==Snapshot(),
+                "crash/restart simulation did not preserve the revealed committed refresh");
+            GD.Print("V12 REWARD VISIBILITY PASS | Main G → locked reveal; locked refresh/exclude/take/skip unchanged; unlock → one durable refresh");
             V12PushKey(Key.Escape);
             await V12NextProcessFrame();
             Need(!active.Growth.Paused && _v12Note.IsVisibleInTree(), "rest note did not return after closing the panel");
@@ -129,6 +178,39 @@ public partial class InkGame
                 if (child is Label copy && copy.Text.Contains("本局带回 6 灵材、4 修为")) found = true;
             Need(found && _v12Store!.Profile is { Materials:6, Cultivation:4 }, "recap does not explain actual durable first-wave payout");
             GD.Print("V12 FIRST-PLAY UI PASS | pending cue during battle → single rest cue → recap names actual saved rewards");
+            static bool HasCopy(VBoxContainer body,string token) =>
+                System.Linq.Enumerable.Any(body.GetChildren(),n=>n is Label l && l.Text.Contains(token,StringComparison.Ordinal));
+            Need(HasCopy(_v12MenuBody,"下局可试") && HasCopy(_v12MenuBody,"未完成进化"),
+                "actual first-tide defeat recap hid a real evolution option");
+            V12EnterHome();
+            string unlockDir=Path.Combine(path,"starter-unlock");
+            V12Replay.EarnThunderForEntryCheck(unlockDir);
+            _v12Store=new V12MetaStore(unlockDir);
+            V12RecheckStorage();
+            Need(_v12Store!.Unlocks.VoltStarter,"actual Thunder victory did not unlock Volt across departures");
+            for(int i=0;i<28;i++) _v12Home.Walker.Advance(Vector2.Down,1f/60);
+            V12PushKey(Key.F);
+            await V12NextProcessFrame();
+            Need(_v12Home.OpenSite=="gate","the existing courtyard route did not reach the actual gate");
+            var gate=_v12Home.FindChild("ChooseStarter",true,false) as Button
+                ?? throw new InvalidOperationException("normal gate missing change starting style");
+            Vector2 click=gate.GetGlobalRect().GetCenter();
+            using(var down=new InputEventMouseButton{Position=click,GlobalPosition=click,ButtonIndex=MouseButton.Left,Pressed=true})
+            using(var up=new InputEventMouseButton{Position=click,GlobalPosition=click,ButtonIndex=MouseButton.Left,Pressed=false})
+            { GetViewport().PushInput(down,true); GetViewport().PushInput(up,true); }
+            await V12NextProcessFrame();
+            Need(_v12Select && _v12MenuBody.FindChild("VoltStarter",true,false) is Button { Disabled:false },
+                "normal selector did not expose the durable unlock");
+            V12PushKey(Key.Key4);
+            await V12NextProcessFrame();
+            Need(_v12 is {VoltStarter:true} && Sim.World.Manual.EquippedCards(ActionSlot.Light) is [InkMetaContent.VoltCard] &&
+                Sim.World.Manual.EquippedCardCount==1, "normal menu failed to start proper Volt book without importing combat power");
+            V12EnterHome();
+            V12PushKey(Key.R);
+            await V12NextProcessFrame();
+            Need(_v12 is {VoltStarter:true} && Sim.World.Manual.EquippedCards(ActionSlot.Light) is [InkMetaContent.VoltCard],
+                "genuine wave-zero restart lost the selected starter");
+            GD.Print("V12 STARTER UNLOCK ENTRY PASS | locked new profile → actual win/net → key 4 → reload same Volt ticket");
             V12EnterHome();
             _v12Home.Leave();
             GD.Print("V12 ENTRY PASS | normal scene home → R → 2 → real J → same-ticket resume, isolated candidate store");

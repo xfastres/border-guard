@@ -20,6 +20,8 @@ public partial class InkGame
     private Control _v12Pane = null!;
     private PanelContainer _v12Menu = null!;
     private VBoxContainer _v12MenuBody = null!;
+    private ScrollContainer _v12MenuScroll = null!;
+    private HBoxContainer _v12MenuFooter = null!;
     private bool _v12RecapShown, _v12EntryError;
     private InkBossContactRelief _v12ContactLayer = null!;
     private HBoxContainer _v12RestActions = null!;
@@ -71,9 +73,16 @@ public partial class InkGame
         _v12Menu.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
         _v12Menu.OffsetLeft = -295; _v12Menu.OffsetRight = 295;
         _v12Menu.OffsetTop = -175; _v12Menu.OffsetBottom = 175;
-        _v12MenuBody = new VBoxContainer();
-        _v12MenuBody.AddThemeConstantOverride("separation", 10);
-        _v12Menu.AddChild(_v12MenuBody);
+        var menuLayout=new VBoxContainer();
+        _v12Menu.AddChild(menuLayout);
+        _v12MenuScroll=new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,
+            FollowFocus=true,SizeFlagsVertical=Control.SizeFlags.ExpandFill};
+        menuLayout.AddChild(_v12MenuScroll);
+        _v12MenuBody = new VBoxContainer {SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};
+        _v12MenuBody.AddThemeConstantOverride("separation", 8);
+        _v12MenuScroll.AddChild(_v12MenuBody);
+        _v12MenuFooter=new HBoxContainer{Alignment=BoxContainer.AlignmentMode.Center};
+        menuLayout.AddChild(_v12MenuFooter);
         _v12Menu.Hide();
 
         _v12Home = new V12HomeLayer();
@@ -130,7 +139,7 @@ public partial class InkGame
         if (_v12Store.Active != null) { V12Resume(); return; }
         if (quick && _v12Store.Profile.LastStarter is { } school)
         {
-            V12Start(school);
+            V12Start(school,_v12Store.Profile.LastVoltStarter);
             return;
         }
         _v12Home.Leave();
@@ -144,14 +153,21 @@ public partial class InkGame
         V12Button(_v12MenuBody, "1 · 回锋：剑影追斩", () => V12Start(SwordSchool.ReturnEdge));
         V12Button(_v12MenuBody, "2 · 鸣雷：引雷传导", () => V12Start(SwordSchool.Thunder));
         V12Button(_v12MenuBody, "3 · 燃灯：火种灼烧", () => V12Start(SwordSchool.Lantern));
+        bool volt=_v12Store.Unlocks.VoltStarter;
+        var variant=V12Button(_v12MenuBody,volt?"4 · 伏雷剑式：近敌种雷":"4 · 伏雷剑式（未解锁）",
+            ()=>V12Start(SwordSchool.Thunder,true));
+        variant.Name="VoltStarter";variant.Disabled=!volt;
+        var condition=V12MakeLabel(volt?"伏雷代替引雷装入发剑，其他流派仍可修习。":InkMetaContent.UnlockHint,14);
+        condition.AutowrapMode=TextServer.AutowrapMode.WordSmart;
+        _v12MenuBody.AddChild(condition);
         V12Button(_v12MenuBody, "回洞府", () => V12EnterHome());
         V12ShieldControls();
     }
 
-    private void V12Start(SwordSchool school)
+    private void V12Start(SwordSchool school,bool voltStarter=false)
     {
         if (_v12Store == null) return;
-        try { V12BindRun(V12Run.Begin(_run, GrowthRunSeed(), school, _v12Store)); }
+        try { V12BindRun(V12Run.Begin(_run, GrowthRunSeed(), school, _v12Store,voltStarter)); }
         catch (Exception ex) { V12ShowEntryError(ex.Message); }
     }
 
@@ -222,9 +238,11 @@ public partial class InkGame
         _hud.Show();
         _v12BladeArt.Sim = run.Sim; _v12BladeArt.Show();
         _v12GrowthHud.Show();
-        _v12GrowthHud.SaveIssue = () => run.Error.Length > 0 ? run.Error :
-            !run.Practice && _v12Store?.WriteProtected == true ? _v12Store.LastWarning : "";
-        _v12GrowthHud.Bind(run.Growth, run.Sim, () => { run.Save(); }, V12ShieldControls);
+        _v12GrowthHud.SaveIssue = () => run.HasSaveConflict
+            ? "另一会话已保存。请按 Esc 退出面板，再重载最近安全点。"
+            : run.Error.Length > 0 ? run.Error
+            : !run.Practice && _v12Store?.WriteProtected == true ? _v12Store.LastWarning : "";
+        _v12GrowthHud.Bind(run.Growth, run.Sim, () => { }, V12ShieldControls, commit:run.CommitGrowth);
         V12ShieldControls();
     }
 
@@ -245,7 +263,9 @@ public partial class InkGame
 
     private void V12ClearMenu()
     {
-        foreach (Node child in _v12MenuBody.GetChildren()) { _v12MenuBody.RemoveChild(child); child.QueueFree(); }
+        foreach (Container container in new Container[]{_v12MenuBody,_v12MenuFooter})
+            foreach (Node child in container.GetChildren()) { container.RemoveChild(child); child.QueueFree(); }
+        _v12MenuScroll.ScrollVertical=0;
     }
 
     private void V12RequestAdvance(bool challenge)
@@ -291,6 +311,7 @@ public partial class InkGame
                     case Key.Key1: V12Start(SwordSchool.ReturnEdge); break;
                     case Key.Key2: V12Start(SwordSchool.Thunder); break;
                     case Key.Key3: V12Start(SwordSchool.Lantern); break;
+                    case Key.Key4 when _v12Store?.Unlocks.VoltStarter==true: V12Start(SwordSchool.Thunder,true); break;
                     case Key.Escape: V12EnterHome(); break;
                 }
                 return;
@@ -492,7 +513,10 @@ public partial class InkGame
             {
                 Wrapped(recap.Progress,19);
                 Wrapped(recap.Retained,16);
+                Wrapped(recap.Links,16);
                 Wrapped(recap.Discoveries,16);
+                Wrapped(recap.Evolution,16);
+                Wrapped(recap.Unlocked,16);
                 Wrapped(recap.Next,16);
             }
             else Wrapped($"斩妖 {run.Facts.Kills}",19);
@@ -500,7 +524,7 @@ public partial class InkGame
             string equipped=run.DescribeBook();
             if(equipped.Length>0)Wrapped("本局剑谱 · "+equipped,14);
         }
-        var button=V12Button(_v12MenuBody, blocked && run.HasSaveConflict?"重载最近安全点":
+        var button=V12Button(_v12MenuFooter, blocked && run.HasSaveConflict?"重载最近安全点":
             blocked?"重试结算并归府":"回洞府",()=>V12ConfirmRecap(run));
         button.GrabFocus();
     }

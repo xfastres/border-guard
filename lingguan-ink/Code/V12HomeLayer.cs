@@ -55,6 +55,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         _headerTitle=LabelOf("归山　/　问剑别院",25,Gold);_headerRow.AddChild(_headerTitle);
         _headline=LabelOf("",18,Paper);_headline.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;
         _headline.HorizontalAlignment=HorizontalAlignment.Center;_headerRow.AddChild(_headline);
+        _archiveButton=ButtonOf("H　档案",OpenArchive);_headerRow.AddChild(_archiveButton);
         _departButton=ButtonOf("R　沿用再战",()=>RequestDeparture(true));_headerRow.AddChild(_departButton);
         var foot=Box(new("18252b"),new("506258"),8);foot.ZIndex=1000;_screen.AddChild(foot);
         foot.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);foot.OffsetLeft=18;foot.OffsetRight=-18;foot.OffsetTop=-76;foot.OffsetBottom=-12;
@@ -122,16 +123,15 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     internal void Enter(V12MetaStore meta,bool resumeAvailable=false)=>Enter(meta,resumeAvailable,NoticeFor(meta));
     internal void Enter(V12MetaStore meta,bool resumeAvailable,V12HomeStorageNotice notice)
     {
-        _store=meta;_storageNotice=notice;_resume=resumeAvailable;_busy=false;Active=true;Visible=true;
+        _store=meta;_storageNotice=notice;_resume=resumeAvailable;_busy=false;Active=true;Visible=true;ResetArchiveFinger();
         SetProcess(true);SetProcessInput(true);_site=null;_panel.Hide();Walker=new();
-        _departButton.Disabled=false;
+        SetCourtyardActions(true);
         ShowDepartureAction();
-        _departButton.FocusMode=Control.FocusModeEnum.All;
         _flashSecs=0;_restoreFlashHint=true;
         RefreshProfile();LayoutNow();_avatar.UpdatePose(Walker,1f/60);UpdateHint();
     }
     internal void Leave()
-    {Active=false;Visible=false;_site=null;_busy=false;SetProcess(false);SetProcessInput(false);Walker.Stop();}
+    {Active=false;Visible=false;_site=null;_busy=false;SetProcess(false);SetProcessInput(false);Walker.Stop();ResetArchiveFinger();}
     internal void ReturnFromTrial(V12MetaTrial trial)
     {
         if(_store==null)return;
@@ -206,15 +206,19 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     }
     public override void _Input(InputEvent e)
     {
-        if(!Active||_busy||e is not InputEventKey {Pressed:true,Echo:false} k)return;
+        if(!Active||_busy)return;
+        if(ArchiveTouch(e)){GetViewport().SetInputAsHandled();return;}
+        if(e is not InputEventKey {Pressed:true,Echo:false} k)return;
         // Do not eat typing in the sword / notebook name field, nor focused buttons' Enter.
         Key key=k.PhysicalKeycode==Key.None?k.Keycode:k.PhysicalKeycode;
         if(_site!=null)
         {
-            if(key!=Key.Escape)return;ClosePanel();
+            if(key==Key.Escape)ClosePanel();
+            else if(!ScrollArchive(key))return;
         }
         else if(k.CtrlPressed || k.AltPressed || k.MetaPressed)return;
         else if(key==Key.F){TryUseNear();}
+        else if(key==Key.H){OpenArchive();}
         else if(key==Key.R){RequestDeparture(true);}
         else return;
         GetViewport().SetInputAsHandled();
@@ -222,14 +226,24 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     internal bool TryUseNear()
     {
         if(!Active||_busy||_site!=null||_store==null||Walker.Near() is not {} s)return false;
-        Walker.Stop();_site=s;_departButton.Disabled=true;_departButton.FocusMode=Control.FocusModeEnum.None;
-        _panel.Show();RenderSite();
+        OpenSiteDialog(s);
         return true;
+    }
+    private void OpenSiteDialog(V12HomeSite site)
+    {
+        Walker.Stop();_site=site;_archiveView=ArchiveView.Index;_archivePage=0;
+        SetCourtyardActions(false);_panel.Show();RenderSite();
+    }
+    private void SetCourtyardActions(bool enabled)
+    {
+        var focus=enabled?Control.FocusModeEnum.All:Control.FocusModeEnum.None;
+        _departButton.Disabled=_archiveButton.Disabled=!enabled;
+        _departButton.FocusMode=_archiveButton.FocusMode=focus;
     }
     private void ClosePanel()
     {
-        _site=null;_screen.GetViewport().GuiReleaseFocus();_panel.Hide();
-        _departButton.Disabled=false;_departButton.FocusMode=Control.FocusModeEnum.All;
+        _site=null;_screen.GetViewport().GuiReleaseFocus();_panel.Hide();ResetArchiveFinger();
+        SetCourtyardActions(true);
     }
     private void RequestDeparture(bool quick)
     {
@@ -276,9 +290,9 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         Tell(msg);
     }
     private int _siteLayout;
-    private void RenderSite(bool rememberScroll=false,int? supportSelection=null)
+    private void RenderSite(bool rememberScroll=false,int? supportSelection=null,string? preferredFocus=null)
     {
-        string? previousFocus=rememberScroll?_screen.GetViewport().GuiGetFocusOwner()?.Name.ToString():null;
+        string? previousFocus=preferredFocus??(rememberScroll?_screen.GetViewport().GuiGetFocusOwner()?.Name.ToString():null);
         int previousScroll=rememberScroll?_scroll.ScrollVertical:0;
         _scroll.ScrollVertical=previousScroll;
         _dialogMsg.Text="";_dialogMsg.Hide();
@@ -286,13 +300,20 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         var tab=SetSiteTabOrder();
         int layout=++_siteLayout;
         var focus=previousFocus==null?_closeSite:tab.FirstOrDefault(c=>c.Name.ToString()==previousFocus)??_closeSite;
-        focus.GrabFocus();
-        Callable.From(()=>{
+        // A replaced archive page lays out new children asynchronously. Focusing its
+        // unlaid-out "next" button can scroll the new page past its own navigation.
+        bool pageJump=preferredFocus!=null;
+        var temporary=pageJump?_closeSite:focus;
+        temporary.GrabFocus();
+        var restore=Callable.From(()=>{
             if(!Active || _site==null || _siteLayout!=layout || !GodotObject.IsInstanceValid(focus) ||
-                _screen.GetViewport().GuiGetFocusOwner()!=focus)return;
+                _screen.GetViewport().GuiGetFocusOwner()!=temporary)return;
             _scroll.ScrollVertical=previousScroll;
+            if(pageJump)focus.GrabFocus();
             if(_scroll.IsAncestorOf(focus))_scroll.EnsureControlVisible(focus);
-        }).CallDeferred();
+        });
+        if(pageJump)GetTree().Connect(SceneTree.SignalName.ProcessFrame,restore,(uint)GodotObject.ConnectFlags.OneShot);
+        else restore.CallDeferred();
     }
 
     private List<Control> SetSiteTabOrder()
@@ -314,8 +335,13 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         foreach(var c in _items.GetChildren()){_items.RemoveChild(c);c.QueueFree();}
         var s=_site;var p=_store.Profile;int rank=p.Facilities.GetValueOrDefault(s.Key);
         _siteTitle.Text=s.Title;
+        bool archives=s.Key is "archive" or "library";
         AddCopy(s.Use,Jade);
         if(_storageNotice!=V12HomeStorageNotice.Normal)AddCopy(StorageCopy(),Gold);
+        // The shortcut has no path to workshops or legacy data. Valid read-only archives are inspectable.
+        if((s.Key=="archive" || archives&&_archiveView!=ArchiveView.Index) &&
+            _storageNotice!=V12HomeStorageNotice.Unreadable){FillArchive(p);return;}
+        if(archives && _storageNotice!=V12HomeStorageNotice.Unreadable)ArchiveIndex();
         if(StorageBlocked)
         {
             AddButton("重新检查存档",RequestStorageRecheck,"RecheckStorage");return;
@@ -325,7 +351,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
             AddCopy(_resume
                 ? (RestartFirstTide?"上次首潮没有完成。沿用原剑式和种子，从首潮重新迎战。":"有一局停在已完成波次的安全点。续行保留当时剑谱、已展示选项和进度，不会重抽。")
                 : "下山后重新选择起手。研究、本命剑与庭院留下；本局临时剑谱不会直接带入。");
-            AddButton(_resume?(RestartFirstTide?"重回首潮":"续上次安全点"):"下山　重新选式",()=>RequestDeparture(false));
+            AddButton(_resume?(RestartFirstTide?"重回首潮":"续上次安全点"):"下山　重新选式",()=>RequestDeparture(false),"ChooseStarter");
             if(!_resume && p.LastStarter.HasValue) AddButton("沿用上次配置　快速再战",()=>RequestDeparture(true));return;
         }
         if(_resume)
@@ -337,7 +363,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         long quote=_store.QuoteGeneration;
         AddCopy($"建筑　{(rank==0?"遗址":rank==1?"已修复":"已扩建")}　｜　材料 {p.Materials}"+(cost>0?$"　·　{(rank==0?"修复":"扩建")}需要 {cost}":""));
         if(rank<V12MetaStore.FacilityMax)AddButton(rank==0?$"修复{s.Title}　{cost} 材料":$"扩建{s.Title}　{cost} 材料",()=>Apply(()=>_store.BuildFacility(s.Key,quote),$"{s.Title}已建成，庭院外观已改变。"),"BuildSite");
-        if(rank==0){AddCopy("完成妖潮可得材料。修复后才能使用这座设施。");return;}
+        if(rank==0){AddCopy(archives?"查档免费；修好藏经阁后可题名存谱。完成妖潮可得材料。":"完成妖潮可得材料。修复后才能使用这座设施。");return;}
 
         var ids=p.Discoveries.Order(StringComparer.Ordinal).ToArray();
         switch(s.Key)

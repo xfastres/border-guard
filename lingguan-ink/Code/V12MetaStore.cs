@@ -201,6 +201,7 @@ public sealed partial class V12MetaStore
            (p.Inscription is {} inscription && !Enum.IsDefined(inscription)) ||
            (p.Support is {} support && !Enum.IsDefined(support)) ||
            (p.LastStarter is {} starter && !Enum.IsDefined(starter)) ||
+           (p.LastVoltStarter && p.LastStarter!=SwordSchool.Thunder) ||
            p.Vault==null || p.Vault.Length>3 || !p.Vault.All(x=>Enum.IsDefined(x)) ||
            p.Vault.Distinct().Count()!=p.Vault.Length || (p.Support is {} s&&!p.Vault.Contains(s)) ||
            p.Facilities==null || p.Facilities.Count!=Stations.Length ||
@@ -217,10 +218,13 @@ public sealed partial class V12MetaStore
            (p.PreparedArt!=null && !p.NamedArts.ContainsKey(p.PreparedArt)) ||
            p.History==null || p.History.Count>20 || p.History.Count>p.Runs ||
            p.History.Any(h=>h==null || h.Id==Guid.Empty || (h.Starter.HasValue && !Enum.IsDefined(h.Starter.Value)) || h.Waves is <0 or >256 ||
+             (h.VoltStarter && h.Starter!=SwordSchool.Thunder) ||
              h.Facts==null || !h.Facts.Sound() || !BoundText(h.BuildSummary,4096) || !BoundText(h.PendingEvolution,1024) ||
-             !Ids(h.NewDiscoveries,256) || (h.RetainedGain!=null&&!h.RetainedGain.Sound()) || h.EndedUtc==default) || p.History.Select(h=>h.Id).Distinct().Count()!=p.History.Count) return false;
+             !Ids(h.NewDiscoveries,256) || !Ids(h.NewUnlocks,2) || h.NewUnlocks.Any(id=>!IsUnlockId(id)) ||
+             (h.RetainedGain!=null&&!h.RetainedGain.Sound()) || h.EndedUtc==default) || p.History.Select(h=>h.Id).Distinct().Count()!=p.History.Count) return false;
         return a.Active==null || (a.Active.Id!=Guid.Empty && a.Active.Revision>=0 && a.Active.Wave is >=0 and <=256 &&
             a.Active.Revision>=a.Active.Wave && Enum.IsDefined(a.Active.Starter) &&
+            (!a.Active.VoltStarter || (a.Active.Starter==SwordSchool.Thunder && a.Active.RunUnlocks is {VoltStarter:true})) &&
             a.Active.Facts!=null && a.Active.Facts.Sound() && StateShape(a.Active.StateJson) &&
             Ids(a.Active.NewDiscoveries,256) && !a.Active.NewDiscoveries.Except(p.Discoveries).Any() &&
             (a.Active.BankedGain==null || (a.Active.BankedGain.Sound() && a.Active.BankedGain.Materials<=p.Materials &&
@@ -228,14 +232,17 @@ public sealed partial class V12MetaStore
             !p.History.Any(h=>h.Id==a.Active.Id));
     }
 
-    public bool BeginRun(int seed,SwordSchool starter,out Guid id)
+    public bool BeginRun(int seed,SwordSchool starter,out Guid id,bool voltStarter=false)
     {
         Guid proposed=Guid.NewGuid();
         bool ok=Edit(a=>{
             if(a.Active!=null)return Reject("已有历练；请从最近的安全点继续");
             if(!Enum.IsDefined(starter))return Reject("未识别的初始剑式");
-            a.Active=new(proposed,seed,starter,0,0,"{}",V12MetaEvidence.Empty);
-            a.Profile.LastStarter=starter; return true;
+            var access=AvailableUnlocks(a.Profile);
+            if(voltStarter && (starter!=SwordSchool.Thunder || !access.VoltStarter))
+                return Reject("尚未解锁伏雷剑式");
+            a.Active=new(proposed,seed,starter,0,0,"{}",V12MetaEvidence.Empty){RunUnlocks=access,VoltStarter=voltStarter};
+            a.Profile.LastStarter=starter; a.Profile.LastVoltStarter=voltStarter; return true;
         });
         id=ok?proposed:Guid.Empty;return ok;
     }
@@ -295,6 +302,7 @@ public sealed partial class V12MetaStore
                (completedWaves.HasValue && (completedWaves is <0 or >256 || completedWaves.Value!=w.Wave+(won?1:0))))
                 return Reject("缺少真实结算依据");
             var p=a.Profile;
+            var earlier=w.RunUnlocks??AvailableUnlocks(p,w.NewDiscoveries);
             // A discovery banked at wave-end is not "new again" on the recap.
             var newAtFinish=QualifiedDiscoveries(facts).Except(p.Discoveries,StringComparer.Ordinal).ToArray();
             MergeEvidence(p,w.Facts,facts);
@@ -307,7 +315,8 @@ public sealed partial class V12MetaStore
             }
             p.Runs=checked(p.Runs+1);
             p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,completedWaves??w.Wave,facts,buildSummary,pendingEvolution,
-                Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow){RetainedGain=bank});
+                Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow){
+                    RetainedGain=bank,VoltStarter=w.VoltStarter,NewUnlocks=NewlyUnlocked(earlier,AvailableUnlocks(p))});
             if(p.History.Count>20)
             {
                 RetainEvictedSummary(p,p.History[20]);

@@ -10,7 +10,7 @@ public sealed partial class V12MetaStore
 
     public static string DiscoveryName(string id) => id switch {
         "return-thread"=>"回剑穿阵", "steer-weave"=>"折锋转向","chain-weave"=>"连环化生",
-        "boss-fall"=>"一剑破关","chain:net" or "net"=>"九霄雷剑","garden"=>"焚天剑阵","fault"=>"天雷地火",
+        "boss-fall"=>"一剑破关","chain:net" or "net"=>"九霄雷剑","chain:garden" or "garden"=>"焚天剑阵","chain:fault" or "fault"=>"天雷地火",
         _=>id /* Actual verse and linkage IDs remain identifiable when no display name exists here. */
     };
     public int BuildCost(string key) =>

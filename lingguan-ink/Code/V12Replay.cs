@@ -16,6 +16,9 @@ internal static class V12Replay
         Directory.CreateDirectory(path);
         try
         {
+            VerifyLanternResume(Path.Combine(path, "lantern-continuity"));
+            V12R9Checks.VerifyVigil();
+            V12R9Checks.VerifyLegacyCopy(Path.Combine(path,"legacy-copy"));
             VerifyCompetingSession(Path.Combine(path, "concurrent"));
             VerifyWitnessPreserved(Path.Combine(path, "witness"));
             VerifyInscriptionBoundary(Path.Combine(path, "inscription"));
@@ -66,6 +69,60 @@ internal static class V12Replay
         finally { Directory.Delete(path, true); }
     }
 
+    private static void VerifyLanternResume(string location)
+    {
+        var first = new V12MetaStore(location);
+        var continued = V12Run.Begin(new(), 1, SwordSchool.Lantern, first);
+        var view = new Vector2(800,450);
+        continued.Sim.VisibleHalf = view;
+        for (int i=0; i<60*120 && continued.Clock.Phase==V12Phase.Fighting; i++)
+            continued.Step(Dt, i<200 ? default : Still(continued,i));
+        Require(continued.Clock.CanSave && continued.Sim.World.Hero.Hp < continued.Sim.World.Hero.MaxHp,
+            "lantern resume did not reach a real injured first break");
+        string cloneA=location+"-resumed", cloneB=location+"-low";
+        foreach (string dir in new[]{cloneA,cloneB})
+        {
+            Directory.CreateDirectory(dir);
+            var target = new V12MetaStore(dir);
+            File.Copy(first.SavePath,target.SavePath);
+        }
+        var resumed=Load(cloneA,false);
+        // Verify a second deserialize/save cycle of the same safe state as well.
+        var low=Load(cloneB,true);
+        Require(low.Save(),low.Error);
+        low=Load(cloneB,true);
+        Require(continued.Advance(false)&&resumed.Advance(false)&&low.Advance(false),
+            "lantern resume fixture could not advance after actual wave 1");
+        for(int i=0;i<60*120 && continued.Clock.Phase==V12Phase.Fighting;i++)
+        {
+            foreach(var run in new[]{continued,resumed,low}) run.Step(Dt, Still(run,i));
+            var a=continued.Sim.World.Hero;
+            var b=resumed.Sim.World.Hero;
+            var c=low.Sim.World.Hero;
+            Require(a.Hp==b.Hp && a.Hp==c.Hp && a.Pos.IsEqualApprox(b.Pos) && a.Pos.IsEqualApprox(c.Pos) &&
+                continued.Facts.Kills==resumed.Facts.Kills && continued.Facts.Kills==low.Facts.Kills,
+                $"lantern sustain diverged at second tide tick {i+1}: HP {a.Hp}/{b.Hp}/{c.Hp}");
+        }
+        Require(continued.Clock.CanSave&&resumed.Clock.CanSave&&low.Clock.CanSave,
+            "lantern resume did not complete genuine second tide");
+        GD.Print("V12 LANTERN RESUME PASS | continuous vs resumed vs repeated resume with low FX, per-step HP/kills/position");
+        V12Run Load(string dir,bool lowFx)
+        {
+            var run=V12Run.Resume(new(),new V12MetaStore(dir));
+            run.Sim.VisibleHalf=view;
+            run.Sim.World.LowVfx=lowFx;
+            return run;
+        }
+        static InputFrame Still(V12Run run,int i)
+        {
+            var input=Act(run,i);
+            return new InputFrame { AimDir=input.AimDir,AimWorld=input.AimWorld,
+                LightPressed=input.LightPressed,LightHeld=input.LightHeld,HeavyPressed=input.HeavyPressed,
+                RecallHeld=input.RecallHeld,
+                FlyingPressed=input.FlyingPressed };
+        }
+    }
+
     private static void VerifyCompetingSession(string location)
     {
         var storeA = new V12MetaStore(location);
@@ -83,6 +140,13 @@ internal static class V12Replay
         var after = newer.Growth.Offer!;
         int revision = storeA.Active!.Revision;
         Require(after.Refreshed && (!before.Rows.SequenceEqual(after.Rows) || !before.Refreshed), "fixture did not change draft state");
+        Require(old.Growth.OpenRewards(V12GrowthService.Catalog(old.Sim.World.Manual,old.Growth)),
+            "stale case could not reopen already durable old offer");
+        string oldChoice=System.Text.Json.JsonSerializer.Serialize(old.Growth.Capture());
+        Require(!old.CommitGrowth(()=>old.Growth.Refresh(V12GrowthService.Catalog(old.Sim.World.Manual,old.Growth))) &&
+            old.HasSaveConflict && old.Growth.Page==V12GrowthPage.Rewards &&
+            System.Text.Json.JsonSerializer.Serialize(old.Growth.Capture())==oldChoice,
+            "second session leaked a contradictory refresh after committing a newer one");
         Require(!old.Save() && !old.Save() && old.HasSaveConflict, "same stale run stole new revision on second save");
         var resumed = V12Run.Resume(new(),new V12MetaStore(location));
         Require(resumed.Growth.OpenRewards(V12GrowthService.Catalog(resumed.Sim.World.Manual)), "could not inspect kept offer");
@@ -152,14 +216,31 @@ internal static class V12Replay
         GD.Print("V12 INSCRIPTION PASS threshold crossed between waves, credit applied once and restored");
     }
 
+    internal static void EarnThunderForEntryCheck(string dir)
+    {
+        for(int attempt=0;attempt<2;attempt++)
+        {
+            var outcome=Play(dir,97,SwordSchool.Thunder,auto:true,low:false,resume:false,pursueNet:true);
+            var store=new V12MetaStore(dir);
+            var latest=store.Profile.History[0];
+            Require(outcome.Result==V12Phase.Victory && latest.Facts.Rules.Contains("net") && store.Unlocks.VoltStarter,
+                "paid-net victory fixture did not earn Volt: "+string.Join(",",latest.Facts.Rules));
+            if(attempt==1)
+                Require(!latest.NewDiscoveries.Contains("net") && store.RecapCopy(latest.Id).Links.Contains("九霄雷剑"),
+                    "actual repeated net must show in recap, but must not be called a new discovery");
+        }
+        GD.Print("V12 REPEAT LINK PASS | two real paid-net victories, second recap distinguishes old link from discovery");
+    }
+
     private sealed record Outcome(V12Phase Result, int Levels, int Choices, int Breaks, double Seconds,
         int AutoAfter, int PaidAuto, int ActionsAfterAuto, string Gameplay);
 
-    private static Outcome Play(string dir, int seed, SwordSchool school, bool auto, bool low, bool resume, bool ordered=false)
+    private static Outcome Play(string dir, int seed, SwordSchool school, bool auto, bool low, bool resume, bool ordered=false, bool pursueNet=false)
     {
         var elapsed = Stopwatch.StartNew();
         var frameMs = new List<double>(120000);
         var store = new V12MetaStore(dir);
+        long priorRuns=store.Profile.Runs;
         var run = V12Run.Begin(new(), seed, school, store);
         run.Sim.World.LowVfx = low;
         int autoAfter=-1, actionsAfterAuto=0, paidBeforeAuto=0, resumeCount=0;
@@ -174,7 +255,7 @@ internal static class V12Replay
                 previousWave = run.Clock.CompletedWaves;
                 var clockBefore=run.Clock.RestTicks;
                 int taken=0;
-                while (run.Growth.Pending>0 && run.Growth.OpenRewards(V12GrowthService.Catalog(sim.World.Manual)))
+                while (run.Growth.Pending>0 && run.Growth.OpenRewards(V12GrowthService.Catalog(sim.World.Manual,run.Growth)))
                 {
                     var offer=run.Growth.Offer!;
                     if (resume && resumeCount==0)
@@ -183,7 +264,7 @@ internal static class V12Replay
                         var saved=store.Active!;
                         var freshStore=new V12MetaStore(dir);
                         var fresh=V12Run.Resume(new(), freshStore);
-                        Require(fresh.Growth.OpenRewards(V12GrowthService.Catalog(fresh.Sim.World.Manual)), "reopen saved offer");
+                        Require(fresh.Growth.OpenRewards(V12GrowthService.Catalog(fresh.Sim.World.Manual,fresh.Growth)), "reopen saved offer");
                         Require(fresh.Growth.Offer!.Rows.SequenceEqual(offer.Rows), "offer rerolled");
                         Require(saved.Wave==fresh.Clock.CompletedWaves && fresh.Clock.RestTicks==clockBefore &&
                                 saved.Facts.Kills==fresh.Facts.Kills && store.Profile.BankedWaves==freshStore.Profile.BankedWaves,
@@ -191,8 +272,12 @@ internal static class V12Replay
                         run=fresh; store=freshStore; sim=run.Sim; sim.World.LowVfx=low; resumeCount++;
                     }
 
-                    var choice = offer.Rows.OrderByDescending(id=>ChoiceWeight(sim.World.Manual,school,id)).First();
+                    var book=sim.World.Manual;
+                    bool needReturn=pursueNet && !book.EquippedCards(ActionSlot.Light).Any(id=>InkCards.School(id)==SwordSchool.ReturnEdge);
+                    var choice = offer.Rows.OrderByDescending(id=> needReturn && id is 0 or 1 ? 10000 : ChoiceWeight(book,school,id)).First();
                     Require(V12GrowthService.Choose(run.Growth,sim,choice), "legal award could not be chosen");
+                    if(needReturn && choice is 0 or 1)
+                        Require(book.MoveCard(choice,ActionSlot.Light,0),"legal paid-net fixture did not slot its earned verse");
                     taken++;
                     Require(run.Save(), run.Error);
                 }
@@ -221,7 +306,7 @@ internal static class V12Replay
         }
         var rec = store.Profile.History.FirstOrDefault();
         bool terminal=run.Clock.Phase is V12Phase.Defeat or V12Phase.Victory;
-        if (terminal) Require(rec!=null && store.Profile.Runs==1 && store.Active==null, "terminal report not durably committed: " + run.Error);
+        if (terminal) Require(rec!=null && store.Profile.Runs==priorRuns+1 && store.Active==null, "terminal report not durably committed: " + run.Error);
         var sorted=frameMs.ToArray(); Array.Sort(sorted);
         double sec=(run.Clock.CombatTicks+restSteps)/60d;
         var stamp = $"{run.Clock.Phase}:{run.Clock.CombatTicks}:{run.Facts.Kills}:{run.Facts.PaidHits}:{run.Growth.Resolved}:{run.Growth.Breakthroughs}:{run.Sim.World.Hero.Hp:R}";

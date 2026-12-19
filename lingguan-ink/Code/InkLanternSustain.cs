@@ -1,6 +1,14 @@
 using Godot;
 namespace LingguanInk;
 
+internal sealed record V12LanternSave(float? StanceX, float? StanceY, float NextBreath)
+{
+    internal bool ValidAt(float elapsed) =>
+        StanceX.HasValue == StanceY.HasValue &&
+        (!StanceX.HasValue || (float.IsFinite(StanceX.Value) && float.IsFinite(StanceY!.Value))) &&
+        float.IsFinite(NextBreath) && NextBreath >= 0 && NextBreath <= elapsed + .361f;
+}
+
 public sealed partial class CombatSimulation
 {
     // Recovery is earned by meeting the visible bloom, not by the kill's ownership.
@@ -9,6 +17,15 @@ public sealed partial class CombatSimulation
     private Vector2? _lastBloomStance;
     private float _nextLampBreath;
     private const float NewStanceDistance = 72f;
+
+    internal V12LanternSave V12CaptureLanternSustain() =>
+        new(_lastBloomStance?.X, _lastBloomStance?.Y, _nextLampBreath);
+
+    internal void V12RestoreLanternSustain(V12LanternSave? state)
+    {
+        _lastBloomStance = state is { StanceX:float x, StanceY:float y } ? new Vector2(x,y) : null;
+        _nextLampBreath = state?.NextBreath ?? 0;
+    }
 
     private void ResetLanternSustain()
     {

@@ -7,27 +7,59 @@ namespace LingguanInk;
 // must not be bypassed by a separately implemented diagnostic or by selection through a GUI.
 public static class V12GrowthService
 {
-    public static IEnumerable<V12GrowthPick> Catalog(SwordManual manual)
+    public static IEnumerable<V12GrowthPick> Catalog(SwordManual manual,V12GrowthRun? growth=null)
     {
         for(int id=0;id<InkCards.RewardCount;id++)
         {
             int priority=V12BuildBook.Priority(manual,id);
             if(priority>=0)yield return new(id,priority,InkCards.IsSurprise(id));
         }
+        if(growth!=null && CanOfferVigil(growth,manual))
+            yield return new(InkMetaRewardPool.VigilReward,0,true);
+    }
+    internal static bool CanOfferVigil(V12GrowthRun growth,SwordManual manual)
+    {
+        if(!growth.VigilAccess || growth.VigilState!=0 || growth.LevelsGained+1<InkMetaRewardPool.VigilMinLevel)
+            return false;
+        int first=InkCards.Starter(SwordSchool.Lantern),owned=0;
+        for(int id=first;id<first+3;id++)
+            if(manual.RankOf(id)>0 && ++owned>=2)return true;
+        return false;
+    }
+
+    internal static bool TryIgniteVigil(V12GrowthRun growth,CombatSimulation sim)
+    {
+        var w=sim.World;var hero=w.Hero;
+        if(growth.Safe || growth.VigilState!=1 || w.GameOver || w.Victory || hero.Hp<=0 || w.FireRings.Count>=18)
+            return false;
+        const float radius=148f;
+        foreach(var e in w.Enemies)
+        {
+            if(e.Dead || e.Hp<=0 || e.Pos.DistanceSquaredTo(hero.Pos)>radius*radius)continue;
+            if(!growth.ConsumeVigil())return false;
+            w.FireRings.Add(new FireRingState{Pos=hero.Pos,Radius=radius,Duration=InkMetaRewardPool.VigilDuration,
+                TickTimer=.10f, DamagePerTick=16f*hero.DamageMult, HealHeroInside=true,Automatic=false});
+            w.EmitAudio("fire");return true;
+        }
+        return false;
     }
     public static bool Choose(V12GrowthRun run,CombatSimulation sim,int id) =>
         run.Choose(id, reward => {
             var hero=sim.World.Hero;
             switch(reward)
             {
+                case InkMetaRewardPool.VigilReward:
+                    return CanOfferVigil(run,sim.World.Manual) && run.ArmVigil();
                 case V12GrowthRun.Sand: return true;
                 case V12GrowthRun.Tonic: hero.Hp=Math.Min(hero.MaxHp,hero.Hp+30f);return true;
                 case V12GrowthRun.Intent:hero.Intent=Math.Min(hero.MaxIntent,hero.Intent+35f);return true;
                 default:return V12BuildBook.AcquireOffered(sim.World.Manual,reward);
             }
         });
-    internal static string OfferBlockReason(SwordManual manual,int id)
+    internal static string OfferBlockReason(SwordManual manual,int id,V12GrowthRun? growth=null)
     {
+        if(id==InkMetaRewardPool.VigilReward)
+            return growth!=null && CanOfferVigil(growth,manual)?"":"引渡火灯需在本局达到7级并持有两种不同燃灯诀。";
         if (id is V12GrowthRun.Sand or V12GrowthRun.Tonic or V12GrowthRun.Intent ||
             V12BuildBook.CanAcquireOffered(manual,id)) return "";
         if (InkCards.IsCard(id) && manual.RankOf(id)>=InkCards.MaxRank) return "已达三重，无需重复领取。";

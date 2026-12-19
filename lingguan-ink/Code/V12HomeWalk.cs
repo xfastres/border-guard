@@ -12,7 +12,7 @@ internal sealed record V12HomeSite(string Key, string Title, string Use, Vector2
 internal sealed class V12HomeWalk
 {
     internal static readonly V12HomeSite[] Sites = [
-        new("library","藏经阁","给实战中发现的剑法命名，收入自己的剑谱",new(198,218),new("afc8a0")),
+        new("library","藏经阁","查图鉴、成就、战史；修复后可给剑法题名",new(198,218),new("afc8a0")),
         new("dao","悟道台","研读真实战迹，从剑法中获得领悟",new(508,206),new("a4cbd5")),
         new("retreat","闭关室","修行或剑道各自突破；选择下次妖潮阶位",new(823,218),new("b5a3c5")),
         new("forge","铸剑炉","给本命剑命名、淬炼，铭刻一种倾向",new(188,414),new("f4ae72")),

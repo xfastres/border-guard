@@ -10,7 +10,7 @@ internal sealed record V12HeroSave(float X, float Y, float AimX, float AimY, flo
     int Level, float Xp, float Damage, float Range, float Recovery, float Speed);
 
 internal sealed record V12SafeSave(int Version, int CombatTicks, int RestTicks, float WorldSeconds,
-    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide, bool? InscriptionApplied = null);
+    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide, bool? InscriptionApplied = null, V12LanternSave? Lantern = null);
 
 /// <summary>The one interactive run authority. UI and review drivers use the same transitions.</summary>
 internal sealed class V12Run
@@ -33,6 +33,7 @@ internal sealed class V12Run
     internal V12GrowthRun Growth { get; }
     internal CombatSimulation Sim { get; }
     internal SwordSchool Starter { get; }
+    internal bool VoltStarter { get; }
     internal string Error { get; private set; } = "";
     internal bool Practice => _practice;
     internal bool HasSaveConflict => _store != null && (_store.Active is not { } current ||
@@ -48,12 +49,12 @@ internal sealed class V12Run
     internal V12MetaEvidence Facts => new(Sim.World.KillCount, _hits, _returns, _steers, _chains,
         _bosses, Clock.CombatTicks / V12SessionClock.Hz, _learned.Order(StringComparer.Ordinal).ToArray(), _rules.Order(StringComparer.Ordinal).ToArray(), _swordKills);
 
-    internal static V12Run Begin(CombatSimulation sim, int seed, SwordSchool school, V12MetaStore? store)
+    internal static V12Run Begin(CombatSimulation sim, int seed, SwordSchool school, V12MetaStore? store, bool voltStarter=false)
     {
         Guid id = Guid.Empty;
         if (store != null && !store.Reload(ValidateCheckpoint)) throw new InvalidOperationException(store.LastError);
-        if (store != null && !store.BeginRun(seed, school, out id)) throw new InvalidOperationException(store.LastError);
-        return new V12Run(sim, seed, school, store, id, false);
+        if (store != null && !store.BeginRun(seed, school, out id,voltStarter)) throw new InvalidOperationException(store.LastError);
+        return new V12Run(sim, seed, school, store, id, false,voltStarter:voltStarter);
     }
 
     internal static V12Run BeginPractice(CombatSimulation sim, int seed, SwordSchool school) => new(sim, seed, school, null, Guid.Empty, true);
@@ -62,9 +63,9 @@ internal sealed class V12Run
     {
         if (!store.Reload(ValidateCheckpoint)) throw new InvalidOperationException(store.LastError);
         var at = store.Active ?? throw new InvalidOperationException("没有待恢复的安全点");
-        if (at.Wave == 0) return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false);
+        if (at.Wave == 0) return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false,voltStarter:at.VoltStarter);
         var saved = JsonSerializer.Deserialize<V12SafeSave>(at.StateJson)!;
-        return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false, saved, at.Facts, at.Revision);
+        return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false, saved, at.Facts, at.Revision,at.VoltStarter);
     }
 
     internal static bool ValidateCheckpoint(V12MetaCheckpoint at)
@@ -78,12 +79,15 @@ internal sealed class V12Run
                 saved.WorldSeconds > saved.CombatTicks / (float)V12SessionClock.Hz + 2 ||
                 saved.Tide.Seed != at.Seed || saved.Tide.ClearedWave != at.Wave ||
                 saved.Hero.Level != saved.Growth.LevelsGained + 1 || saved.Tide.TotalKills != at.Facts.Kills ||
-                !ValidHero(saved.Hero)) return false;
+                !ValidHero(saved.Hero) || saved.Lantern?.ValidAt(saved.WorldSeconds) == false ||
+                saved.Growth.VigilAccess!=(at.RunUnlocks?.VigilReward??false)) return false;
             _ = V12SessionClock.Restore(at.Wave, saved.CombatTicks, saved.RestTicks);
-            _ = V12GrowthRun.Restore(saved.Growth);
+            var growth = V12GrowthRun.Restore(saved.Growth);
             // Validate only synthetic state; this simulator never touches a save path.
             var scratch = new CombatSimulation();
-            if (!scratch.World.Manual.V12RestoreBuild(saved.Book)) return false;
+            if (!scratch.World.Manual.V12RestoreBuild(saved.Book) ||
+                (saved.Growth.Offer?.Rows.Contains(InkMetaRewardPool.VigilReward)==true &&
+                !V12GrowthService.CanOfferVigil(growth,scratch.World.Manual))) return false;
             scratch.V12TideRestore(saved.Tide);
             return true;
         }
@@ -94,13 +98,14 @@ internal sealed class V12Run
     }
 
     private V12Run(CombatSimulation sim, int seed, SwordSchool starter, V12MetaStore? store, Guid id,
-        bool practice, V12SafeSave? saved = null, V12MetaEvidence? evidence = null, int revision = 0)
+        bool practice, V12SafeSave? saved = null, V12MetaEvidence? evidence = null, int revision = 0, bool voltStarter=false)
     {
         _store = store; _id = id; _practice = practice; Sim = sim; Starter = starter;
         _saveRevision = revision;
+        VoltStarter=voltStarter;
         _trialId = practice ? Guid.NewGuid() : Guid.Empty;
         Clock = saved == null ? new() : V12SessionClock.Restore(saved.Tide.ClearedWave, saved.CombatTicks, saved.RestTicks);
-        Growth = saved == null ? new(seed) : V12GrowthRun.Restore(saved.Growth);
+        Growth = saved == null ? new(seed,!practice&&store?.Unlocks.VigilReward==true) : V12GrowthRun.Restore(saved.Growth);
         if (evidence != null)
         {
             _hits = evidence.PaidHits; _returns = evidence.ReturnHits; _steers = evidence.SteerHits;
@@ -116,7 +121,8 @@ internal sealed class V12Run
             sim.World.ManualOpen = false; // V1.2 practice has no legacy Tab modal.
             sim.Invincible = true;
         }
-        sim.World.Manual.BeginCards(starter);
+        if(VoltStarter) sim.World.Manual.BeginVoltStyle();
+        else sim.World.Manual.BeginCards(starter);
         sim.V12SwordReset();
         sim.V12ResetBuildRuntime();
         if (store?.Preparation() is { } prep)
@@ -151,6 +157,7 @@ internal sealed class V12Run
             if (!sim.World.Manual.V12RestoreBuild(saved.Book))
                 throw new InvalidOperationException("保存的剑谱含无效的槽位或阶数");
             sim.World.ElapsedTime = saved.WorldSeconds;
+            sim.V12RestoreLanternSustain(saved.Lantern);
             sim.V12TideRestore(saved.Tide);
             Growth.SetSafe(true);
             sim.V12Swords.SetCapacity(Capacity());
@@ -160,6 +167,7 @@ internal sealed class V12Run
     private void Dispatch(float dt, InputFrame frame)
     {
         var sim = Sim;
+        if (!Practice && Clock.Phase==V12Phase.Fighting) V12GrowthService.TryIgniteVigil(Growth,sim);
         bool manual = frame.LightPressed || frame.LightHeld || frame.HeavyPressed || frame.RecallHeld ||
                       frame.FlyingPressed || frame.DashPressed || frame.UltPressed || frame.SwordCommands is { Count: >0 };
         var rack = sim.V12Swords;
@@ -271,18 +279,51 @@ internal sealed class V12Run
     private int Capacity() => Math.Min(V12SwordRack.MaxCapacity,
         (_store?.AwakenedCapacity(Clock.CompletedWaves) ?? 1) + Growth.Breakthroughs);
 
+    // The HUD only publishes the result after this synchronous edit reaches the durable safety point.
+    // Pending rewards, RNG, the equipped book, and all side effects of the grant roll back together.
+    internal bool CommitGrowth(Func<bool> mutate)
+    {
+        if (!Clock.CanSave || !Growth.Safe || !Sim.V12TideSafe || HasSaveConflict) return false;
+        var before = Growth.Capture();
+        var page = Growth.Page;
+        var manual = Sim.World.Manual;
+        var book = manual.V12CaptureBuild();
+        var h = Sim.World.Hero;
+        float hp=h.Hp,intent=h.Intent;
+        var learned=_learned.ToArray();
+        bool committed=false;
+        try
+        {
+            committed=mutate() && Save();
+            return committed;
+        }
+        finally
+        {
+            if (!committed)
+            {
+                Growth.RestoreTransaction(before,page);
+                if (!manual.V12RestoreBuild(book)) throw new InvalidOperationException("无法回滚剑谱");
+                h.Hp=hp; h.Intent=intent;
+                _learned.Clear(); _learned.UnionWith(learned);
+            }
+        }
+    }
+
     internal bool Save()
     {
         if (!Clock.CanSave || !Sim.V12TideSafe) return false;
         ObserveBook();
-        Sim.V12Swords.SetCapacity(Capacity());
-        if (_store == null) { Error = ""; return true; }
+        if (_store == null) { Sim.V12Swords.SetCapacity(Capacity()); Error = ""; return true; }
         var checkpoint = new V12SafeSave(1, Clock.CombatTicks, Clock.RestTicks, Sim.World.ElapsedTime, SaveHero(),
-            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied);
+            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied, Sim.V12CaptureLanternSustain());
         // The revision belongs to this simulation, not the mutable store view. A rejected
         // write can refresh that view but can never grant ownership to this stale run.
         bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts, _witnessBuilds);
-        if (ok) _saveRevision++;
+        if (ok)
+        {
+            _saveRevision++;
+            Sim.V12Swords.SetCapacity(Capacity());
+        }
         Error = ok ? "" : _store.LastError;
         if (!ok && Error.Length == 0) Error = "没有可保存的历练";
         return ok;
@@ -333,10 +374,7 @@ internal sealed class V12Run
 
     internal string EvolutionHint()
     {
-        var book = Sim.World.Manual;
-        var i = Enumerable.Range(0, InkCards.CardCount).Where(id => book.RankOf(id) > 0 && !book.IsEvolved(id))
-            .OrderByDescending(book.RankOf).DefaultIfEmpty(-1).First();
-        return i < 0 ? "已习剑诀无待补进化" : "下局可试：" + InkCards.Name(i) + "三重并习得" + InkCards.Name(InkCards.Partner(i));
+        return V12MetaStore.PendingEvolutions(Sim.World.Manual);
     }
 
     private V12HeroSave SaveHero()

@@ -89,7 +89,76 @@ internal static class V12MetaChecks
         LegacySummaryBounds(dir);
         FinaleWaveAccounting(dir);
         RejectStaleCourtyardQuotes(dir);
+        PersistSettledUnlocksAndRecap(dir);
         PreserveDiscoverySources(dir);
+    }
+    private static void PersistSettledUnlocksAndRecap(string directory)
+    {
+        var path=Path.Combine(directory,"settled-unlocks-r9");
+        var s=new V12MetaStore(path);
+        const string pending="引雷差 1 重，并习得追霆";
+        var facts=V12MetaEvidence.Empty with {Kills=2,PaidHits=2,ChainHits=2,Rules=["net","garden"]};
+        Need(s.Unlocks==default && !s.BeginRun(42,SwordSchool.Thunder,out _,voltStarter:true) && s.Active==null,
+            "fresh profile acquired gated starter or created a rejected ticket");
+        Need(s.BeginRun(43,SwordSchool.Lantern,out var first) &&
+            s.SaveSafe(first,1,0,"{}",facts),"wave with real-rule facts");
+        s=new V12MetaStore(path);
+        Need(s.Unlocks==default && s.Profile.Discoveries.Contains("garden") &&
+            s.RecapCopy(first).Links.Contains("焚天剑阵") && s.RecapCopy(first).Unlocked.Length==0,
+            "safe receipt unlocked current run or claims a pending terminal reward");
+        string oldPath=Path.Combine(directory,"active-before-unlocks-r9");
+        Directory.CreateDirectory(oldPath);
+        var old=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(s.SavePath))!.AsObject();
+        Need(old["active"]!.AsObject().Remove("runUnlocks"),"compatibility fixture");
+        var oldFile=Path.Combine(oldPath,Path.GetFileName(s.SavePath));
+        File.WriteAllText(oldFile,old.ToJsonString()); File.Copy(oldFile,oldFile+".bak");
+        var legacy=new V12MetaStore(oldPath);
+        Need(legacy.Unlocks==default && legacy.Active?.Wave==1 &&
+            legacy.FinishRun(first,false,facts,"","",expectedRevision:1,completedWaves:1) &&
+            legacy.Unlocks is {VigilReward:true,VoltStarter:false},
+            "legacy safe ticket rerolled into new content before settling");
+
+        Need(s.FinishRun(first,false,facts,"",pending,expectedRevision:1,completedWaves:1) &&
+            s.Unlocks is {VigilReward:true,VoltStarter:false} &&
+            s.Profile.History[0].NewUnlocks.SequenceEqual([V12MetaStore.VigilUnlockId]) &&
+            s.RecapCopy(first).Unlocked.Contains("引渡火灯"),"settled loss unlocks only the earned reward pool");
+        Need(s.BeginRun(44,SwordSchool.ReturnEdge,out var won) && s.Unlocks.VigilReward &&
+            s.FinishRun(won,true,V12MetaEvidence.Empty with{Kills=1,BossKills=1},"","",
+                expectedRevision:0,completedWaves:1) &&
+            s.Profile.History[0].NewUnlocks.SequenceEqual([V12MetaStore.VoltUnlockId]),
+            "an independent later victory did not complete the witnessed Volt condition");
+        Need(!s.BeginRun(46,SwordSchool.Lantern,out _,voltStarter:true),"the alternative opening must remain exclusive to Thunder");
+        Need(s.BeginRun(47,SwordSchool.Thunder,out var volt,voltStarter:true),"earned alternative opening");
+
+        s=new V12MetaStore(path);
+        Need(s.Active is {VoltStarter:true,RunUnlocks:{VoltStarter:true,VigilReward:true}} &&
+            s.Profile.LastVoltStarter && s.Active.Id==volt,"chosen starting variant or run access lost after reopen");
+        Need(s.FinishRun(volt,false,facts,"",pending,expectedRevision:0,completedWaves:0),
+            "repeat settlement fixture");
+        var copy=s.RecapCopy(volt);
+        Need(copy.Links.Contains("九霄雷剑") && copy.Links.Contains("焚天剑阵") &&
+             copy.Discoveries.Contains("没有新的") && copy.Evolution.Contains(pending) &&
+             copy.Unlocked.Length==0 && s.Profile.History[0].VoltStarter,
+             "repeat links were suppressed, confused with first discovery, or alternate starter history was lost");
+        for(int i=0;i<21;i++)
+        {
+            Need(s.BeginRun(65+i,SwordSchool.Lantern,out var another) &&
+                s.FinishRun(another,false,V12MetaEvidence.Empty,"","",expectedRevision:0,completedWaves:0),
+                "later histories fixture");
+        }
+        var latest=new V12MetaStore(path);
+        Need(latest.Profile.History.All(x=>x.Id!=first && x.Id!=won) &&
+            latest.Unlocks is {VoltStarter:true,VigilReward:true} && !latest.Profile.LastVoltStarter,
+            "history rotation removed earned access or vanilla starter kept the previous alternate flag");
+
+        var book=new SwordManual();
+        book.BeginCards(SwordSchool.Thunder);
+        Need(V12MetaStore.PendingEvolutions(book)=="引雷差 2 重，并习得追霆",
+            "first defeat should get the real starter's remaining rank and partner, not unowned options");
+        Need(book.Acquire(3) && V12MetaStore.PendingEvolutions(book)==pending,"actual rank and partner gap not described");
+        Need(book.Acquire(3) && book.Acquire(4) && book.IsEvolved(3) &&
+             !V12MetaStore.PendingEvolutions(book).Contains("引雷"),"completed evolution still advertised as pending");
+        Godot.GD.Print("V12 META PROGRESSION PASS | settled cross-run predicates, frozen legacy resume and persistent access, repeated links and real evolution progress");
     }
     private static void RejectStaleCourtyardQuotes(string directory)
     {

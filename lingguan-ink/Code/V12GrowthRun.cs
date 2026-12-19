@@ -10,7 +10,8 @@ public enum V12GrowthPage { Closed, Rewards, Book }
 public readonly record struct V12GrowthPick(int Id, int Priority, bool Surprise=false);
 public sealed record V12GrowthOffer(int Number, int[] Rows, bool Refreshed, bool Major);
 public sealed record V12GrowthState(int Version, uint Rng, int LevelsGained, int Resolved, int Breakthroughs,
-    int Skipped, int Shards, int Misses, int[] Excluded, string[] Witnesses, V12GrowthOffer? Offer);
+    int Skipped, int Shards, int Misses, int[] Excluded, string[] Witnesses, V12GrowthOffer? Offer,
+    bool VigilAccess=false, int VigilState=0);
 
 // A run-scoped, presentation-independent ledger. Seeing an offer and claiming a row are separate
 // operations. The cached offer and PRNG state, not just the starting seed, survive a safe-point restore.
@@ -24,10 +25,23 @@ public sealed class V12GrowthRun
     uint _rng;
     V12GrowthOffer? _offer;
     bool _granting;
-    public V12GrowthRun(int seed)
+    public V12GrowthRun(int seed,bool vigilAccess=false)
     {
+        VigilAccess=vigilAccess;
         _rng=unchecked((uint)seed ^ 0x9E3779B9u);
         if (_rng==0) _rng=0x6D2B79F5u;
+    }
+    internal bool VigilAccess {get;private set;}
+    internal int VigilState {get;private set;} // 0 unchosen, 1 armed, 2 used
+    internal bool ArmVigil()
+    {
+        if(!Safe || !_granting || !VigilAccess || VigilState!=0)return false;
+        VigilState=1;return true;
+    }
+    internal bool ConsumeVigil()
+    {
+        if(Safe || VigilState!=1)return false;
+        VigilState=2;return true;
     }
     public bool Safe {get;private set;}
     public V12GrowthPage Page {get;private set;}
@@ -128,11 +142,12 @@ public sealed class V12GrowthRun
     }
     void Finish() {Resolved++;_offer=null;Close();}
 
-    static bool IsCardReward(int id) => InkCards.IsCard(id) || InkCards.IsSurprise(id);
+    static bool IsCardReward(int id) => InkCards.IsCard(id) || InkCards.IsSurprise(id) || id==InkMetaRewardPool.VigilReward;
     static bool IsReserve(int id) => id is Sand or Tonic or Intent;
     static int[] Reserves() => [Sand,Tonic,Intent];
     List<V12GrowthPick> Eligible(IEnumerable<V12GrowthPick> source) =>
-        source.Where(x=>IsCardReward(x.Id) && !_excluded.Contains(x.Id))
+        source.Where(x=>IsCardReward(x.Id) && !_excluded.Contains(x.Id) &&
+            (x.Id!=InkMetaRewardPool.VigilReward || (VigilAccess && VigilState==0 && LevelsGained+1>=InkMetaRewardPool.VigilMinLevel)))
         .GroupBy(x=>x.Id).Select(x=>x.First()).OrderBy(x=>x.Id).ToList();
     V12GrowthOffer Roll(IEnumerable<V12GrowthPick> candidates,bool refresh,bool major)
     {
@@ -162,7 +177,7 @@ public sealed class V12GrowthRun
         do{v=Draw();}while(v<limit);return (int)(v%n);
     }
     public V12GrowthState Capture() => new(1,_rng,LevelsGained,Resolved,Breakthroughs,Skipped,Shards,Misses,
-        _excluded.Order().ToArray(),_witnesses.Order(StringComparer.Ordinal).ToArray(),Clone(_offer));
+        _excluded.Order().ToArray(),_witnesses.Order(StringComparer.Ordinal).ToArray(),Clone(_offer),VigilAccess,VigilState);
     public static V12GrowthRun Restore(V12GrowthState s)
     {
         if(s==null||s.Version!=1||s.Rng==0||s.LevelsGained<0||s.LevelsGained>1_000_000||s.Resolved<0||s.Resolved>(s.LevelsGained+1)/2||
@@ -172,13 +187,36 @@ public sealed class V12GrowthRun
            s.Breakthroughs>s.Witnesses.Length||(s.Breakthroughs>0&&s.LevelsGained<MajorAt[s.Breakthroughs-1])||
            s.Witnesses.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>64)||s.Witnesses.Distinct(StringComparer.Ordinal).Count()!=s.Witnesses.Length)
             throw new InvalidDataException("成长安全点无效");
+        bool vigilOffer=s.Offer?.Rows?.Contains(InkMetaRewardPool.VigilReward)==true;
+        bool vigilExcluded=s.Excluded.Contains(InkMetaRewardPool.VigilReward);
+        if(s.VigilState is <0 or >2 ||
+            ((vigilOffer || vigilExcluded || s.VigilState!=0) &&
+             (!s.VigilAccess || s.LevelsGained+1<InkMetaRewardPool.VigilMinLevel)) ||
+            (s.VigilState!=0 && (vigilOffer || vigilExcluded || s.Resolved==0)))
+            throw new InvalidDataException("引渡火灯安全点无效");
         if(s.Offer is {} o && (s.Resolved==(s.LevelsGained+1)/2||o.Number!=s.Resolved+1||o.Rows==null||o.Rows.Length!=3||
             o.Rows.Distinct().Count()!=3||o.Rows.Any(x=>(!IsCardReward(x)&&!IsReserve(x)) || s.Excluded.Contains(x))||
             (o.Major && (s.Breakthroughs>=MajorAt.Length || s.LevelsGained<MajorAt[s.Breakthroughs] ||
                          s.Witnesses.Length<=s.Breakthroughs))))
             throw new InvalidDataException("奖励安全点无效");
-        var run=new V12GrowthRun(0){_rng=s.Rng,LevelsGained=s.LevelsGained,Resolved=s.Resolved,
-            Breakthroughs=s.Breakthroughs,Skipped=s.Skipped,Shards=s.Shards,Misses=s.Misses,_offer=Clone(s.Offer)};
-        run._excluded.UnionWith(s.Excluded);run._witnesses.UnionWith(s.Witnesses);return run;
+        var run=new V12GrowthRun(0);
+        run.ApplySnapshot(s);return run;
+    }
+
+    // Only the active run's synchronous edit may roll back an in-memory capture;
+    // keep this instance so HUD references and simulation callbacks remain valid.
+    internal void RestoreTransaction(V12GrowthState before,V12GrowthPage page)
+    {
+        ApplySnapshot(before);
+        Page=Safe?page:V12GrowthPage.Closed;
+    }
+
+    void ApplySnapshot(V12GrowthState s)
+    {
+        VigilAccess=s.VigilAccess;VigilState=s.VigilState;
+        _rng=s.Rng; LevelsGained=s.LevelsGained;Resolved=s.Resolved;
+        Breakthroughs=s.Breakthroughs;Skipped=s.Skipped;Shards=s.Shards;Misses=s.Misses;
+        _offer=Clone(s.Offer);_excluded.Clear();_excluded.UnionWith(s.Excluded);
+        _witnesses.Clear();_witnesses.UnionWith(s.Witnesses);
     }
 }
