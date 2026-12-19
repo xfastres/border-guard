@@ -5,7 +5,7 @@
  *   npm run build && npm run e2e
  *
  * 验证内容：
- * - 9 个模块都能打开，没有控制台错误与页面异常；
+ * - 5 个入口及其二级页面均可访问，没有控制台错误与页面异常；
  * - 页面上显示的是真实数量（不是假数据）；
  * - 搜索 / 筛选 / 表单编辑 / 撤销 / 重做 / 标签页切换 / 刷新后持久化；
  * - 1920×1080、1600×900、1366×768 三种分辨率；
@@ -31,23 +31,25 @@ const RESOLUTIONS = [
 ];
 
 const MODULES = [
-  '项目总览',
-  '已实现基线',
-  '剑谱与技能',
-  '构筑实验室',
-  '敌人设计',
-  '怪潮时间轴',
-  '战斗数据分析',
-  '数值模型',
-  '配置管理',
+  ['首页', '', '失落灵关 · 设计工作台'],
+  ['剑谱', '我的剑诀', '我的剑诀'],
+  ['剑谱', '构筑搭配', '构筑搭配'],
+  ['剑谱', '组合技', '组合技'],
+  ['剑谱', '进化关系', '进化关系与技能联动'],
+  ['敌人与怪潮', '敌人管理', '敌人设计器'],
+  ['敌人与怪潮', '首领设计', '敌人设计器'],
+  ['敌人与怪潮', '怪潮编辑', '怪潮时间轴编辑器'],
+  ['战斗分析', '分析结论', '战斗分析'],
+  ['更多工具', '数值模型', '数值模型'],
+  ['更多工具', '游戏基线', '已实现基线'],
+  ['更多工具', '原始配置', '原始配置与校验'],
+  ['更多工具', '备份恢复', '备份与恢复'],
+  ['更多工具', '设置', '设置'],
 ];
 
 const results = [];
-
-/** 导航按钮里带数量徽标，因此按包含文本定位而不是精确名称。 */
-function nav(page, label) {
-  return page.locator('button.nav-item').filter({ hasText: label }).first();
-}
+const nav = (page, label) => page.locator('.primary-nav').getByRole('button', { name: label, exact: true });
+const sub = (page, label) => page.locator('.subnav').getByRole('button', { name: label, exact: true });
 
 const consoleErrors = [];
 const pageErrors = [];
@@ -74,9 +76,9 @@ async function waitForServer(url, timeoutMs = 30000) {
 async function main() {
   mkdirSync(SHOT_DIR, { recursive: true });
 
-  const preview = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
+  const preview = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort'], {
     cwd: ROOT,
-    shell: true,
+    shell: false,
     stdio: 'pipe',
   });
 
@@ -103,38 +105,51 @@ async function main() {
     page.on('pageerror', (err) => pageErrors.push(String(err)));
 
     await page.goto(URL, { waitUntil: 'networkidle' });
-    await page.waitForSelector('button.nav-item', { timeout: 15000 });
-
-    // ── 1. 初始载入 ────────────────────────────────────────────────
-    check('应用完成载入并渲染导航', (await page.locator('button.nav-item').count()) === MODULES.length);
-
-    const badgeCounts = await page.locator('button.nav-item .badge').allTextContents();
-    check('导航显示真实内容数量', badgeCounts.length >= 4, `徽标：${badgeCounts.join(' / ')}`);
-
-    // ── 2. 逐个模块打开 ────────────────────────────────────────────
-    for (const label of MODULES) {
-      await nav(page, label).click();
-      await page.waitForTimeout(350);
-      const h1 = await page.locator('h1').first().textContent();
-      check(`模块可打开：${label}`, !!h1 && h1.trim().length > 0, `标题「${h1?.trim()}」`);
-      await page.screenshot({ path: join(SHOT_DIR, `module-${label}-1920x1080.png`), fullPage: false });
+    page.setDefaultTimeout(15000);
+    await page.getByTitle('跳过引导', { exact: true }).click();
+    const primary = page.locator('.primary-nav-item');
+    check('五个一级入口', (await primary.count()) === 5);
+    for (const [group, label, title] of MODULES) {
+      await nav(page, group).click();
+      if (label) await sub(page, label).click();
+      const heading = page.locator('main h1').first();
+      await heading.waitFor();
+      const h1 = (await heading.innerText()).trim();
+      const active = label ? await page.locator('.subnav-item.active').innerText() : '';
+      check('打开 ' + (label || group), h1 === title && active.trim() === label, h1);
+      if (label === '进化关系') {
+        await page.locator('main svg g text').first().waitFor({ state: 'attached' });
+        check('联动图含实际节点', (await page.locator('main svg g text').count()) > 0);
+      }
+      if (label === '数值模型') {
+        const chart = page.locator('main canvas').first();
+        await chart.waitFor();
+        check('数值图表具有有效尺寸', await chart.evaluate(c => c.width > 0 && c.height > 0));
+      }
+      await page.screenshot({ path: join(SHOT_DIR, 'module-' + (label || group) + '-1920x1080.png') });
     }
 
-    // ── 3. 剑谱列表：真实数量、搜索、筛选 ───────────────────────────
-    await nav(page, '剑谱与技能').click();
-    await page.waitForTimeout(400);
-
+    await nav(page, '剑谱').click();
+    const rows = page.locator('table.data tbody tr');
     const rowCount = await page.locator('table.data tbody tr').count();
     check('剑谱列表显示 114 条候选剑诀', rowCount === 114, `实际 ${rowCount} 行`);
 
     const search = page.locator('input[type="search"]').first();
-    await search.fill('迟影');
+    const firstName = (await rows.first().locator('.tech-name').innerText()).trim();
+    await search.fill(firstName);
     await page.waitForTimeout(300);
     const filtered = await page.locator('table.data tbody tr').count();
     check('搜索能过滤列表', filtered > 0 && filtered < rowCount, `过滤后 ${filtered} 行`);
     await search.fill('');
     await page.waitForTimeout(250);
     check('清空搜索后恢复全部', (await page.locator('table.data tbody tr').count()) === rowCount);
+
+    const school = page.locator('select').filter({ has: page.locator('option[value="all"]', { hasText: '全部门派' }) });
+    await school.selectOption({ index: 1 });
+    const subset = await rows.count();
+    check('门派筛选缩小范围', subset > 0 && subset < rowCount);
+    await school.selectOption('all');
+    check('取消筛选恢复全部剑诀', (await rows.count()) === rowCount);
 
     // ── 4. 表单编辑 + 撤销 / 重做 ──────────────────────────────────
     await page.locator('table.data tbody tr').first().click();
@@ -173,66 +188,30 @@ async function main() {
     await undoBtn.click();
     await page.waitForTimeout(300);
 
-    // ── 5. 标签页切换（列表 / 装配 / 联动 / 组合技）─────────────────
-    for (const tabName of ['动作槽装配', '技能联动', '组合技', '剑诀列表']) {
-      const tab = page.getByRole('button', { name: tabName, exact: true }).first();
-      if (await tab.count()) {
-        await tab.click();
-        await page.waitForTimeout(350);
-        check(`标签页可切换：${tabName}`, true);
-      } else {
-        check(`标签页存在：${tabName}`, false, '未找到按钮');
-      }
-    }
-
-    // ── 6. 联动图与图表渲染 ────────────────────────────────────────
-    await page.getByRole('button', { name: '技能联动', exact: true }).first().click();
-    await page.waitForTimeout(600);
-    const svgCount = await page.locator('svg').count();
-    check('技能联动图渲染出 SVG', svgCount > 0, `${svgCount} 个 svg`);
-
-    await nav(page, '项目总览').click();
-    await page.waitForTimeout(800);
-    const canvasCount = await page.locator('canvas').count();
-    check('总览页图表渲染出 canvas', canvasCount > 0, `${canvasCount} 个 canvas`);
-
-    // ── 7. 保存与刷新后持久化 ──────────────────────────────────────
-    await nav(page, '剑谱与技能').click();
-    await page.waitForTimeout(300);
-    await page.locator('table.data tbody tr').first().click();
-    await page.waitForTimeout(300);
-    const persistInput = page.locator('.field', { hasText: '中文名称' }).locator('input').first();
+    // 验证同一条剑诀的保存与恢复，不依赖编辑后的排序位置。
+    const persistInput = nameInput;
     const beforeReload = await persistInput.inputValue();
     await persistInput.fill(`${beforeReload}·持久化`);
     await page.waitForTimeout(200);
 
     const saveBtn = page.locator('.topbar-group button', { hasText: /保存/ }).first();
     await saveBtn.click();
-    await page.waitForTimeout(800);
+    await page.getByRole('button', { name: '已保存', exact: true }).waitFor();
 
     await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForSelector('button.nav-item', { timeout: 15000 });
-    await nav(page, '剑谱与技能').click();
-    await page.waitForTimeout(400);
-    const afterReload = await page.locator('table.data tbody tr').first().textContent();
-    check('刷新后修改仍然存在（IndexedDB 持久化）', !!afterReload && afterReload.includes('持久化'), afterReload?.slice(0, 40));
-
-    // 还原
-    await page.locator('table.data tbody tr').first().click();
-    await page.waitForTimeout(300);
-    await page
-      .locator('.field', { hasText: '中文名称' })
-      .locator('input')
-      .first()
-      .fill(beforeReload);
-    await page.waitForTimeout(200);
+    await nav(page, '剑谱').click();
+    const changed = page.locator('table.data').getByText(beforeReload + '·持久化', { exact: true });
+    await changed.waitFor();
+    check('刷新后保留已编辑的剑诀', (await changed.count()) === 1);
+    await changed.click();
+    await nameInput.fill(beforeReload);
     await page.locator('.topbar-group button', { hasText: /保存/ }).first().click();
     await page.waitForTimeout(600);
 
     // ── 8. 数据分析中心：真实导入数据 ──────────────────────────────
-    await nav(page, '战斗数据分析').click();
+    await nav(page, '战斗分析').click();
     await page.waitForTimeout(600);
-    const analyticsText = await page.locator('.workspace').innerText();
+    const analyticsText = await page.locator('.analytics-empty').innerText();
     check(
       '分析中心在没有导入数据时明确说明为空',
       /没有|暂无|导入|空/.test(analyticsText),
@@ -242,7 +221,7 @@ async function main() {
     // ── 9. 多分辨率布局 ────────────────────────────────────────────
     for (const res of RESOLUTIONS) {
       await page.setViewportSize({ width: res.width, height: res.height });
-      await nav(page, '项目总览').click();
+      await nav(page, '首页').click();
       await page.waitForTimeout(500);
 
       const overflow = await page.evaluate(() => {
@@ -255,7 +234,7 @@ async function main() {
         `scrollWidth=${overflow.scrollW} clientWidth=${overflow.clientW}`,
       );
 
-      const navVisible = await page.locator('button.nav-item').first().isVisible();
+      const navVisible = await primary.first().isVisible();
       check(`${res.name} 下导航可见`, navVisible);
 
       await page.screenshot({ path: join(SHOT_DIR, `overview-${res.name}.png`), fullPage: false });
@@ -263,7 +242,7 @@ async function main() {
 
     // ── 10. 中文渲染 ───────────────────────────────────────────────
     await page.setViewportSize(RESOLUTIONS[0]);
-    await nav(page, '剑谱与技能').click();
+    await nav(page, '剑谱').click();
     await page.waitForTimeout(400);
     const fontInfo = await page.evaluate(() => {
       const el = document.querySelector('h1');
