@@ -106,13 +106,17 @@ public sealed class V12GrowthRun
         if (!CanResolve || _offer!.Refreshed) return false;
         _offer=Roll(candidates,true,_offer.Major); return true;
     }
+    public bool CanBanish(int id) => CanResolve && ExclusionsRemaining>0 &&
+        IsCardReward(id) && _offer!.Rows.Contains(id) && !_excluded.Contains(id);
+
     public bool Banish(IEnumerable<V12GrowthPick> candidates,int id)
     {
-        if (!CanResolve || ExclusionsRemaining==0 || !_offer!.Rows.Contains(id) || IsReserve(id) || _excluded.Contains(id)) return false;
+        if (!CanBanish(id)) return false;
+        var offer=_offer!;
         _excluded.Add(id);
-        var choices=Eligible(candidates).Where(x=>!x.Surprise && !_offer.Rows.Contains(x.Id)).Select(x=>x.Id).ToList();
-        if (choices.Count==0) choices.AddRange(Reserves().Where(x=>!_offer.Rows.Contains(x)));
-        int index=Array.IndexOf(_offer.Rows,id); _offer.Rows[index]=choices[Next(choices.Count)];
+        var choices=Eligible(candidates).Where(x=>!x.Surprise && !offer.Rows.Contains(x.Id)).Select(x=>x.Id).ToList();
+        if (choices.Count==0) choices.AddRange(Reserves().Where(x=>!offer.Rows.Contains(x)));
+        int index=Array.IndexOf(offer.Rows,id); offer.Rows[index]=choices[Next(choices.Count)];
         return true;
     }
     public bool Choose(int id,Func<int,bool> grant)

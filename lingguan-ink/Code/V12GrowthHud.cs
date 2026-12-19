@@ -241,7 +241,7 @@ public partial class V12GrowthHud : Control
             var top=MakeButton(col,$"领悟 [{i+1}]","Take"+(i+1),()=>ChooseRow(index));
             top.CustomMinimumSize=new Vector2(0,38);top.Disabled=blocked.Length>0;
             var ban=MakeButton(col,"本局排除","Exclude"+(i+1),()=>Act(()=>g.Banish(V12GrowthService.Catalog(m,g),id)));
-            ban.Disabled=id>=100||g.ExclusionsRemaining==0;
+            ban.Disabled=!g.CanBanish(id);
         }
         var actions=Row(_body);
         var refresh=MakeButton(actions,offer.Refreshed?"本次已刷新":"免费刷新一次","Refresh",

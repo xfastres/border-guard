@@ -212,6 +212,8 @@ public partial class InkGame
                 "genuine wave-zero restart lost the selected starter");
             GD.Print("V12 STARTER UNLOCK ENTRY PASS | locked new profile → actual win/net → key 4 → reload same Volt ticket");
             V12EnterHome();
+            await V12VerifyVigilBanish(Path.Combine(path,"p2-fire"));
+            V12EnterHome();
             _v12Home.Leave();
             GD.Print("V12 ENTRY PASS | normal scene home → R → 2 → real J → same-ticket resume, isolated candidate store");
 
@@ -229,6 +231,70 @@ public partial class InkGame
             GetTree().Quit(1);
         }
         finally { if (Directory.Exists(path)) Directory.Delete(path, true); }
+    }
+
+    private async Task V12VerifyVigilBanish(string path)
+    {
+        var store=new V12MetaStore(path);
+        // Prior garden hit is a synthetic isolated entitlement. Every tide and reward
+        // after departure uses the actual Lantern runtime, matching the review recipe.
+        var paid=V12MetaEvidence.Empty with{Kills=1,PaidHits=1,ChainHits=1,Rules=["garden"]};
+        Need(store.BeginRun(44,SwordSchool.ReturnEdge,out var prior) && store.FinishRun(prior,false,paid,"",""),
+            "could not prepare isolated prior garden receipt");
+        var run=V12Run.Begin(new CombatSimulation{VisibleHalf=new(800,450)},97,SwordSchool.Lantern,store);
+        int[] choices=[7,8,7];
+        int selected=0;
+        while(selected<3 || !run.Growth.HasBankedOffer)
+        {
+            if(run.Clock.Phase==V12Phase.Fighting)
+            {
+                for(int i=0;i<10000 && run.Clock.Phase==V12Phase.Fighting;i++)run.Step(1d/60,V12Replay.Act(run,i));
+                Need(run.Clock.CanSave,"learned fire fixture failed to clear its actual tide");
+            }
+            while(run.Growth.Pending>0)
+            {
+                Need(run.CommitGrowth(()=>run.Growth.OpenRewards(V12GrowthService.Catalog(run.Sim.World.Manual,run.Growth))),
+                    "fire fixture could not bank a choice");
+                if(selected==3)break;
+                Need(run.CommitGrowth(()=>run.Growth.Refresh(V12GrowthService.Catalog(run.Sim.World.Manual,run.Growth))) &&
+                    run.CommitGrowth(()=>V12GrowthService.Choose(run.Growth,run.Sim,choices[selected])),
+                    "fire fixture differs from the review recipe at choice "+selected);
+                selected++;
+            }
+            if(selected==3 && run.Growth.HasBankedOffer)break;
+            Need(run.Clock.CompletedWaves<4 && run.Advance(false),"fire fixture could not advance");
+        }
+        Need(run.Growth.Offer is {Rows:[7,4,InkMetaRewardPool.VigilReward]},"expected the reproduced [7,4,105] fire board");
+        _v12Store=new V12MetaStore(path);
+        V12BindRun(V12Run.Resume(_run,_v12Store));
+        V12PushKey(Key.G);
+        await V12NextProcessFrame();
+        run=_v12!;
+        Button Exclude()=>_v12GrowthHud.FindChild("Exclude3",true,false) as Button
+            ?? throw new InvalidOperationException("missing Exclude3 for the real fire reward");
+        var button=Exclude();
+        Need(!button.Disabled,"actual Main Fire 105 Exclude3 locked despite two available exclusions");
+        string before=File.ReadAllText(_v12Store.SavePath);
+        using(var busy=File.Open(_v12Store.SavePath+".lock",FileMode.OpenOrCreate,System.IO.FileAccess.ReadWrite,FileShare.None))
+        {
+            button.GrabFocus();V12PushKey(Key.Enter);
+            await V12NextProcessFrame();
+            Need(run.Growth.ExclusionsRemaining==2 && run.Growth.Offer is {Rows:[7,4,InkMetaRewardPool.VigilReward]} &&
+                before==File.ReadAllText(_v12Store.SavePath),"locked fire exclusion leaked a replacement");
+        }
+        button=Exclude();
+        button.GrabFocus();V12PushKey(Key.Enter);
+        await V12NextProcessFrame();
+        Need(run.Growth.ExclusionsRemaining==1 && run.Growth.Offer is {Rows:[7,4,3]},
+            "actual exclusion did not replace only 105 and spend one exclusion");
+        var resumed=V12Run.Resume(new(),new V12MetaStore(path));
+        var catalog=()=>V12GrowthService.Catalog(resumed.Sim.World.Manual,resumed.Growth);
+        Need(resumed.Growth.OpenRewards(catalog()) && resumed.Growth.Offer is {Rows:[7,4,3]} &&
+            resumed.Growth.Capture().Excluded is [InkMetaRewardPool.VigilReward] &&
+            resumed.Growth.Refresh(catalog()) && resumed.Growth.Offer is {} draft &&
+            Array.IndexOf(draft.Rows,InkMetaRewardPool.VigilReward)<0,
+            "resumed exclusion did not retain fire ban through another draw");
+        GD.Print("V12 VIGIL EXCLUSION PASS | real Main [7,4,105] lock rollback → [7,4,3] → reload and refresh");
     }
 
     private static void V12CheckInputTimeline()

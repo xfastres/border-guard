@@ -149,13 +149,13 @@ public sealed partial class V12MetaStore
         return AtHome(p=>{
             if(p.LegacyImported || p.Runs!=0 || p.BankedWaves!=0)return Reject("只能向空白候选档导入一次旧履历");
             var legacy=old.Profile;p.LegacyImported=true;p.Runs=legacy.Runs;p.Wins=legacy.Wins;
-            p.LearnedVerses=Union(p.LearnedVerses,legacy.CardsSeen);
+            p.LearnedVerses=V12ArchiveVerses.Normalize(p.LearnedVerses.Concat(legacy.CardsSeen));
             p.Discoveries=Union(p.Discoveries,legacy.CombinationsSeen);
             // Older snapshots have no paid sword-hit or banked-wave evidence. Do not invent them.
             foreach(var h in legacy.History) {
                 SwordSchool? school=TrySchool(h.StartingSchool,out var known) ? known : null;
                 var f=new V12MetaEvidence(h.Kills,0,0,0,0,0,(int)Math.Min(h.Seconds,100_000_000),
-                    h.Learned.ToArray(),h.Combinations.Where(x=>x.Damage>0).Select(x=>x.Id).Distinct().ToArray());
+                    V12ArchiveVerses.Normalize(h.Learned),h.Combinations.Where(x=>x.Damage>0).Select(x=>x.Id).Distinct().ToArray());
                 string build=string.Join(" · ",h.Build.Select(c=>$"{c.Slot}/{c.Id}×{c.Rank}"));
                 p.History.Add(new(h.Id,h.Seed,school,h.Won,0,f,BoundLegacySummary(build,4096),
                     BoundLegacySummary(string.Join(" · ",h.PendingEvolutions),1024),[],h.EndedUtc));

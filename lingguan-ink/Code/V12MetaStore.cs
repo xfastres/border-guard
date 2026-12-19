@@ -118,6 +118,10 @@ public sealed partial class V12MetaStore
         V12MetaArchive From(V12MetaArchive valid,string warning)
         {
             LastWarning=WriteProtected?"已从可用副本恢复。另一份存档超限或不可读；写入暂停，原件保留。":warning;
+            // Normalize only the selected valid in-memory profile. A browse never
+            // updates either replica, revisions or the active expedition.
+            if(valid.Profile.LegacyImported)
+                valid.Profile.LearnedVerses=V12ArchiveVerses.Normalize(valid.Profile.LearnedVerses);
             return valid;
         }
         if(primary==Status.Missing && backup==Status.Missing)return new();

@@ -132,16 +132,12 @@ internal sealed partial class V12HomeLayer
         ArchiveButton(history?"更早一局":"下一页",()=>Move(1,"ArchiveNext"),"ArchiveNext").Disabled=_archivePage==count-1;
     }
 
-    private static int CardId(string key)=>key.StartsWith("card-",StringComparison.Ordinal) &&
-        int.TryParse(key.AsSpan(5),NumberStyles.None,CultureInfo.InvariantCulture,out int id) &&
-        (uint)id<InkCards.RewardCount?id:-1;
-
     private void DrawCodex(V12MetaProfile p)
     {
         AddCopy($"已记录 {p.LearnedVerses.Length} 剑诀 · {p.Discoveries.Length} 条实战剑理 · {p.NamedArts.Count} 卷藏谱",Jade);
         if(p.LearnedVerses.Length==0)AddCopy("尚未习得剑诀。下山习得的剑诀，会在完成一潮或结算后记入图鉴。");
         if(p.Discoveries.Length==0)AddCopy("尚无实战剑理。回剑、御剑改向和剑诀联动命中可留下实证。");
-        var cards=p.LearnedVerses.OrderBy(key=>CardId(key)<0?int.MaxValue:CardId(key))
+        var cards=p.LearnedVerses.OrderBy(key=>V12ArchiveVerses.Id(key)<0?int.MaxValue:V12ArchiveVerses.Id(key))
             .ThenBy(key=>key,StringComparer.Ordinal).ToArray();
         var rules=p.Discoveries.Order(StringComparer.Ordinal).ToArray();
         int total=cards.Length+rules.Length;
@@ -154,7 +150,7 @@ internal sealed partial class V12HomeLayer
         {
             if(i<cards.Length)
             {
-                int id=CardId(cards[i]);
+                int id=V12ArchiveVerses.Id(cards[i]);
                 AddCopy(id>=0?$"剑诀 · {InkCards.Name(id)}　{V12BuildBook.Verb(id)}":
                     $"旧图鉴条目 · {cards[i]}　此版无对应剑诀说明。");
                 continue;
@@ -217,8 +213,10 @@ internal sealed partial class V12HomeLayer
         else AddCopy("此条旧战史没有逐局留存明细。");
         AddCopy(run.NewDiscoveries.Length>0?"新剑理："+string.Join("、",run.NewDiscoveries.Select(V12MetaStore.DiscoveryName)):"本局未记录新剑理。");
         if(run.NewUnlocks.Length>0)AddCopy("本局解锁："+string.Join("、",run.NewUnlocks.Select(V12MetaStore.UnlockName)),Gold);
-        AddCopy(string.IsNullOrWhiteSpace(run.BuildSummary)?"没有记录结算时的剑谱。":$"结算剑谱：{run.BuildSummary}");
-        if(!string.IsNullOrWhiteSpace(run.PendingEvolution))AddCopy($"尚未进化：{run.PendingEvolution}");
+        string build=run.RetainedGain==null?V12ArchiveVerses.DisplayBuild(run.BuildSummary):run.BuildSummary;
+        string evolution=run.RetainedGain==null?V12ArchiveVerses.DisplayEvolution(run.PendingEvolution):run.PendingEvolution;
+        AddCopy(string.IsNullOrWhiteSpace(build)?"没有记录结算时的剑谱。":$"结算剑谱：{build}");
+        if(!string.IsNullOrWhiteSpace(evolution))AddCopy($"尚未进化：{evolution}");
         // High text lengths come from real history. Keep controls above the payload, and native touch scroll intact.
     }
 }

@@ -52,8 +52,12 @@ internal static class V12R9Checks
         string source=Path.Combine(location,"separate-prototype-fixture");
         string target=Path.Combine(location,"candidate-fixture");
         var old=new InkMetaStore(source);
+        var original=new CombatSimulation();
+        original.World.Manual.BeginCards(SwordSchool.Thunder);
+        var captured=InkGame.CaptureInkBuild(original);
         var played=new InkRunResult(Guid.NewGuid(),InkRunOrigin.Interactive,DateTimeOffset.UnixEpoch.AddDays(1),
-            true,1,"thunder",12,2,4,30,0,[],["引雷"],[new("net",1,1,30,30)],[]);
+            true,1,"thunder",12,2,4,30,0,captured.Build,[..captured.Learned,"old-foreign"],[new("net",1,1,30,30)],
+            [..captured.PendingEvolutions,"untouched-note"]);
         Need(old.TryRecord(played).State==InkMetaWriteState.Saved,"legacy copy fixture failed");
         var candidate=new V12MetaStore(target);
         Need(!candidate.ImportLegacyCopy() && !File.Exists(candidate.SavePath),"default entry searched outside candidate");
@@ -66,6 +70,34 @@ internal static class V12R9Checks
         Need(!candidate.ImportLegacyCopy() && candidate.Profile.History.Single().Id==played.Id &&
             bytes.SequenceEqual(File.ReadAllBytes(old.SavePath)) && bytes.SequenceEqual(File.ReadAllBytes(copy)),
             "copy import rewrote source bytes or was duplicable");
-        GD.Print("V12 LEGACY COPY PASS | explicit isolated copy → archive once; no source writes or invented wave power");
+        Need(candidate.Profile.LearnedVerses.SequenceEqual(new[]{"card-3","old-foreign"}),
+            "real legacy recorder alias not normalized at import; unknown data must survive");
+        var savedHistorical=candidate.Profile.History.Single();
+        Need(savedHistorical.BuildSummary.Contains("light/verse-3",StringComparison.Ordinal) &&
+            V12ArchiveVerses.DisplayBuild(savedHistorical.BuildSummary)=="发剑：引雷 1 重" &&
+            V12ArchiveVerses.DisplayEvolution(savedHistorical.PendingEvolution)=="untouched-note · 引雷" &&
+            V12ArchiveVerses.DisplayBuild("flying/verse-5×2 · heavy/unknown×3")=="御剑：伏雷 2 重 · heavy/unknown×3",
+            "archive must project known slots and card IDs without rewriting unknown history");
+        var reserve=new V12GrowthRun(97);reserve.RecordLevel(2);reserve.SetSafe(true);
+        Need(reserve.OpenRewards([]) && reserve.Offer is {} fallback && fallback.Rows.All(id=>!reserve.CanBanish(id)),
+            "fallback recovery rewards must stay non-excludable");
+        static void AddFormerAlias(string path)
+        {
+            var root=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+            root["profile"]!["learnedVerses"]=new System.Text.Json.Nodes.JsonArray(
+                "card-3","verse-3","old-foreign");
+            File.WriteAllText(path,root.ToJsonString());
+        }
+        AddFormerAlias(candidate.SavePath);AddFormerAlias(candidate.SavePath+".bak");
+        string untouched=File.ReadAllText(candidate.SavePath);
+        candidate=new V12MetaStore(target);
+        Need(candidate.Profile.LearnedVerses.SequenceEqual(new[]{"card-3","old-foreign"}) &&
+            File.ReadAllText(candidate.SavePath)==untouched,
+            "already-imported archive aliases not deduplicated on read, or read rewrote disk");
+        var subsequent=V12Run.Begin(new(),97,SwordSchool.Thunder,candidate);
+        for(int i=0;i<6000 && subsequent.Clock.Phase==V12Phase.Fighting;i++)subsequent.Step(1d/60,default);
+        Need(subsequent.Clock.Phase==V12Phase.Defeat && new V12MetaStore(target).Profile.LearnedVerses
+            .SequenceEqual(new[]{"card-3","old-foreign"}),"next real expedition split a card back into two aliases");
+        GD.Print("V12 LEGACY COPY PASS | actual recorder → copy-only import → old alias and true new defeat retain one card plus unknown entry");
     }
 }
