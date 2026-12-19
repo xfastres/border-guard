@@ -156,7 +156,6 @@ public sealed partial class CombatSimulation
             int due=j.Ticks+(count<=1?0:i*spread/(count-1));
             bool guard=!_beaconQueued && !j.BossBegun && j.Seconds>=12 && i<_lanes &&
                 (d.Beat%2==0 || j.Phase==JourneyPhase.Crest);
-            // Guard bears a frontal ink screen only on the march, not a larger health pool.
             // A screen blocks early ranged damage. Keep the director's charger budget:
             // converting all three screened front ranks used to triple charge lanes.
             _march.Add(new JourneyArrival(due,pos,JourneyLane(lane),kind,guard,_beaconQueued&&i==0));

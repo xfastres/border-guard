@@ -10,7 +10,7 @@ internal static class InkPressureChecks
     public static void Run()
     {
         foreach (SwordSchool school in Enum.GetValues<SwordSchool>())
-        foreach (int seed in new[] { 20261217, 20261218 })
+        foreach (int seed in new[] { 20261217, 20261218, 97, 531 })
         foreach (string route in new[] { "idle", "orbit", "assist", "mobile", "cast" })
         {
             var sim = new CombatSimulation();
@@ -21,11 +21,18 @@ internal static class InkPressureChecks
             var w = sim.World;
             var h = w.Hero;
             var j = sim.Journey!;
-            int first = -1;
+            int first = -1, peakNear = 0, ebbNear = 0;
+            int firstChoice = -1;
             for (int frame = 0; frame < 180 * 60 && !w.GameOver; frame++)
             {
                 if (w.ManualOpen)
                 {
+                    if (firstChoice < 0)
+                    {
+                        firstChoice = j.Seconds;
+                        if (sim.GrowthOffer!.Rows[0] != InkCards.Starter(school))
+                            throw new InvalidOperationException("starter follow-up missing from first offer");
+                    }
                     while (sim.GrowthPending > 0)
                         if (!sim.AcceptGrowth(sim.GrowthOffer!.Rows[0])) throw new InvalidOperationException("pressure reward");
                     w.ManualOpen = false;
@@ -53,9 +60,17 @@ internal static class InkPressureChecks
                     UltPressed = near >= 7 && h.Intent >= h.MaxIntent
                 });
                 if (first < 0 && sim.Meter.Taken > 0) first = j.Seconds;
+                if (j.Ticks % 15 == 0 && j.Seconds >= 48 && j.Seconds < 96)
+                {
+                    int close = 0;
+                    foreach (var e in w.Enemies)
+                        if (!e.Dead && e.Pos.DistanceSquaredTo(h.Pos) <= 240 * 240) close++;
+                    if (j.Phase == JourneyPhase.Crest) peakNear = Math.Max(peakNear, close);
+                    if (j.Phase == JourneyPhase.Breath) ebbNear = Math.Max(ebbNear, close);
+                }
                 w.AudioEvents.Clear();
             }
-            GD.Print($"INK PRESSURE {school} {seed} {route} seconds={j.Seconds} dead={w.GameOver} first={first} taken={sim.Meter.Taken:F0} hp={h.Hp:F0} lanes={sim.JourneyLaneHits} kills={w.KillCount} level={h.Level}");
+            GD.Print($"INK PRESSURE {school} {seed} {route} seconds={j.Seconds} dead={w.GameOver} first={first} taken={sim.Meter.Taken:F0} hp={h.Hp:F0} lanes={sim.JourneyLaneHits} kills={w.KillCount} level={h.Level} draft={firstChoice} crest={peakNear} breath={ebbNear}");
         }
     }
 }

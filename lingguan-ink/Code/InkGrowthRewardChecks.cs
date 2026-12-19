@@ -118,7 +118,7 @@ internal static class InkGrowthRewardChecks
         book = w.Manual;
         hud.Refresh();
         Need(Read(0).Contains("1→2") && Read(0).Contains("普攻 J")
-            && Read(0).Contains("补击"), "starter duplicate did not say what rank 2 adds to the existing J");
+            && Read(0).Contains("补击") && Read(0).Contains("空格") && Read(0).Contains("K 引爆"), "starter duplicate did not say what rank 2 adds to the existing J");
         Need(Read(1).Contains("飞剑 E") && Read(1).Contains("火莲")
             && Read(2).Contains("飞剑 E") && Read(2).Contains("向邻敌传雷"),
             "two E cards did not show different hit consequences");
@@ -198,6 +198,7 @@ internal static class InkGrowthRewardChecks
 
         Need(Draft(s, 20261218, SwordSchool.ReturnEdge).Rows.SequenceEqual([0, 101, 103]), "numeric fixture");
         hud.Refresh();
+        Need(Read(0).Contains("K 后横移"), "recall upgrade did not explain movement");
         Need(Part(1, "Name").Text == "展弧" && Part(1, "Effect").Text == "范围 +12%"
             && Part(2, "Name").Text == "惊鸿" && Part(2, "Effect").Text == "重击/闪避/飞剑冷却 -15%，伤害 -8%",
             "numeric reward or its trade-off was paraphrased");
