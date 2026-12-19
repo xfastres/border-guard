@@ -24,6 +24,7 @@ public sealed partial class V12MetaStore
     public string LastWarning { get; private set; }="";
     public string SavePath { get; }
     public bool Readable { get; private set; }=true;
+    public bool WriteProtected { get; private set; }
 
     public V12MetaStore(string directory)
     {
@@ -60,18 +61,39 @@ public sealed partial class V12MetaStore
         catch(JsonException){return false;}
     }
 
-    private enum Status { Missing,Invalid,Valid,Future }
+    private enum Status { Missing,Invalid,Valid,Future,Oversized,Unreadable }
+    private static bool HasFutureHeader(FileStream stream)
+    {
+        // The normal version field is at the front. Read only a bounded prefix of a file
+        // too large for this release, never allocate/parse the whole record just to identify it.
+        Span<byte> prefix=stackalloc byte[1024];
+        int size=stream.ReadAtLeast(prefix,prefix.Length,false);
+        var header=prefix[..size];
+        if(header.StartsWith(new byte[]{0xEF,0xBB,0xBF}))header=header[3..];
+        var reader=new Utf8JsonReader(header,isFinalBlock:false,state:default);
+        try {
+            if(!reader.Read()||reader.TokenType!=JsonTokenType.StartObject)return false;
+            while(reader.Read()) {
+                if(reader.TokenType==JsonTokenType.PropertyName && reader.CurrentDepth==1 && reader.ValueTextEquals("version"u8))
+                    return reader.Read() && reader.TokenType==JsonTokenType.Number && reader.TryGetDouble(out double v) && v>Version;
+            }
+        }
+        catch(JsonException){}
+        return false;
+    }
+
     private static (Status, V12MetaArchive?) ReadOne(string file)
     {
         try {
             using var stream=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-            if(stream.Length>MaxBytes) throw new IOException("存档超过候选格式上限，原件已保留");
+            if(stream.Length>MaxBytes)return(HasFutureHeader(stream)?Status.Future:Status.Oversized,null);
             using var doc=JsonDocument.Parse(stream,new JsonDocumentOptions{MaxDepth=Json.MaxDepth});
             var root=doc.RootElement;
             if(root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("version",out var v) ||
-                v.ValueKind!=JsonValueKind.Number || !v.TryGetInt32(out int version))return(Status.Invalid,null);
-            if(version>Version)return(Status.Future,null);
-            if(version!=Version || !root.TryGetProperty("profile",out var p) || p.ValueKind!=JsonValueKind.Object ||
+                v.ValueKind!=JsonValueKind.Number || !v.TryGetDouble(out double reportedVersion))return(Status.Invalid,null);
+            if(reportedVersion>Version)return(Status.Future,null);
+            if(!v.TryGetInt32(out int version) || version!=Version)return(Status.Unreadable,null);
+            if(!root.TryGetProperty("profile",out var p) || p.ValueKind!=JsonValueKind.Object ||
                !p.TryGetProperty("runs",out _) || !p.TryGetProperty("facilities",out _) ||
                !root.TryGetProperty("active",out _))return(Status.Invalid,null);
             var obj=root.Deserialize<V12MetaArchive>(Json);
@@ -80,18 +102,27 @@ public sealed partial class V12MetaStore
         catch(FileNotFoundException){return(Status.Missing,null);}
         catch(DirectoryNotFoundException){return(Status.Missing,null);}
         catch(JsonException){return(Status.Invalid,null);}
+        catch(IOException){return(Status.Unreadable,null);}
+        catch(UnauthorizedAccessException){return(Status.Unreadable,null);}
     }
     private V12MetaArchive Read()
     {
         var (primary,x)=ReadOne(SavePath);
         var (backup,y)=ReadOne(SavePath+".bak");
         LastWarning="";
+        WriteProtected=primary is Status.Oversized or Status.Unreadable || backup is Status.Oversized or Status.Unreadable;
         if(primary==Status.Future || backup==Status.Future)throw new InvalidDataException("较新版本存档不能降级");
+        V12MetaArchive From(V12MetaArchive valid,string warning)
+        {
+            LastWarning=WriteProtected?"已从可用副本恢复。另一份存档超限或不可读；写入暂停，原件保留。":warning;
+            return valid;
+        }
         if(primary==Status.Missing && backup==Status.Missing)return new();
         // Check the newest first. A stale but valid mirror may be the only copy available after a crash.
-        if(primary==Status.Valid && (backup!=Status.Valid || x!.Generation>=y!.Generation) && Usable(x!))return x!;
-        if(backup==Status.Valid && Usable(y!)){ LastWarning="从备份恢复安全点"; return y!; }
-        if(primary==Status.Valid && Usable(x!)){ LastWarning="从主档恢复安全点；备份不可用"; return x!; }
+        if(primary==Status.Valid && (backup!=Status.Valid || x!.Generation>=y!.Generation) && Usable(x!))
+            return From(x!,backup==Status.Valid?"":"从主档恢复安全点；备份不可用");
+        if(backup==Status.Valid && Usable(y!))return From(y!,"从备份恢复安全点");
+        if(primary==Status.Valid && Usable(x!))return From(x!,"从主档恢复安全点；备份不可用");
         throw new InvalidDataException("主档和备份均无法恢复有效安全点，原件已保留");
     }
 
@@ -113,6 +144,9 @@ public sealed partial class V12MetaStore
             var current=Read();
             // Never expose a partly mutated, uncommitted state on failure.
             data=current; Readable=true; LastError="";
+            // A valid sibling may be used to inspect or continue from safety. No transaction may
+            // replace bytes whose meaning could not be verified, even if the other copy was valid.
+            if(WriteProtected)return Reject(LastWarning);
             var next=JsonSerializer.Deserialize<V12MetaArchive>(JsonSerializer.SerializeToUtf8Bytes(current,Json),Json)!;
             if(!change(next))return false;
             next.Generation=checked(current.Generation+1);
@@ -229,14 +263,17 @@ public sealed partial class V12MetaStore
         p.LearnedVerses=Union(p.LearnedVerses,now.Learned);
     }
 
-    public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution,int? expectedRevision=null)
+    public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution,
+        int? expectedRevision=null,int? completedWaves=null)
     {
         int observedRevision=expectedRevision??Active?.Revision??-1;
         return Edit(a=>{
             var w=a.Active;
             if(w==null||w.Id!=id||w.Revision!=observedRevision)return Reject("本局已结算或恢复点已变化");
             if(facts==null||!facts.Sound()||!facts.Follows(w.Facts)|| (won&&facts.BossKills<1) ||
-               !BoundText(buildSummary,4096) || !BoundText(pendingEvolution,1024))return Reject("缺少真实结算依据");
+               !BoundText(buildSummary,4096) || !BoundText(pendingEvolution,1024) ||
+               (completedWaves.HasValue && (completedWaves is <0 or >256 || completedWaves.Value!=w.Wave+(won?1:0))))
+                return Reject("缺少真实结算依据");
             var p=a.Profile;
             // A discovery banked at wave-end is not "new again" on the recap.
             var newAtFinish=Discover(facts).Except(p.Discoveries,StringComparer.Ordinal).Distinct().ToArray();
@@ -246,7 +283,7 @@ public sealed partial class V12MetaStore
                 p.Cultivation=checked(p.Cultivation+6);
             }
             p.Runs=checked(p.Runs+1);
-            p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,w.Wave,facts,buildSummary,pendingEvolution,Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow));
+            p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,completedWaves??w.Wave,facts,buildSummary,pendingEvolution,Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow));
             if(p.History.Count>20)p.History.RemoveAt(20);
             a.Active=null; return true;
         });

@@ -17,6 +17,7 @@ internal static class V12Replay
         try
         {
             VerifyCompetingSession(Path.Combine(path, "concurrent"));
+            VerifyInscriptionBoundary(Path.Combine(path, "inscription"));
             var failures = new List<string>();
             Outcome? baselineThunder = null;
             foreach (var school in Enum.GetValues<SwordSchool>())
@@ -84,6 +85,38 @@ internal static class V12Replay
                 resumed.Discoveries.SequenceEqual(originalFinds) && storeA.Active.Revision==revision,
             "stale run changed newest outcome or discoveries");
         GD.Print("V12 CONCURRENT PASS stale Save twice denied, newest selection and discoveries retained");
+    }
+
+    private static void VerifyInscriptionBoundary(string location)
+    {
+        var store = new V12MetaStore(location);
+        // Isolated legal prior-history fixture. Both waves below are clean real battles.
+        Require(store.BeginRun(19,SwordSchool.Thunder,out Guid id), "inscription history fixture");
+        var prior = V12MetaEvidence.Empty with { PaidHits=119 };
+        Require(store.SaveSafe(id,1,0,"{}",prior) && store.FinishRun(id,false,prior,"",""),
+            "cannot record prior isolated tests");
+        Require(store.BuildFacility("forge") && store.Forge("临界",SwordSchool.Thunder), "fixture forge");
+        var run = V12Run.Begin(new(),97,SwordSchool.Thunder,store);
+        for (int wave=1;wave<=2;wave++)
+        {
+            for (int i=0;i<60*160 && run.Clock.Phase==V12Phase.Fighting;i++)
+            {
+                run.Sim.World.Hero.Intent=0; // isolate the credit from existing stored sword energy
+                run.Step(Dt, Act(run,i));
+            }
+            Require(run.Clock.CanSave, "could not earn first two actual waves");
+            if (wave==1)
+            {
+                Require(run.Sim.World.Hero.Intent<18 && store.Profile.CoreTemper==1,"fixture did not cross threshold at wave 1");
+                Require(run.Advance(false),run.Error);
+            }
+        }
+        Require(run.Sim.World.Hero.Intent>=18,"crossing the temper threshold suppressed the first inscription credit");
+        float paid=run.Sim.World.Hero.Intent;
+        var resumed=V12Run.Resume(new(),new V12MetaStore(location));
+        var cp=System.Text.Json.JsonSerializer.Deserialize<V12SafeSave>(store.Active!.StateJson);
+        Require(resumed.Sim.World.Hero.Intent==paid && cp?.InscriptionApplied==true, "once-only receipt not persisted");
+        GD.Print("V12 INSCRIPTION PASS threshold crossed between waves, credit applied once and restored");
     }
 
     private sealed record Outcome(V12Phase Result, int Levels, int Choices, int Breaks, double Seconds,

@@ -15,6 +15,18 @@ public partial class InkGame
             InitV12Entry(path);
             await V12NextProcessFrame();
             Need(_v12Home.Active && _v12Store!.Profile.Runs == 0, "normal entry is clean courtyard");
+            Need(!_ground.IsVisibleInTree() && !_actors.IsVisibleInTree() && !_danger.IsVisibleInTree(),
+                "courtyard still rendering covered combat layers");
+            Directory.CreateDirectory(path);
+            using (var writeLock = File.Open(_v12Store!.SavePath + ".lock", FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, FileShare.None))
+            {
+                V12PushKey(Key.R);
+                V12PushKey(Key.Key2);
+                await V12NextProcessFrame();
+                Need(_v12EntryError && GetViewport().GuiGetFocusOwner() is Button, "failed start left no keyboard recovery");
+                V12PushKey(Key.Escape);
+                Need(_v12Home.Active && !_v12EntryError, "Esc did not dismiss the failed start screen");
+            }
             V12PushKey(Key.R);
             await V12NextProcessFrame();
             Need(_v12Select && !_v12Home.Active && _v12Menu.Visible, "home -> starter via normal R");
@@ -24,6 +36,8 @@ public partial class InkGame
             await V12NextProcessFrame();
             Need(_v12 is { Practice: false, Starter: SwordSchool.Thunder } && Sim.V12TideWave == 1,
                 "choose Thunder via actual _Input");
+            Need(_ground.IsVisibleInTree() && _actors.IsVisibleInTree() && _danger.IsVisibleInTree(),
+                "battlefield failed to reappear when combat opened");
             Need(_v12Store!.Active?.Wave == 0 && Sim.World.Manual.EquippedCardCount == 1 &&
                 !Sim.BuildAutoReady, "one equipped starter and no spawn automation");
             var r = _v12!;

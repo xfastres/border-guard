@@ -543,18 +543,22 @@ public sealed partial class CombatSimulation
         var nearby = autoReady ? FindTarget(152f * h.RangeMult + 12f, true) : null;
         if (nearby != null && nearby.Pos.DistanceSquaredTo(h.Pos) > .01f)
             h.AimDir = (nearby.Pos - h.Pos).Normalized();
-        else if ((manualAim || !AutoSlash) && input.AimDir.LengthSquared() > 0.01f)
+        else if ((!V12Enabled || h.AttackAnimTimer <= 0 && h.DashTimer <= 0) &&
+            (manualAim || !AutoSlash) && input.AimDir.LengthSquared() > 0.01f)
             h.AimDir = input.AimDir.Normalized();
-        else if (h.AttackAnimTimer <= 0 && input.Move.LengthSquared() > 0.01f)
+        else if (h.AttackAnimTimer <= 0 && (!V12Enabled || h.DashTimer <= 0) && input.Move.LengthSquared() > 0.01f)
             h.AimDir = input.Move.Normalized();
 
-        h.FacingAngle = Mathf.LerpAngle(h.FacingAngle, h.AimDir.Angle(), 1f - Mathf.Exp(-20f * dt));
+        if (!V12Enabled) h.FacingAngle = Mathf.LerpAngle(h.FacingAngle, h.AimDir.Angle(), 1f - Mathf.Exp(-20f * dt));
         h.Squash = Mathf.Lerp(h.Squash, 1f, 1f - Mathf.Exp(-15f * dt));
 
         if (V12Enabled)
         {
             V12DispatchActions?.Invoke(dt, _v12BufferedInput);
             _v12BufferedInput = default;
+            if (h.DashTimer > 0) h.AimDir = h.DashDir;
+            h.FacingAngle = h.DashTimer > 0 || h.AttackAnimTimer > 0
+                ? h.AimDir.Angle() : Mathf.LerpAngle(h.FacingAngle,h.AimDir.Angle(),1f-Mathf.Exp(-20f*dt));
         }
         else if (!World.ManualOpen)
         {
@@ -598,13 +602,13 @@ public sealed partial class CombatSimulation
             }
         }
 
-        if (h.HeavyCooldown <= 0f) Meter.HeavyReady += dt;
-        if (h.FlyingCooldown <= 0f) Meter.FlyingReady += dt;
+        if (V12Enabled ? V12Swords.Roaming + V12Swords.Anchored > 0 : h.HeavyCooldown <= 0f) Meter.HeavyReady += dt;
+        if (V12Enabled ? V12Swords.Roaming > 0 : h.FlyingCooldown <= 0f) Meter.FlyingReady += dt;
         // Movement + running crouch & rhythmic footsteps (Warm Snow 0.267s step cadence!)
         if (h.DashTimer > 0f)
         {
             h.DashTimer -= dt;
-            h.Vel = h.DashDir * (1140f * h.MoveSpeedMult);
+            h.Vel = h.DashDir * ((V12Enabled ? V12DashSpeed : 1140f) * h.MoveSpeedMult);
             h.Pos += h.Vel * dt;
             h.CrouchOffset = Mathf.Lerp(h.CrouchOffset, 7.5f, 1f - Mathf.Exp(-22f * dt));
 
@@ -625,7 +629,7 @@ public sealed partial class CombatSimulation
         }
         else
         {
-            float baseSpeed = 385f * h.MoveSpeedMult;
+            float baseSpeed = (V12Enabled ? V12WalkSpeed : 385f) * h.MoveSpeedMult;
             // Subtle speed trim during active swing so footwork feels grounded, not skating
             if (h.AttackAnimTimer > 0.04f) baseSpeed *= 0.62f;
 
@@ -641,7 +645,7 @@ public sealed partial class CombatSimulation
             }
 
             float accel = desiredVel.LengthSquared() > 1f ? 19f : 15f;
-            h.Vel = h.Vel.Lerp(desiredVel, 1f - Mathf.Exp(-accel * dt));
+            h.Vel = h.Vel.Lerp(desiredVel, V12Enabled ? V12MoveBlend(dt, desiredVel.LengthSquared() > 1f) : 1f - Mathf.Exp(-accel * dt));
             Vector2 step = h.Vel * dt;
             if (WardBodyContactTrial && TryWardBodySlide(h.Pos, step, out var slid, out var outward))
             {
@@ -1322,6 +1326,7 @@ public sealed partial class CombatSimulation
         if (hasLantern && (!V12Enabled || source != HitSource.Burn))
         {
             e.BurnTimer = 3.2f;
+            if (V12Enabled) e.V12BurnAutomatic = automatic;
             if (e.BurnTickTimer <= 0f) e.BurnTickTimer = 0.35f;
         }
         if (hasThunder && triggerChain)
@@ -1441,7 +1446,12 @@ public sealed partial class CombatSimulation
         float orbVal = e.Kind == EnemyKind.Brute ? 4.8f : 2.6f;
         for (int o = 0; o < orbCount; o++)
         {
-            if (World.XpOrbs.Count > 150) break;
+            if (World.XpOrbs.Count > 150)
+            {
+                // The visual orb cap is not a reward cap. Bank overflow for the wave's safe point.
+                if (V12Enabled) _v12DeferredXp += (orbCount - o) * orbVal;
+                break;
+            }
             float a = (float)(World.Rng.NextDouble() * Math.PI * 2.0);
             World.XpOrbs.Add(new XpOrb
             {
@@ -1573,6 +1583,7 @@ public sealed partial class CombatSimulation
         for (int i = World.XpOrbs.Count - 1; i >= 0; i--)
             AwardOrbXp(World.XpOrbs[i].Value);
         World.XpOrbs.Clear();
+        if (_v12DeferredXp > 0) { AwardOrbXp(_v12DeferredXp); _v12DeferredXp = 0; }
     }
 
     private void TriggerChainLightning(EnemyState source, int jumps, float dmg)
@@ -1970,7 +1981,8 @@ public sealed partial class CombatSimulation
         float leashFloor = 1500f;
         Vector2 forward = hero.Vel.LengthSquared() > 1600f ? hero.Vel.Normalized()
             : (hero.AimDir.LengthSquared() > 0.01f ? hero.AimDir : Vector2.Right);
-        var used = new List<Vector2>();
+        var used = _rejoinScratch;
+        used.Clear();
         for (int i = 0; i < World.Enemies.Count; i++)
         {
             var enemy = World.Enemies[i];
@@ -2131,7 +2143,7 @@ public sealed partial class CombatSimulation
                 if (e.BurnTickTimer <= 0f)
                 {
                     e.BurnTickTimer = 0.42f;
-                    DamageEnemy(e, 11f * hero.DamageMult, Vector2.Zero, 0f, LanternOnly, grantIntent: false, triggerChain: false, source: HitSource.Burn);
+                    DamageEnemy(e, 11f * hero.DamageMult, Vector2.Zero, 0f, LanternOnly, grantIntent: false, triggerChain: false, source: HitSource.Burn, automatic: V12Enabled && e.V12BurnAutomatic);
                     if (e.Dead) { World.Enemies.RemoveAt(i); continue; }
                 }
             }
@@ -2191,10 +2203,15 @@ public sealed partial class CombatSimulation
             }
             else if (e.StaggerTimer <= 0f)
             {
-                if (e.Kind == EnemyKind.Boss && e.AttackCooldown <= 0f)
+                if (e.Kind == EnemyKind.Boss && e.AttackCooldown <= 0f && (!V12Enabled || dist <= 860f))
                 {
                     bool enraged = e.Hp < e.MaxHp * 0.5f;
-                    int pat = dist < 175f ? 1 : (World.Rng.Next(3));
+                    int pat;
+                    if (!V12Enabled) pat = dist < 175f ? 1 : World.Rng.Next(3);
+                    else if (dist < 175f) pat = 1;
+                    else if (dist <= 195f) pat = World.Rng.Next(3);
+                    else if (dist <= 820f * .36f + e.Radius + 22f) pat = World.Rng.Next(2) == 0 ? 0 : 2;
+                    else pat = 2;
                     e.BossPattern = pat;
                     if (V12Enabled) e.V12VolleyCount = enraged ? 5 : 3;
                     e.TelegraphDuration = enraged ? 0.62f : 0.78f;

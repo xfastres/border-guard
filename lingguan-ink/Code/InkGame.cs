@@ -67,7 +67,6 @@ public partial class InkGame : Node2D
             _run.EnableLanternEvolutionTrial();
             _run.BeginGrowthRun(GrowthRunSeed());
         }
-        else if (tools) _run.Reset();
         else _run.Reset();
         BindSession(_run);
         if (!tools) InitV12Entry();
@@ -105,7 +104,7 @@ public partial class InkGame : Node2D
         if (System.Array.IndexOf(userArgs, "--ink-v12-checks") >= 0)
             RunBatch(() =>
             {
-                V12SessionChecks.Run(); CombatSimulation.V12VerifyBossSlam(); CombatSimulation.V12VerifyTightCombatBounds(); GD.Print(V12SwordChecks.Run()); GD.Print(V12BuildChecks.Run());
+                V12SessionChecks.Run(); CombatSimulation.V12VerifyBossSlam(); CombatSimulation.V12VerifyTightCombatBounds(); CombatSimulation.V12VerifyAuditCorrections(); GD.Print(V12SwordChecks.Run()); GD.Print(V12BuildChecks.Run());
                 V12TideChecks.Run(); V12GrowthChecks.Run(); V12MetaChecks.Run(); V12HomeChecks.Run(this);
                 GD.Print("INK V1.2 MODULE CHECKS PASS");
             });

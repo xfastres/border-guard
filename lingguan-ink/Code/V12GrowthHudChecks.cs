@@ -22,7 +22,7 @@ internal static class V12GrowthHudChecks
         }
         var sim=new CombatSimulation();sim.World.Manual.BeginCards(SwordSchool.ReturnEdge);
         var g=new V12GrowthRun(71);var h=new V12GrowthHud();stage.AddChild(h);
-        int persisted=0;h.Bind(g,sim,()=>persisted++);await Frame();
+        int persisted=0, pageMoves=0;h.Bind(g,sim,()=>persisted++,()=>pageMoves++);await Frame();
         Button Button(string name) => h.FindChild(name,true,false) as Button ?? throw new InvalidOperationException("Missing HUD button "+name);
         async Task Click(string name)
         {
@@ -42,7 +42,10 @@ internal static class V12GrowthHudChecks
         KeyPress(Key.G);await Frame();Need(!g.Paused && persisted==0,"battle key leaked");
         g.SetSafe(true);h.Sync();await Frame();
         Need(!g.Paused,"break forcibly opened an offer");
-        await Click("OpenRewards");Need(g.Offer?.Rows.Length==3,"click to open");
+        await Click("OpenRewards");Need(g.Offer?.Rows.Length==3 && persisted==1,"brand-new shown choices must persist once");
+        KeyPress(Key.Escape);await Frame();KeyPress(Key.Tab);await Frame();KeyPress(Key.Escape);await Frame();KeyPress(Key.G);await Frame();
+        Need(persisted==1 && pageMoves==5 && g.Paused,
+            "development: book and cached pages must shield input without a disk write");
         string? startFocus=root.GuiGetFocusOwner()?.Name;
         Need(startFocus=="Take1","keyboard focus not assigned on reward open");
         KeyPress(Key.Space);await Frame();

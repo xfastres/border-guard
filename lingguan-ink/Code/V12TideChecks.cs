@@ -94,6 +94,8 @@ internal static class V12TideChecks
         special.V12TideWitnessHit(b,b.MaxHp+1000); special.World.Victory=false; // root exclusively owns terminal promotion
         Require(special.V12TideAfterStep(),"terminal depends on pre-set global victory"); Frame(special);
         Require(special.V12TideSafe && special.World.ActiveBoss==null && special.V12TidePending==0 && special.World.EnemyShots.Count==0,"lethal opener left live danger");
+        VerifyObjectiveLandmark();
+        VerifyStatusProjection();
         VerifyQualifiedTides();
         VerifyCompactEntrance();
         GD.Print($"V12 TIDE PASS seed=97 complete={cp.ClearedWave} born={cp.Born} paid={cp.Kills} bossObjective={special.V12TideSafe}");
@@ -136,6 +138,54 @@ internal static class V12TideChecks
                 Math.Abs(m.Gate.X)<=half.X && Math.Abs(m.Gate.Y)<=half.Y && m.Due-m.Start>=45),
                 "compact viewport put a promised warning beyond the visible extent");
         }
+    }
+
+    static void VerifyObjectiveLandmark()
+    {
+        int measured=0, wrong=0;
+        foreach(int region in new[]{0,1,3})
+        foreach(int seed in Enumerable.Range(1,32))
+        foreach(int wave in new[]{4,9,15})
+        foreach(bool lure in wave==15?new[]{false}:new[]{false,true})
+        {
+            var s=new CombatSimulation();s.V12TideBegin(seed,wave,region);
+            if(lure){s.World.Hero.Pos=s.V12TideBeacon!.Value;Require(s.V12TideInteract(),"fixture could not lure standard");}
+            V12TideArrival head=default;
+            for(int t=0;t<6000;t++)
+            {
+                s.V12TideBeforeStep();
+                head=s.V12TideMarch.FirstOrDefault(e=>e.Standard || e.General);
+                if(head.Standard||head.General)break; // check committed gate before the figure is born
+                FellAll(s);
+            }
+            Require(head.Standard || head.General,"expected head of formation never promised");
+            var cue=s.World.Callouts.FindLast(c=>c.Text.Contains("将至",StringComparison.Ordinal));
+            Require(cue!=null,"formation head missing its announcement");
+            ++measured;if(cue!.Pos!=head.Gate)++wrong;
+        }
+        Require(wrong==0,$"leader cue pointed at a different entrance ({wrong}/{measured} seeds/routes)");
+    }
+
+    static void VerifyStatusProjection()
+    {
+        var s=new CombatSimulation();s.V12TideBegin(97);
+        var opening=s.V12TideStatus;
+        var text=s.V12TideStatus;
+        Require(ReferenceEquals(opening,text),"unchanged HUD status allocates a replacement every frame");
+        while(s.World.Enemies.Count==0)Frame(s);
+        var e=s.World.Enemies[0];
+        s.V12TideWitnessHit(e,999999);
+        Require(s.V12TideStatus.Contains("歼敌 1/48",StringComparison.Ordinal) && !ReferenceEquals(opening,s.V12TideStatus),
+            "status did not reflect a real paid kill in that same update");
+        s.V12TideBegin(97,4);
+        var at=s.V12TideBeacon!.Value;
+        s.World.Hero.Pos=at + Vector2.Right*128;
+        Require(s.V12TideStatus.EndsWith("←",StringComparison.Ordinal),"beacon compass points the wrong way");
+        s.World.Hero.Pos=at+Vector2.Left*128;
+        Require(s.V12TideStatus.EndsWith("→",StringComparison.Ordinal),"beacon compass update was deferred");
+        s.World.Hero.Pos=at;
+        Require(s.V12TideStatus.EndsWith("F 鸣烽诱旗",StringComparison.Ordinal),"beacon reach prompt was delayed");
+        Require(s.V12TideInteract() && !s.V12TideStatus.Contains("鸣烽诱旗",StringComparison.Ordinal),"stale prompt after activation");
     }
 
 }

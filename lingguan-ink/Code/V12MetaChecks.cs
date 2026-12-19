@@ -84,6 +84,9 @@ internal static class V12MetaChecks
         BackupAndConcurrency(dir);
         SemanticRecovery(dir);
         StorageEdges(dir);
+        OversizedReplica(dir);
+        LegacySummaryBounds(dir);
+        FinaleWaveAccounting(dir);
     }
     private static void BackupAndConcurrency(string directory)
     {
@@ -139,6 +142,92 @@ internal static class V12MetaChecks
         Need(!store.Reload(Validate) && !store.Readable &&
             !store.SaveSafe(id,1,2,good,noHits) && File.ReadAllBytes(store.SavePath).SequenceEqual(badBytes) &&
             File.ReadAllBytes(store.SavePath+".bak").SequenceEqual(badBytes),"both invalid replicas were written");
+    }
+
+    private static void OversizedReplica(string path)
+    {
+        string dir=Path.Combine(path,"oversized");
+        var store=new V12MetaStore(dir);
+        Need(store.BeginRun(67,SwordSchool.Thunder,out var id),"oversized fixture depart");
+        const string offered="{\"offer\":[1,3,7]}";
+        Need(store.SaveSafe(id,1,0,offered,V12MetaEvidence.Empty),"oversized fixture receipt");
+        byte[] valid=File.ReadAllBytes(store.SavePath);
+        int size=2*1024*1024+1;
+        byte[] known=new byte[size];
+        System.Text.Encoding.UTF8.GetBytes("{\"version\":12,\"padding\":\"").CopyTo(known,0);
+        byte[] unknown=new byte[size];
+        System.Text.Encoding.UTF8.GetBytes("{\"unclassified\":\"").CopyTo(unknown,0);
+        byte[] future=new byte[size];
+        System.Text.Encoding.UTF8.GetBytes("{\"version\":365,\"padding\":\"").CopyTo(future,0);
+        foreach(string oversized in new[]{store.SavePath,store.SavePath+".bak"})
+        {
+            string good=oversized==store.SavePath?store.SavePath+".bak":store.SavePath;
+            foreach(byte[] bytes in new[]{known,unknown})
+            {
+                File.WriteAllBytes(oversized,bytes);
+                Need(store.Reload()&&store.WriteProtected&&store.Active is {Revision:1,StateJson:offered}&&store.Profile.Materials==6,
+                    "oversized replica blocked a healthy mirror");
+                Need(!store.SaveSafe(id,1,1,offered,V12MetaEvidence.Empty)&&
+                    bytes.SequenceEqual(File.ReadAllBytes(oversized))&&valid.SequenceEqual(File.ReadAllBytes(good)),
+                    "protected recovery silently replaced an oversized replica or its healthy mirror");
+            }
+            File.WriteAllBytes(oversized,future);
+            Need(!store.Reload() && store.LastError.Contains("较新版本",StringComparison.Ordinal) &&
+                !store.SaveSafe(id,1,1,offered,V12MetaEvidence.Empty) && future.SequenceEqual(File.ReadAllBytes(oversized)),
+                "large future version was silently downgraded or replaced");
+            File.WriteAllText(oversized,"{\"version\":1,\"opaque\":true}");
+            Need(store.Reload()&&store.WriteProtected&&!store.SaveSafe(id,1,1,offered,V12MetaEvidence.Empty) &&
+                File.ReadAllText(oversized).Contains("opaque",StringComparison.Ordinal),
+                "unsupported old candidate schema was silently replaced");
+            File.WriteAllText(oversized,"{\"version\":1000000000000,\"opaque\":true}");
+            Need(!store.Reload()&&store.LastError.Contains("较新版本",StringComparison.Ordinal) &&
+                File.ReadAllText(oversized).Contains("opaque",StringComparison.Ordinal),
+                "out-of-Int32 future schema was misclassified as damaged");
+            File.WriteAllBytes(oversized,valid);
+        }
+        Need(store.Reload()&&!store.WriteProtected&&store.SaveSafe(id,1,1,offered,V12MetaEvidence.Empty)&&store.Active?.Revision==2,
+            "healthy repair could not renew revision");
+    }
+
+    private static void LegacySummaryBounds(string path)
+    {
+        var old=new InkMetaStore(Path.Combine(path,"long-legacy"));
+        static string[] Ids(char c,int count) =>
+            Enumerable.Range(0,count).Select(i=>$"{c}{i:000}"+new string(c,76)).ToArray();
+        var build=Ids('x',25).Zip(Ids('y',25),(a,b)=>new InkRunCard(a,b,3)).ToArray();
+        var legacy=new InkRunResult(Guid.NewGuid(),InkRunOrigin.Interactive,DateTimeOffset.UnixEpoch.AddDays(60),
+            true,62,"thunder",1200,30,300,9000,10,build,[],[],Ids('z',64));
+        Need(old.TryRecord(legacy).State==InkMetaWriteState.Saved,"old valid larger legacy fixture didn't persist");
+        byte[] primary=File.ReadAllBytes(old.SavePath),backup=File.ReadAllBytes(old.BackupPath);
+        var dest=new V12MetaStore(Path.Combine(path,"long-legacy-import"));
+        Need(dest.ImportLegacy(old),"valid legacy summary did not import");
+        var actual=dest.Profile.History.Single();
+        Need(actual.Id==legacy.Id&&actual.Won&&actual.BuildSummary.Length<=4096&&actual.PendingEvolution.Length<=1024
+            &&actual.BuildSummary.Contains("已截断",StringComparison.Ordinal)&&actual.PendingEvolution.Contains("已截断",StringComparison.Ordinal),
+            "archive dropped outcome or silently truncated its display");
+        Need(primary.SequenceEqual(File.ReadAllBytes(old.SavePath))&&backup.SequenceEqual(File.ReadAllBytes(old.BackupPath)),
+            "legacy import changed the archive source");
+    }
+
+    private static void FinaleWaveAccounting(string path)
+    {
+        var store=new V12MetaStore(Path.Combine(path,"finale-wave"));
+        Need(store.BeginRun(63,SwordSchool.Thunder,out var id), "finale fixture begin");
+        var noHits=V12MetaEvidence.Empty;
+        Need(store.SaveSafe(id,1,0,"{}",noHits),"first ordinary wave");
+        var boss=noHits with { Kills=1,BossKills=1 };
+        Need(!store.FinishRun(id,true,boss,"","",expectedRevision:1,completedWaves:1) &&
+            !store.FinishRun(id,true,boss,"","",expectedRevision:1,completedWaves:3) &&
+            !store.FinishRun(id,true,boss,"","",expectedRevision:0,completedWaves:2),
+            "an omitted final wave, non-earned extra wave, or stale revision was accepted");
+        Need(store.FinishRun(id,true,boss,"","",expectedRevision:1,completedWaves:2) &&
+            store.Profile.History[0].Waves==2 && store.Profile.BankedWaves==1 && store.Profile.Wins==1,
+            "finale result not included in completion history or paid a second ordinary wave");
+        Need(store.BeginRun(64,SwordSchool.ReturnEdge,out id) &&
+            !store.FinishRun(id,false,noHits,"","",expectedRevision:0,completedWaves:1) &&
+            store.FinishRun(id,false,noHits,"","",expectedRevision:0,completedWaves:0),
+            "loss could add a wave to the terminal entry");
+        Need(store.Profile.History[0].Waves==0 && store.Profile.BankedWaves==1,"loss changed earned accounting");
     }
 
     private static void StorageEdges(string dir)

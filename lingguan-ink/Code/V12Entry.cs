@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using Godot;
 
 namespace LingguanInk;
@@ -19,13 +18,15 @@ public partial class InkGame
     private Control _v12Pane = null!;
     private PanelContainer _v12Menu = null!;
     private VBoxContainer _v12MenuBody = null!;
-    private bool _v12RecapShown;
+    private bool _v12RecapShown, _v12EntryError;
+    private InkBossContactRelief _v12ContactLayer = null!;
     private InputFrame _v12SceneEdges;
     private HBoxContainer _v12RestActions = null!;
 
     private void InitV12Entry(string? isolatedSave = null)
     {
         _v12Entry = true;
+        _v12ContactLayer = GetNode<InkBossContactRelief>("ContactRelief");
         // Dedicated candidate directory: no reads or migration from the original run journal.
         _v12Store = new V12MetaStore(isolatedSave ?? ProjectSettings.GlobalizePath("user://v12-candidate/"));
         _v12Store.Reload(V12Run.ValidateCheckpoint);
@@ -99,16 +100,16 @@ public partial class InkGame
         return btn;
     }
 
-    private void V12EnterHome(string info = "")
+    private void V12EnterHome()
     {
         if (_v12Store == null) return;
         _v12?.ClearInput();
         _v12 = null; _v12SuspendedAtRest = null;
-        _v12Select = _v12RecapShown = false;
+        _v12Select = _v12RecapShown = _v12EntryError = false;
         _v12Menu.Hide(); _v12GrowthHud.Hide(); _hud.Hide(); _v12BladeArt.Hide(); _v12BladeArt.Sim = null;
         _v12Home.Enter(_v12Store, _v12Store.Active != null);
-        _v12Note.Text = info;
-        _v12Pane.Visible = false;
+        V12SetBattlefieldVisible(false);
+        _v12Pane.Hide();
         V12ShieldControls();
     }
 
@@ -124,7 +125,7 @@ public partial class InkGame
         _v12Home.Leave();
         _v12Pane.Show();
         _v12RestActions.Hide();
-        _v12Select = true; _v12Menu.Show();
+        _v12Select = true; _v12EntryError = false; _v12Menu.Show();
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("下山 · 选初始剑式", 27));
         _v12MenuBody.AddChild(V12MakeLabel("初诀只装发剑，收剑、改向、身法和爆发均可施展。", 17));
@@ -152,14 +153,15 @@ public partial class InkGame
     private void V12ShowEntryError(string detail)
     {
         _v12Home.Leave();
-        _v12Select = false;
+        _v12Select = false; _v12EntryError = true;
+        _v12RestActions.Hide();
         _v12Pane.Show(); _v12Menu.Show();
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("未能进入历练", 25));
         var message = V12MakeLabel(detail, 16);
         message.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _v12MenuBody.AddChild(message);
-        V12Button(_v12MenuBody, "返回洞府", () => V12EnterHome());
+        V12Button(_v12MenuBody, "返回洞府", V12EnterHome).GrabFocus();
     }
 
     private void V12StartTrial()
@@ -198,17 +200,27 @@ public partial class InkGame
         bool low = viewSettings.LowVfx, shake = viewSettings.ReduceShake, numbers = viewSettings.ShowNumbers, detail = viewSettings.DetailedNumbers;
         _v12 = run;
         _v12Home.Leave();
-        _v12Select = _v12RecapShown = false;
+        _v12Select = _v12RecapShown = _v12EntryError = false;
         _v12Menu.Hide(); _v12Pane.Show();
         run.Sim.World.LowVfx = low; run.Sim.World.ReduceShake = shake;
         run.Sim.World.ShowNumbers = numbers; run.Sim.World.DetailedNumbers = detail;
         BindSession(run.Sim);
+        V12SetBattlefieldVisible(true);
         _hud.Show();
         _v12BladeArt.Sim = run.Sim; _v12BladeArt.Show();
         _v12GrowthHud.Show();
-        _v12GrowthHud.SaveIssue = () => run.Error;
-        _v12GrowthHud.Bind(run.Growth, run.Sim, () => { run.Save(); V12ShieldControls(); });
+        _v12GrowthHud.SaveIssue = () => run.Error.Length > 0 ? run.Error :
+            !run.Practice && _v12Store?.WriteProtected == true ? _v12Store.LastWarning : "";
+        _v12GrowthHud.Bind(run.Growth, run.Sim, () => { run.Save(); }, V12ShieldControls);
         V12ShieldControls();
+    }
+
+    private void V12SetBattlefieldVisible(bool visible)
+    {
+        // Preserve scene resources for combat and old diagnostics; do not render through the court.
+        _ground.Visible = _actors.Visible = _vfx.Visible = _windAsh.Visible =
+            _forms.Visible = _danger.Visible = _v12ContactLayer.Visible = visible;
+        _v12ContactLayer.SetProcess(visible);
     }
 
     private void V12ShieldControls()
@@ -250,6 +262,12 @@ public partial class InkGame
         if (_v12Home.Active) return;
         if (e is InputEventKey { Pressed: true, Echo: false } key && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed)
         {
+            if (_v12EntryError)
+            {
+                if (key.Keycode is Key.Escape or Key.Enter) V12EnterHome();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (_v12Select)
             {
                 switch (key.Keycode)
@@ -323,7 +341,7 @@ public partial class InkGame
 
     private void V12Process(double dt)
     {
-        if (_v12 is not { } run || _v12Home.Active) return;
+        if (_v12 is not { } run || _v12Home.Active || _v12EntryError) return;
         bool fire = Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsKeyPressed(Key.J);
         bool recall = Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsKeyPressed(Key.K);
         if (_v12Release && !fire && !recall && !Input.IsKeyPressed(Key.E) &&
@@ -353,6 +371,7 @@ public partial class InkGame
         _v12ChallengeButton!.Visible = buttons && !run.HasSaveConflict && Sim.V12TideCanChallenge;
         _v12Note.Text = run.Practice ? (_v12SuspendedAtRest == null ? "演武场 · F4 / Esc 返回洞府，不计正式战绩" :
             "安全期试剑 · F4 / Esc 返回休整 · 停表，不记战绩") :
+            _v12Store?.WriteProtected == true ? _v12Store.LastWarning :
             run.Clock.CanSave ? (run.Error.Length > 0 ? "安全点尚未保存：" + run.Error :
                 $"休整 {Math.Ceiling(run.Clock.RestTicks / 60d):0}s · G 领奖 ×{run.Growth.Pending} · Tab 剑谱") : "";
         if (!_v12RecapShown && run.Clock.Phase is V12Phase.Defeat or V12Phase.Victory)

@@ -29,14 +29,15 @@ public sealed partial class CombatSimulation
     public bool V12BuildWantsAnchor(ActionSlot slot)
     {
         if (slot is not (ActionSlot.Light or ActionSlot.Flying)) return false;
-        foreach (var id in World.Manual.EquippedCards(slot)) if(id%3==2) return true;
+        var cards=World.Manual.EquippedCards(slot);
+        for(int i=0;i<cards.Count;i++) if(cards[i]%3==2) return true;
         return false;
     }
 
     // A suggestion, never an alternate action/damage path. It cannot spend or conjure a
     // sword. One accepted manual gesture reserves a short interval so auto can't instantly
     // undo a placement. Keep manualIntent true while a held button still owns its intent.
-    public V12BuildIntent? V12BuildSuggest(int liveTick, bool manualIntent, int docked, int roaming, int anchored, bool burstReady)
+    public V12BuildIntent? V12BuildSuggest(int liveTick, bool manualIntent, int docked, int roaming, int anchored, bool burstReady, Vector2 requestedMove=default)
     {
         if (manualIntent) { _buildManualUntil=liveTick+42; return null; }
         if (World.GameOver || World.Victory || World.ManualOpen || liveTick<_buildManualUntil ||
@@ -50,7 +51,7 @@ public sealed partial class CombatSimulation
             float d=e.Pos.DistanceSquaredTo(World.Hero.Pos); if(d<200f*200f) close++;
             if(d<nearest || (d==nearest && best!=null && e.Id<best.Id)) { best=e; nearest=d; }
         }
-        if(World.Hero.DashCooldown<=0 && World.Hero.DashTimer<=0 && V12BuildEvade(out var escape))
+        if(World.Hero.DashCooldown<=0 && World.Hero.DashTimer<=0 && V12BuildEvade(requestedMove,out var escape))
             return new(ActionSlot.Dash,escape);
         if(best==null) return null;
         if(burstReady && (liveTick/15)%4==2 && roaming+anchored>0 && (best.Kind==EnemyKind.Boss || close>=6))

@@ -187,9 +187,34 @@ internal static class V12SwordChecks
         Must(s.World.Hero.DashDir==Vector2.Left && glyphRay.X<0,
             "captured no-movement dash used a later movement sample instead of captured pointer");
     }
+    private static void PinUsesFirstBodyEntry()
+    {
+        foreach(bool low in new[]{false,true})
+        {
+            var s=Field(low:low);
+            s.V12SwordWantsAnchor=slot=>slot==ActionSlot.Light;
+            var late=Foe(s,1,new(25,21)); late.Radius=13;
+            var first=Foe(s,2,new(40,0)); first.Kind=EnemyKind.Brute; first.Radius=26;
+            Fire(s,new(220,0));
+            // The blade starts at (14,0), already inside the larger expanded body.
+            // Center projection alone favors the small target even though its entry is later.
+            Must(first.Hp<1000&&late.Hp==1000&&s.V12Swords.Blades[0].Phase==V12BladePhase.Anchored&&
+                s.V12Swords.Blades[0].Pos.DistanceSquaredTo(new(14,0))<.0001f,
+                "pin must stop at the first expanded body, not the nearest projected enemy center");
+
+            s=Field(low:low);
+            s.V12SwordWantsAnchor=slot=>slot==ActionSlot.Light;
+            var highId=Foe(s,90,new(30,12));highId.Radius=5;
+            var lowId=Foe(s,3,new(30,-12));lowId.Radius=5;
+            Fire(s,new(220,0));
+            // Equal entry t, reversed insertion order. Expanded radius=15, x contact=30-sqrt(225-144)=21.
+            Must(lowId.Hp<1000&&highId.Hp==1000&&s.V12Swords.Blades[0].Pos.DistanceSquaredTo(new(21,0))<.0001f,
+                "equal first entries must tie-break by enemy ID and pin at the boundary, not its center");
+        }
+    }
     public static string Run()
     {
-        DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
+        PinUsesFirstBodyEntry();DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
         Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);
         Must(straight.rear==0&&cross.rear>0,"same recall paid same targets after lateral footwork");
         Must(cross.catchDamage>0,"close catch slash never paid an off-trajectory foe");

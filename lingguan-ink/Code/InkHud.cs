@@ -39,6 +39,8 @@ public partial class InkHud : CanvasLayer
     private int _shownLevel = int.MinValue, _shownXp = int.MinValue, _shownXpNext = int.MinValue;
     private int _shownCombo = int.MinValue;
     private bool _shownUlt;
+    private int _shownRackReady = -1, _shownRackCapacity = -1;
+    private string _shownRackText = "";
     private string _shownNext = "", _shownStats = "", _shownHint = "", _shownMode = "";
     private readonly string[] _shownSlotText = { "", "", "", "", "" };
     private readonly Color[] _shownSlotColor = new Color[5];
@@ -468,8 +470,13 @@ public partial class InkHud : CanvasLayer
         }
         string Miss(int missed, int total) => total == 0 ? "—" : $"{100f * missed / total:F0}%";
         sb.AppendLine($"来源合计 {m.ChannelSum():F0}    总有效 {m.Total:F0}");
-        sb.AppendLine($"空放   普 {Miss(m.LightMisses,m.Casts[0])}   重 {Miss(m.Misses[1],m.Finished[1])}   飞 {Miss(m.Misses[3],m.Finished[3])}");
-        sb.AppendLine($"就绪未用   重击 {m.HeavyReady:F1}s   飞剑 {m.FlyingReady:F1}s");
+        if (sim.V12Enabled)
+            sb.AppendLine($"有剑可收 {m.HeavyReady:F1}s   有游剑可改 {m.FlyingReady:F1}s");
+        else
+        {
+            sb.AppendLine($"空放   普 {Miss(m.LightMisses,m.Casts[0])}   重 {Miss(m.Misses[1],m.Finished[1])}   飞 {Miss(m.Misses[3],m.Finished[3])}");
+            sb.AppendLine($"就绪未用   重击 {m.HeavyReady:F1}s   飞剑 {m.FlyingReady:F1}s");
+        }
         if (m.Interval > 0) sb.AppendLine($"最近两次起阵间隔 {m.Interval:F1}s");
         if (m.PackSize > 0) sb.AppendLine(m.ClearTime > 0 ? $"清场 {m.ClearTime:F2}s" : $"固定敌群 {m.PackSize} 只");
         sb.Append("持续连锁含灼烧、火圈、火莲和传导");
@@ -511,6 +518,17 @@ public partial class InkHud : CanvasLayer
         if (sim.EmberReady) return "引火";
         if (sim.ThunderReady) return "雷爆";
         return sim.RecallReady ? "回剑" : "就绪";
+    }
+
+    private string RackText(V12SwordRack rack)
+    {
+        int ready=rack.Ready, capacity=rack.Capacity;
+        if (ready != _shownRackReady || capacity != _shownRackCapacity)
+        {
+            _shownRackReady=ready; _shownRackCapacity=capacity;
+            _shownRackText=$"{ready}/{capacity} 剑";
+        }
+        return _shownRackText;
     }
 
     public void Refresh()
@@ -556,27 +574,32 @@ public partial class InkHud : CanvasLayer
             _xpText.Text = $"境界 Lv.{h.Level}  ·  灵魄 {xp} / {xpNext}";
         }
 
-        string bossHint = w.ActiveBoss != null
-            ? "首领激战中！"
-            : (w.BossSpawned ? "已破关" : $"距首领 {Math.Max(0, w.KillsToBoss - w.KillCount)} 斩");
-        if (_sim.Journey != null) bossHint = _sim.JourneyStatus;
-        if (_sim.Lab) bossHint = "演武场  ·  F4 返回";
-        string statsText = _sim.Lab ? $"演武场    场上 {w.Enemies.Count}    F4 返回" : bossHint;
-        if (_sim.V12Enabled) statsText = _sim.Lab ? "演武场 · F4 返回" : _sim.V12TideStatus;
+        string statsText, hintText, nextText;
+        if (_sim.V12Enabled)
+        {
+            statsText = _sim.Lab ? "演武场 · F4 返回" : _sim.V12TideStatus;
+            hintText = _sim.BuildAutoReady ? "剑阵自运 · 任一出招可接管" : "左键发剑 · E改向 · 右键收剑 / 长按收驻剑";
+            nextText = _sim.BuildAutoHint;
+        }
+        else
+        {
+            string bossHint = w.ActiveBoss != null
+                ? "首领激战中！"
+                : w.BossSpawned ? "已破关" : $"距首领 {Math.Max(0, w.KillsToBoss - w.KillCount)} 斩";
+            if (_sim.Journey != null) bossHint = _sim.JourneyStatus;
+            statsText = _sim.Lab ? $"演武场    场上 {w.Enemies.Count}    F4 返回" : bossHint;
+            hintText = _sim.Lab ? "Tab 调整敌群    1–6 换谱    B 首领"
+                : _sim.GrowthPending > 0 ? $"Tab  继续参悟  ×{_sim.GrowthPending}"
+                : _sim.Insight > 0 ? $"Tab  选新剑诀    悟道 ×{_sim.Insight}"
+                : w.ElapsedTime < 9f ? "WASD 移动    空格闪避    Tab 剑谱" : "Tab  剑谱与操作";
+            if (_sim.Journey != null && !_sim.World.ManualOpen && _sim.JourneyHint.Length > 0) hintText += "    ·    " + _sim.JourneyHint;
+            nextText = _sim.Next is Technique next
+                ? $"第四斩 · {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
+                : w.Manual.CardsActive ? "剑谱装有两派，第四斩可引阵" : "飞剑装入两派剑诀，第四斩起阵";
+        }
         if (statsText != _shownStats) { _shownStats = statsText; _statsLabel.Text = statsText; }
-        string hintText = _sim.Lab ? "Tab 调整敌群    1–6 换谱    B 首领"
-            : _sim.GrowthPending > 0 ? $"Tab  继续参悟  ×{_sim.GrowthPending}"
-            : _sim.Insight > 0 ? $"Tab  选新剑诀    悟道 ×{_sim.Insight}"
-            : w.ElapsedTime < 9f ? "WASD 移动    空格闪避    Tab 剑谱" : "Tab  剑谱与操作";
-        if (_sim.Journey != null && !_sim.World.ManualOpen && _sim.JourneyHint.Length > 0) hintText += "    ·    " + _sim.JourneyHint;
-        if (_sim.V12Enabled) hintText = _sim.BuildAutoReady
-            ? "剑阵自运 · 任一出招可接管" : "左键发剑 · E改向 · 右键收剑 / 长按收驻剑";
         if (hintText != _shownHint) { _shownHint = hintText; _hint.Text = hintText; }
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
-        string nextText = _sim.Next is Technique next
-            ? $"第四斩 · {Formation.Name(next)}  " + (_sim.TechniqueCooldown > 0 ? $"{_sim.TechniqueCooldown:F1}s" : "就绪")
-            : w.Manual.CardsActive ? "剑谱装有两派，第四斩可引阵" : "飞剑装入两派剑诀，第四斩起阵";
-        if (_sim.V12Enabled) nextText = _sim.BuildAutoHint;
         _next.Visible = (_sim.V12Enabled || _sim.Next != null) && !w.ManualOpen;
         if (nextText != _shownNext)
         {
@@ -636,21 +659,20 @@ public partial class InkHud : CanvasLayer
                 _shownSlotColor[i] = lblCol;
                 _slotSchoolLabels[i].AddThemeColorOverride("font_color", lblCol);
             }
-            string slotText = i switch
+            string slotText = _sim.V12Enabled ? i switch
+            {
+                0 => RackText(_sim.V12Swords),
+                1 => _sim.V12Swords.Anchored > 0 ? "长按全收" : "回剑",
+                3 => _sim.V12Swords.Roaming > 0 ? "可改向" : "无游剑",
+                4 => ultReady ? "就绪" : $"{intentShown}%",
+                _ => cdRatios[i] <= 0f ? "就绪" : $"{h.DashCooldown:F1}s"
+            } : i switch
             {
                 0 => w.Manual.FormatSlotSchools(ActionSlot.Light),
                 1 => HeavySlotStatus(_sim),
                 4 => ultReady ? "就绪" : $"{intentShown}%",
                 _ when cdRatios[i] <= 0f => "就绪",
                 _ => $"{(i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
-            };
-            if (_sim.V12Enabled) slotText = i switch
-            {
-                0 => $"{_sim.V12Swords.Ready}/{_sim.V12Swords.Capacity} 剑",
-                1 => _sim.V12Swords.Anchored > 0 ? "长按全收" : "回剑",
-                3 => _sim.V12Swords.Roaming > 0 ? "可改向" : "无游剑",
-                4 => ultReady ? "就绪" : $"{intentShown}%",
-                _ => slotText
             };
             if (slotText != _shownSlotText[i])
             {

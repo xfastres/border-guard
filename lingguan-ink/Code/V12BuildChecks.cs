@@ -122,6 +122,42 @@ public static class V12BuildChecks
         var rejected=SteerEconomy(true,true);
         Assert(rejected[1]==(30,ActionSlot.Flying) && rejected[2]==(45,ActionSlot.Flying) &&
             rejected[3]==(60,ActionSlot.Heavy),"rejected suggestion must not consume an actual steer");
+        static float DodgePastCrossfire(bool takeOver, bool low)
+        {
+            var r=V12Run.BeginPractice(new(),17,SwordSchool.ReturnEdge);
+            var sim=r.Sim;var w=sim.World;sim.Invincible=false;w.LowVfx=low;
+            w.Hero.Pos=Vector2.Zero; w.Hero.CritChance=0;w.Enemies.Clear();w.EnemyShots.Clear();
+            foreach(int id in new[]{1,2,1}) V12BuildBook.Acquire(w.Manual,id);
+            var brute=Mob(1,300,10000); brute.Kind=EnemyKind.Brute; brute.TelegraphTimer=.31f;
+            brute.TelegraphDuration=.68f;brute.TelegraphTarget=brute.Pos;brute.Speed=0;brute.AttackCooldown=100;
+            w.Enemies.Add(brute);w.EnemyShots.Add(new EnemyWaveShot{Pos=new(-80,0),Dir=Vector2.Right,
+                Radius=16,Speed=340,Duration=1.35f,Damage=9});
+            for(int i=0;i<34;i++)
+                r.Step(1d/60,takeOver&&i==0
+                    ?new InputFrame{AimWorld=new(0,-300),Move=Vector2.Up,DashPressed=true}:default);
+            Assert(sim.Meter.Casts[(int)HitSource.Step]==1,"one real cooldown-bound dodge");
+            return w.Hero.Hp;
+        }
+        Assert(DodgePastCrossfire(false,false)==120 && DodgePastCrossfire(false,true)==120 &&
+            DodgePastCrossfire(true,false)==120,"automatic dodge considers its landing and coast past the invulnerability window");
+
+        var special=V12Run.BeginPractice(new(),17,SwordSchool.ReturnEdge);
+        var draft=new V12GrowthRun(10); draft.RecordLevel(2);draft.SetSafe(true);
+        var book=special.Sim.World.Manual;
+        V12BuildBook.Acquire(book,3);book.MoveCard(3,ActionSlot.Dash);
+        Assert(draft.OpenRewards(V12GrowthService.Catalog(book)) && draft.Offer!.Rows.Contains(9),
+            "seed10 legitimately earns a displayed mixed-school offer");
+        var foreign=new CombatSimulation();foreign.Reset();foreign.World.Manual.BeginCards(SwordSchool.ReturnEdge);
+        var orphaned=V12GrowthRun.Restore(draft.Capture());orphaned.SetSafe(true);
+        Assert(orphaned.OpenRewards(V12GrowthService.Catalog(foreign.World.Manual))
+            && orphaned.Offer!.Rows.Contains(9) && !V12GrowthService.Choose(orphaned,foreign,9),
+            "a displayed link cannot be granted without owning its two schools");
+        Assert(!V12GrowthService.Choose(draft,special.Sim,10),"never claim a reward not shown");
+        draft.Close();book.MoveCard(3,null);draft.OpenBook();draft.Close();
+        Assert(draft.OpenRewards(V12GrowthService.Catalog(book)) && draft.Offer!.Rows.Contains(9)
+            && V12GrowthService.Choose(draft,special.Sim,9) && book.RankOf(9)==1 && book.EquippedSlot(3)==null
+            && draft.Pending==0 && !V12GrowthService.Choose(draft,special.Sim,9),
+            "a frozen earned reward stays claimable once after the owned school is shelved");
         return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical";
     }
 }

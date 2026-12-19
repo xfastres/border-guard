@@ -156,11 +156,11 @@ public sealed partial class CombatSimulation
         case ActionSlot.Dash:
             if(h.DashCooldown>0 || h.DashTimer>0) return false;
             // Arm before granting i-frames: an evaded real volume, not the button, earns the counter.
-            ArmCounterDodge(); h.DashCooldown=h.DashMaxCooldown*h.CooldownMult; h.DashTimer=.16f;
+            ArmCounterDodge(); h.DashCooldown=h.DashMaxCooldown*h.CooldownMult; h.DashTimer=V12DashDuration;
             h.DashDir=move.IsFinite() && move.LengthSquared()>.01f ? move.Normalized() : aim;
-            h.InvulnTimer=Math.Max(h.InvulnTimer,.24f); h.AimDir=h.DashDir; h.Squash=.76f;
+            h.InvulnTimer=Math.Max(h.InvulnTimer,V12DashInvulnerability); h.AimDir=h.DashDir; h.Squash=.76f;
             // Build's takeoff wards follow the committed dash ray, not a separate cursor ray.
-            end=h.Pos+h.DashDir*100f;
+            end=h.Pos+h.DashDir*(V12DashSpeed*V12DashDuration*h.MoveSpeedMult);
             Meter.Cast(HitSource.Step,automatic); World.EmitAudio("dash"); break;
         case ActionSlot.Ultimate:
             // No free screen nuke: the actually deployed group converges. No mandatory return after Q.
@@ -197,13 +197,32 @@ public sealed partial class CombatSimulation
         {
             b.Dir=line.Normalized();
             _v12SwordCrossings.Clear();
+            float minX=Math.Min(a.X,z.X),maxX=Math.Max(a.X,z.X);
+            float minY=Math.Min(a.Y,z.Y),maxY=Math.Max(a.Y,z.Y);
+            float bladeRadius=b.Slot==ActionSlot.Ultimate?20f:BladeRadius;
             foreach(var enemy in World.Enemies)
             {
-                if(enemy.Dead || enemy.Hp<=0 || b.Paid.Contains(enemy.Id)) continue;
-                float t=Math.Clamp((enemy.Pos-a).Dot(line)/len2,0,1);
-                float rad=enemy.Radius+(b.Slot==ActionSlot.Ultimate?20f:BladeRadius);
-                if((a+line*t).DistanceSquaredTo(enemy.Pos)<=rad*rad)
-                    _v12SwordCrossings.Add((t,enemy.Id,enemy));
+                if(enemy.Dead || enemy.Hp<=0) continue;
+                Vector2 p=enemy.Pos;
+                float rad=enemy.Radius+bladeRadius;
+                // Expanded AABB is only a reject. First circle entry below determines real contact.
+                if(p.X<minX-rad || p.X>maxX+rad || p.Y<minY-rad || p.Y>maxY+rad || b.Paid.Contains(enemy.Id))
+                    continue;
+                Vector2 relative=p-a;
+                float outside=relative.LengthSquared()-rad*rad;
+                float t=0;
+                if(outside>0)
+                {
+                    float forward=relative.Dot(line);
+                    if(forward<=0) continue;
+                    float d=forward*forward-len2*outside;
+                    if(d<0) continue;
+                    // Equivalent to (forward - sqrt(d)) / len2, but avoids cancellation
+                    // when a blade starts just outside a target's expanded radius.
+                    t=outside/(forward+Mathf.Sqrt(d));
+                    if(t>1) continue;
+                }
+                _v12SwordCrossings.Add((t,enemy.Id,enemy));
             }
             _v12SwordCrossings.Sort(static (a,b)=>a.t!=b.t?a.t.CompareTo(b.t):a.id.CompareTo(b.id));
             foreach(var (t,id,e) in _v12SwordCrossings)

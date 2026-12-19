@@ -97,6 +97,19 @@ internal static class V12HomeChecks
             // Reach all seven distinct approach points but never enter the footprint of an occupied building.
             var closedCourt=new V12HomeWalk();for(int i=0;i<600;i++)closedCourt.Advance(Vector2.Up,1f/60);
             Check(closedCourt.Feet.Y>401 && V12HomeWalk.Walkable(closedCourt.Feet),"tower collision");
+            // The root already entered Home before delivering a trial receipt. An unsuccessful
+            // receipt updates the visible message but must not reinitialize the active walker.
+            layer.Enter(meta);
+            WalkPoint(new(700,500));
+            layer._Process(0);
+            var anchored=layer.Walker;
+            var spot=anchored.Feet;
+            Check(Scan<V12HomeLandmark>(layer).All(m=>m.Near==(m.Site==anchored.Near())),"near marker switches from initial landmark");
+            layer.ReturnFromTrial(new(0,0,0,0,Guid.NewGuid()));
+            Check(ReferenceEquals(anchored,layer.Walker)&&layer.Walker.Feet==spot&&meta.Profile.TrialSeal==0,"active trial receipt does not re-enter or grant credit");
+            Check(Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.StartsWith("未得试印",StringComparison.Ordinal)),"failure presents the honest trial status");
+            for(int i=0;i<53;i++)layer._Process(.10);
+            Check(Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.StartsWith("WASD 移动",StringComparison.Ordinal)),"expired notice restores default prompt");
             var loaded=new V12MetaStore(folder);
             Check(loaded.Profile.CoreName=="断桥"&&loaded.Profile.Support==SwordSchool.Thunder&&
                 loaded.Profile.CultivationRealm==1&&loaded.Profile.SwordRealm==1&&loaded.Profile.Runs==1,"real reload, no pretend run");

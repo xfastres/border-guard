@@ -145,12 +145,21 @@ public sealed partial class V12MetaStore
                 var f=new V12MetaEvidence(h.Kills,0,0,0,0,0,(int)Math.Min(h.Seconds,100_000_000),
                     h.Learned.ToArray(),h.Combinations.Where(x=>x.Damage>0).Select(x=>x.Id).Distinct().ToArray());
                 string build=string.Join(" · ",h.Build.Select(c=>$"{c.Slot}/{c.Id}×{c.Rank}"));
-                p.History.Add(new(h.Id,h.Seed,school,h.Won,0,f,build,
-                    string.Join(" · ",h.PendingEvolutions),[],h.EndedUtc));
+                p.History.Add(new(h.Id,h.Seed,school,h.Won,0,f,BoundLegacySummary(build,4096),
+                    BoundLegacySummary(string.Join(" · ",h.PendingEvolutions),1024),[],h.EndedUtc));
             }
             return true;
         });
     }
+    private static string BoundLegacySummary(string text,int limit)
+    {
+        if(text.Length<=limit)return text;
+        const string truncated="…（旧档摘要已截断）";
+        int length=limit-truncated.Length;
+        if(char.IsHighSurrogate(text[length-1]))length--;
+        return text[..length]+truncated;
+    }
+
     private static bool TrySchool(string? s,out SwordSchool school)
     {
         switch(s){

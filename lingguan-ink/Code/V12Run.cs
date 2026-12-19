@@ -10,7 +10,7 @@ internal sealed record V12HeroSave(float X, float Y, float AimX, float AimY, flo
     int Level, float Xp, float Damage, float Range, float Recovery, float Speed);
 
 internal sealed record V12SafeSave(int Version, int CombatTicks, int RestTicks, float WorldSeconds,
-    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide);
+    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide, bool? InscriptionApplied = null);
 
 /// <summary>The one interactive run authority. UI and review drivers use the same transitions.</summary>
 internal sealed class V12Run
@@ -21,7 +21,7 @@ internal sealed class V12Run
     private readonly Guid _trialId;
     private int _saveRevision;
     private bool _terminalWritten;
-    private bool _terminalLogged;
+    private bool _terminalLogged, _inscriptionApplied;
     private int _hits, _returns, _steers, _chains, _bosses, _issued, _swordKills;
     private double _restFraction;
     private readonly HashSet<string> _learned = new(StringComparer.Ordinal);
@@ -81,7 +81,7 @@ internal sealed class V12Run
             scratch.V12TideRestore(saved.Tide);
             return true;
         }
-        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException or OverflowException or NullReferenceException)
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException or OverflowException or NullReferenceException or System.IO.InvalidDataException)
         {
             return false;
         }
@@ -138,6 +138,9 @@ internal sealed class V12Run
         else
         {
             RestoreHero(saved.Hero);
+            // Old checkpoints did not log this effect: do not grant a duplicate on a later safe point.
+            _inscriptionApplied = saved.InscriptionApplied ?? (Clock.CompletedWaves >= 2 ||
+                store?.Profile.Facilities["forge"] >= 2);
             if (!sim.World.Manual.V12RestoreBuild(saved.Book))
                 throw new InvalidOperationException("保存的剑谱含无效的槽位或阶数");
             sim.World.ElapsedTime = saved.WorldSeconds;
@@ -154,7 +157,7 @@ internal sealed class V12Run
                       frame.FlyingPressed || frame.DashPressed || frame.UltPressed;
         var rack = sim.V12Swords;
         var suggestion = sim.V12BuildSuggest(Clock.CombatTicks, manual, rack.Ready, rack.Roaming, rack.Anchored,
-            sim.World.Hero.Intent >= sim.World.Hero.MaxIntent);
+            sim.World.Hero.Intent >= sim.World.Hero.MaxIntent, requestedMove: frame.Move);
         V12SwordIntent? auto = suggestion is { } command ? new(command.Slot, command.Target, command.RecallAll) : null;
         sim.V12SwordTick(dt, new(frame.AimWorld ?? (sim.World.Hero.Pos + frame.AimDir * 300),
             frame.Move, frame.LightPressed, frame.LightHeld, frame.HeavyPressed, frame.RecallHeld,
@@ -234,10 +237,10 @@ internal sealed class V12Run
             Growth.SetSafe(true);
             Sim.V12Swords.SetCapacity(Capacity());
             var prep = _store?.Preparation();
-            if (prep is not null && _store?.AwakenedInscription(Clock.CompletedWaves) is { } awake &&
-                !_store.AwakenedInscription(Clock.CompletedWaves - 1).HasValue)
+            if (!_inscriptionApplied && _store?.AwakenedInscription(Clock.CompletedWaves) is { } awake)
             {
                 Sim.World.Hero.Intent = Math.Min(100, Sim.World.Hero.Intent + (awake == Starter ? 18 : 10));
+                _inscriptionApplied = true;
             }
             if (prep?.ResearchedRule is {} rule && Clock.CompletedWaves == 2)
             {
@@ -266,7 +269,7 @@ internal sealed class V12Run
         Sim.V12Swords.SetCapacity(Capacity());
         if (_store == null) { Error = ""; return true; }
         var checkpoint = new V12SafeSave(1, Clock.CombatTicks, Clock.RestTicks, Sim.World.ElapsedTime, SaveHero(),
-            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture());
+            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied);
         // The revision belongs to this simulation, not the mutable store view. A rejected
         // write can refresh that view but can never grant ownership to this stale run.
         bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts);
@@ -283,7 +286,7 @@ internal sealed class V12Run
         ObserveBook();
         if (_store == null) { _terminalWritten = true; return true; }
         _terminalWritten = _store.FinishRun(_id, Clock.Phase == V12Phase.Victory, Facts,
-            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision);
+            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision, completedWaves: Clock.CompletedWaves);
         Error = _terminalWritten ? "" : _store.LastError;
         return _terminalWritten;
     }
@@ -321,7 +324,8 @@ internal sealed class V12Run
     private static bool ValidHero(V12HeroSave saved) =>
         new[] {saved.X,saved.Y,saved.AimX,saved.AimY,saved.Hp,saved.MaxHp,saved.Intent,saved.Xp,saved.Damage,saved.Range,saved.Recovery,saved.Speed}.All(float.IsFinite) &&
         saved.Level >= 1 && saved.Hp > 0 && saved.Hp <= saved.MaxHp && saved.MaxHp <= 10000 &&
-        saved.Intent >= 0 && saved.Intent <= 100 && saved.Xp >= 0 && saved.Damage > 0 && saved.Range > 0 &&
+        saved.Intent >= 0 && saved.Intent <= 100 && saved.Xp >= 0 &&
+        saved.Xp < V12GrowthRun.CostToNext(saved.Level) && saved.Damage > 0 && saved.Range > 0 &&
         saved.Recovery > 0 && saved.Speed > 0;
 
     private void RestoreHero(V12HeroSave saved)

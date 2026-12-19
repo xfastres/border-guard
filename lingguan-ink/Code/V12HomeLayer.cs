@@ -24,8 +24,8 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     private Button _departButton=null!;
     private PanelContainer _panel=null!;
     private VBoxContainer _items=null!;
-    private V12HomeSite? _site;
-    private bool _resume, _busy;
+    private V12HomeSite? _site, _hintedSite;
+    private bool _resume, _busy, _hasHint, _restoreFlashHint;
     private bool RestartFirstTide => _resume && _store?.Active?.Wave == 0;
     private Rect2 _last;
     private float _flashSecs;
@@ -95,7 +95,8 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         SetProcess(true);SetProcessInput(true);_site=null;_panel.Hide();Walker=new();
         _departButton.Disabled=false;
         _departButton.Text=_resume?(RestartFirstTide?"R　重回首潮":"R　续上次安全点"):meta.Profile.LastStarter.HasValue?"R　沿用再战":"R　下山选式";
-        _flashSecs=0;RefreshProfile();LayoutNow();_avatar.UpdatePose(Walker,1f/60);UpdateHint();
+        _flashSecs=0;_restoreFlashHint=true;
+        RefreshProfile();LayoutNow();_avatar.UpdatePose(Walker,1f/60);UpdateHint();
     }
     internal void Leave()
     {Active=false;Visible=false;_site=null;_busy=false;SetProcess(false);SetProcessInput(false);Walker.Stop();}
@@ -103,7 +104,11 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     {
         if(_store==null)return;
         bool ok=_store.RecordTrial(trial); string msg=ok?"试剑有成，所得试印可用于闭关。":_store.LastError;
-        Enter(_store,_resume);Tell(msg);
+        // The coordinator normally re-enters before delivering the battle receipt. Direct callers
+        // still need to enter after a trial, but an already visible courtyard must retain its walker.
+        if(!Active) Enter(_store,_resume);
+        else RefreshProfile();
+        Tell(msg);
     }
     private void RefreshProfile()
     {
@@ -115,19 +120,35 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     private void UpdateHint()
     {
         var s=Walker.Near();
-        foreach(var m in _marks.Values)if(m.Near!=(m.Site==s)){m.Near=m.Site==s;m.QueueRedraw();}
-        _prompt.Text=s==null?"WASD / 方向键　走访庭院，靠近石阶可查看设施":$"F　{s.Title}　｜　{s.Use}";
-        if(_flashSecs<=0)_flash.Text=_resume
-            ? (RestartFirstTide?"首潮尚未完成；沿用上次种子和剑式，从首潮重开。":"已留存波末安全点；山门与快速出发将续上次历练。")
-            : "WASD 移动　·　F 交互　·　Esc 收起　·　R 不进设施即可再战";
+        if(!_hasHint || !ReferenceEquals(s,_hintedSite))
+        {
+            if(_hintedSite!=null) MarkNearby(_hintedSite,false);
+            if(s!=null) MarkNearby(s,true);
+            _prompt.Text=s==null?"WASD / 方向键　走访庭院，靠近石阶可查看设施":$"F　{s.Title}　｜　{s.Use}";
+            _hintedSite=s;
+            _hasHint=true;
+        }
+        if(_restoreFlashHint && _flashSecs<=0)
+        {
+            _flash.Text=_resume
+                ? (RestartFirstTide?"首潮尚未完成；沿用上次种子和剑式，从首潮重开。":"已留存波末安全点；山门与快速出发将续上次历练。")
+                : "WASD 移动　·　F 交互　·　Esc 收起　·　R 不进设施即可再战";
+            _restoreFlashHint=false;
+        }
+    }
+    private void MarkNearby(V12HomeSite site,bool value)
+    {
+        var mark=_marks[site.Key];
+        if(mark.Near==value)return;
+        mark.Near=value;mark.QueueRedraw();
     }
     private void Tell(string text)
-    {_flashSecs=5;_flash.Text=text;if(_site!=null && GodotObject.IsInstanceValid(_dialogMsg))_dialogMsg.Text=text;}
+    {_flashSecs=5;_restoreFlashHint=true;_flash.Text=text;if(_site!=null && GodotObject.IsInstanceValid(_dialogMsg))_dialogMsg.Text=text;}
     public override void _Process(double delta)
     {
         if(!Active)return;
         if(_last.Size!=_screen.Size)LayoutNow();
-        var dt=(float)Math.Min(.1,delta); _flashSecs-=dt;
+        var dt=(float)Math.Min(.1,delta); _flashSecs=Mathf.Max(0f,_flashSecs-dt);
         if(_site==null&&!_busy)
         {
             static int K(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b)?1:0;

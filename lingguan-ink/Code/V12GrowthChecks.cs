@@ -11,6 +11,37 @@ public static class V12GrowthChecks
 
     public static void Run()
     {
+        var strict=new V12GrowthRun(641);strict.RecordLevel(2);strict.SetSafe(true);
+        Need(strict.OpenRewards(new[]{ new V12GrowthPick(13,999),new V12GrowthPick(99,999) }),
+            "fallback offer not available after rejecting unknown IDs");
+        Need(strict.Offer!.Rows.All(id=>id is V12GrowthRun.Sand or V12GrowthRun.Tonic or V12GrowthRun.Intent),
+            "unknown future catalog IDs were exposed as actual choices");
+        var savedStrict=strict.Capture();
+        bool Rejects(V12GrowthState state)
+        {try {V12GrowthRun.Restore(state);return false;} catch(System.IO.InvalidDataException){return true;}}
+        Need(Rejects(savedStrict with {Offer=savedStrict.Offer! with {Rows=[13,14,15]}}),
+            "a fake reward hand supersedes a recoverable mirror");
+        Need(Rejects(savedStrict with {Excluded=[99]}),"unknown excluded card survived restore");
+        Need(Rejects(savedStrict with {Offer=savedStrict.Offer! with {Major=true}}),
+            "checkpoint accepted a breakthrough without real earned levels or witnesses");
+        var runSim=new CombatSimulation();
+        var book=runSim.World.Manual;book.BeginCards(SwordSchool.Thunder);
+        Need(V12BuildBook.Acquire(book,6),"fixture could not learn cross-school card");
+        V12GrowthRun? reserved=null;
+        for(int seed=0; seed<200 && reserved==null; seed++)
+        {
+            var test=new V12GrowthRun(seed);
+            test.RecordLevel(2);test.SetSafe(true);test.OpenRewards(V12GrowthService.Catalog(book));
+            if(test.Offer!.Rows.Contains(11))reserved=test;
+        }
+        Need(reserved!=null,"no legitimate active-school surprise appeared");
+        var frozen=reserved!;
+        frozen.Close();
+        Need(book.MoveCard(6,null) && !book.CanAcquire(11),"normal live eligibility should not treat reserve as equipped");
+        var loaded=V12GrowthRun.Restore(frozen.Capture());loaded.SetSafe(true);
+        Need(loaded.OpenRewards(V12GrowthService.Catalog(book)) && loaded.Offer!.Rows.Contains(11) &&
+             V12GrowthService.OfferBlockReason(book,11)=="" && V12GrowthService.Choose(loaded,runSim,11) && book.RankOf(11)==1,
+             "legitimately displayed surprise cannot be claimed after safe reload and slot-only rearrangement");
         var g = new V12GrowthRun(935);
         var pool = Enumerable.Range(0, 10).Select(i => new V12GrowthPick(i, i==2 ? 10:1, i==9)).ToArray();
         bool attempted = false;

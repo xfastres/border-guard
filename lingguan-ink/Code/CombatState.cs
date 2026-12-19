@@ -262,6 +262,7 @@ public sealed class EnemyState
     public float HitFlashTimer;
     public float StaggerTimer;
     public float BurnTimer;
+    public bool V12BurnAutomatic; // Provenance of the currently applied burn.
     public float BurnTickTimer;
     public bool ThunderMarked;
     public float WalkPhase;

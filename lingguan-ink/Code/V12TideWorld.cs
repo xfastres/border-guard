@@ -14,16 +14,15 @@ public sealed partial class CombatSimulation
     internal Vector2? V12TideBeacon {get;private set;}
     private EnemyState? _v12Objective;
     private float _v12Armor;
+    private string _v12HudPrefix="",_v12HudRest="",_v12HudText="";
+    private (int Amount,bool Marked,string Hint)? _v12HudKey;
     internal bool V12TideActive=>V12TideWave>0;
     internal int V12TideWave=>_v12Plan.Wave;
     internal int V12TideRegion=>_v12Plan.Region;
     internal int V12TideBudget {get;private set;}
     internal int V12TidePending=>_v12March.Count;
     internal int V12TideWaveTicks {get;private set;}
-    internal int V12TideCombatTicks=>_v12TotalTicks;
     internal int V12TideWaveKills=>Math.Max(0,World.KillCount-_v12StartKills);
-    internal int V12TideBorn=>_v12Born;
-    internal int V12TideRetreated=>_v12Retreated;
     internal int V12TideObjectiveId=>_v12Objective?.Id??0;
     internal bool V12TideSafe {get;private set;}
     internal bool V12TideCanChallenge=>V12TideSafe && V12TideWave>=4 && V12TideWave<V12TideWaves-1 && !World.GameOver && !World.Victory;
@@ -33,20 +32,44 @@ public sealed partial class CombatSimulation
         get
         {
             if(!V12TideActive)return "";
-            string realm=V12TideRegion>0?$"第{V12TideRegion}境 · ":"";
-            if(V12TideSafe && V12TideWave<V12TideWaves) return realm+$"第{V12TideWave}潮已破 · 下潮 {new V12TidePlan(V12TideWave+1,_v12Plan.Seed,V12TideRegion).Name}";
-            string aim=_v12Plan.Kind switch {V12TideKind.Banner => _v12Objective==null?"找出墨旗统领":"斩旗 · 护卫可不杀",
-                V12TideKind.General=> _v12Armor>0?$"可击穿阵衣 {_v12Armor:0}":"击溃墨渊镇关将",
-                _=> $"歼敌 {V12TideWaveKills}/{V12TideBudget}"};
-            if(_v12Group==_v12Plan.Groups && _v12March.Count==0 && _v12Plan.Kind==V12TideKind.Hunt && V12TideBudget-V12TideWaveKills is >0 and <=4)
+            if(V12TideSafe && V12TideWave<V12TideWaves)return _v12HudRest;
+
+            V12TideKind kind=_v12Plan.Kind;
+            int amount=kind==V12TideKind.Hunt?V12TideWaveKills:
+                kind==V12TideKind.General && _v12Armor>0?(int)MathF.Round(_v12Armor):-1;
+            bool marked=kind==V12TideKind.Banner && _v12Objective!=null;
+            string hint="";
+            if(kind==V12TideKind.Hunt && _v12Group==_v12Plan.Groups &&
+                _v12March.Count==0 && V12TideBudget-amount is >0 and <=4)
             {
                 EnemyState? last=null;float best=float.MaxValue;
-                foreach(var e in World.Enemies) if(!e.Dead) {var dist=e.Pos.DistanceSquaredTo(World.Hero.Pos);if(dist<best){best=dist;last=e;}}
-                if(last!=null && best>280*280)aim+=" · 残敌 "+JourneyCompass(last.Pos-World.Hero.Pos);
+                foreach(var e in World.Enemies)if(!e.Dead)
+                {
+                    float dist=e.Pos.DistanceSquaredTo(World.Hero.Pos);
+                    if(dist<best){best=dist;last=e;}
+                }
+                if(last!=null && best>280*280)hint=JourneyCompass(last.Pos-World.Hero.Pos);
             }
             if(V12TideBeacon is Vector2 beacon && !_v12Rallied && !_v12StandardPromised)
-                aim+=World.Hero.Pos.DistanceSquaredTo(beacon)<=100*100 ? " · F 鸣烽诱旗" : " · 烽台 "+JourneyCompass(beacon-World.Hero.Pos);
-            return realm+$"第{V12TideWave}/{V12TideWaves}潮 · {_v12Plan.Name} · {aim}";
+            {
+                var delta=beacon-World.Hero.Pos;
+                hint=delta.LengthSquared()<=100*100?"F":JourneyCompass(delta);
+            }
+
+            // Values/compass are sampled every frame; never time-gate a changed prompt.
+            // Only allocate the label if its actual observable state changes.
+            var state=(amount,marked,hint);
+            if(_v12HudKey is { } previous && previous==state)return _v12HudText;
+            _v12HudKey=state;
+            string aim=kind switch
+            {
+                V12TideKind.Banner=>marked?"斩旗 · 护卫可不杀":"找出墨旗统领",
+                V12TideKind.General=>amount>=0?$"可击穿阵衣 {amount}":"击溃墨渊镇关将",
+                _=>$"歼敌 {amount}/{V12TideBudget}"
+            };
+            string suffix=hint.Length==0?"":
+                kind==V12TideKind.Hunt?" · 残敌 "+hint:hint=="F"?" · F 鸣烽诱旗":" · 烽台 "+hint;
+            return _v12HudText=_v12HudPrefix+aim+suffix;
         }
     }
 
@@ -64,6 +87,10 @@ public sealed partial class CombatSimulation
     private void V12TideOpen(int seed,int wave,int region)
     {
         _v12Plan=new(wave,seed,region); V12TideBudget=_v12Plan.Total;
+        string realm=region>0?$"第{region}境 · ":"";
+        _v12HudPrefix=$"{realm}第{wave}/{V12TideWaves}潮 · {_v12Plan.Name} · ";
+        _v12HudRest=wave<V12TideWaves?$"{realm}第{wave}潮已破 · 下潮 {new V12TidePlan(wave+1,seed,region).Name}":"";
+        _v12HudKey=null;
         // Combat rolls advance on hits as before, but restart at a deterministic wave
         // boundary. Drafts and the order plan never consume this stream.
         uint waveKey=unchecked((uint)seed*2654435761u ^ (uint)wave*2246822519u ^ (uint)region*0x85EBCA6Bu ^ 0xA4C3812Du);
@@ -172,6 +199,7 @@ public sealed partial class CombatSimulation
         // ordinary composition after the opening front: heavy-unit orb value is much
         // higher and turning every later squad into brutes would undo growth cadence.
         var baselineShape=region==0?order.Shape:new V12TidePlan(V12TideWave,_v12Plan.Seed).Order(order.Group).Shape;
+        Vector2? leaderGate=null;
         for(int i=0;i<order.Amount;i++)
         {
             bool column=order.Shape is V12Formation.Wedge or V12Formation.Spearhead;
@@ -193,6 +221,7 @@ public sealed partial class CombatSimulation
                 gate+dir*(Math.Abs(lateral)*.48f+Math.Max(0,rank-7)*9f)+dir.Orthogonal()*lateral;
             bool general=order.General && i==order.Amount/2;
             bool captain=order.Standard && i==order.Amount/2;
+            if(general || captain)leaderGate=gate;
             bool pursuit=region>0 && V12TideWave==1 && (i+order.Group*2)%(7-region)==0;
             bool screen=region>=2 && V12TideWave<=2 && order.Group==1 && i==2;
             int stagger=order.Shape switch {V12Formation.Crosswind=>lane*36+rank*3,V12Formation.Spearhead=>rank/3*14, V12Formation.Pincers=>lane*18+rank*3,_=>i*3};
@@ -201,8 +230,8 @@ public sealed partial class CombatSimulation
                 (pursuit || (V12TideWave>=2 && (i+order.Group)%5==0))?EnemyKind.Charger:EnemyKind.Wisp;
             _v12March.Add(new(V12TideWaveTicks+warn+(order.General?0:stagger),V12TideWaveTicks,gate,body,kind,captain,general));
         }
-        if(order.General || order.Standard)
-        {AddCallout(_v12March[0].Gate,order.General?"阵鼓三声 · 将至":"墨旗立 · 统领将至",new Color(.92f,.68f,.39f),1.1f);World.EmitAudio("boss");}
+        if(leaderGate is Vector2 objectiveGate)
+        {AddCallout(objectiveGate,order.General?"阵鼓三声 · 将至":"墨旗立 · 统领将至",new Color(.92f,.68f,.39f),1.1f);World.EmitAudio("boss");}
         else if(first)World.EmitAudio("chime");
     }
 
@@ -248,7 +277,6 @@ public sealed partial class CombatSimulation
         bool clear=_v12Plan.Kind switch {
             V12TideKind.Hunt=>_v12Group==_v12Plan.Groups && _v12March.Count==0 &&
                 _v12Born==V12TideBudget && V12TideWaveKills>=V12TideBudget && CountJourneyAlive()==0,
-            V12TideKind.General=>_v12Objective is {Dead:true},
             _=>_v12Objective is {Dead:true}
         };
         if(!clear)return false;

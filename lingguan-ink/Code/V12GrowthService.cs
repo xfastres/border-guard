@@ -9,8 +9,11 @@ public static class V12GrowthService
 {
     public static IEnumerable<V12GrowthPick> Catalog(SwordManual manual)
     {
-        for(int id=0;id<InkCards.RewardCount;id++) if(manual.CanAcquire(id))
-            yield return new(id,V12BuildBook.Priority(manual,id),InkCards.IsSurprise(id));
+        for(int id=0;id<InkCards.RewardCount;id++)
+        {
+            int priority=V12BuildBook.Priority(manual,id);
+            if(priority>=0)yield return new(id,priority,InkCards.IsSurprise(id));
+        }
     }
     public static bool Choose(V12GrowthRun run,CombatSimulation sim,int id) =>
         run.Choose(id, reward => {
@@ -20,9 +23,24 @@ public static class V12GrowthService
                 case V12GrowthRun.Sand: return true;
                 case V12GrowthRun.Tonic: hero.Hp=Math.Min(hero.MaxHp,hero.Hp+30f);return true;
                 case V12GrowthRun.Intent:hero.Intent=Math.Min(hero.MaxIntent,hero.Intent+35f);return true;
-                default:return V12BuildBook.Acquire(sim.World.Manual,reward);
+                default:return V12BuildBook.AcquireOffered(sim.World.Manual,reward);
             }
         });
+    internal static string OfferBlockReason(SwordManual manual,int id)
+    {
+        if (id is V12GrowthRun.Sand or V12GrowthRun.Tonic or V12GrowthRun.Intent ||
+            V12BuildBook.CanAcquireOffered(manual,id)) return "";
+        if (InkCards.IsCard(id) && manual.RankOf(id)>=InkCards.MaxRank) return "已达三重，无需重复领取。";
+        if (InkCards.IsSurprise(id) && manual.RankOf(id)>0) return "本局已领悟这条剑理。";
+        return id switch
+        {
+            9=>"需要持有回锋与鸣雷剑诀。",
+            10=>"需要持有回锋与燃灯剑诀。",
+            11=>"需要持有鸣雷与燃灯剑诀。",
+            12=>"至少完成一次剑诀进化后才能领悟逆脉血契。",
+            _=>"当前不能领取，此次机会仍保留。"
+        };
+    }
     public static bool Breathe(V12GrowthRun run,HeroState hero)
     {
         if (hero.Hp >= hero.MaxHp && hero.Intent >= hero.MaxIntent) return false;

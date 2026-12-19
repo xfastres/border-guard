@@ -21,12 +21,15 @@ public sealed partial class CombatSimulation
     private bool _v12RecallHeld;
     private InputFrame _v12BufferedInput, _v12RenderEdges;
     private int _v12DeathProcDepth;
+    private readonly System.Collections.Generic.List<Vector2> _rejoinScratch = new();
+    private float _v12DeferredXp;
 
     internal void V12Configure(V12SessionClock clock, int seed)
     {
         Reset();
         V12Enabled = true;
         V12Clock = clock;
+        _v12DeferredXp = 0;
         AutoSlash = false;
         ClearJourney();
         World.Rng = new Random(seed);
@@ -141,6 +144,47 @@ public sealed partial class CombatSimulation
         GD.Print("V12 GEOMETRY / BLOOM PASS | charge 360/367, fan -4/863, 2/34 kills with one bloom, both FX modes");
     }
 
+    internal static void V12VerifyAuditCorrections()
+    {
+        var sim=new CombatSimulation();
+        var clock=new V12SessionClock();
+        sim.V12Configure(clock,31); clock.Begin();
+        sim.V12LevelCost=_=>26;
+        for(int i=0;i<160;i++)
+            sim.KillEnemy(new EnemyState { Id=i+1,Kind=EnemyKind.Wisp }, SwordSchool.ReturnEdge, Vector2.Right, false);
+        if(sim.World.XpOrbs.Count>151) throw new InvalidOperationException("orb presentation oversubscribed");
+        sim.V12CollectRemainingXp();
+        var h=sim.World.Hero;
+        if(Math.Abs(h.Xp+(h.Level-1)*26-416)>.005f)
+            throw new InvalidOperationException("visual orb cap still lost earned XP");
+
+        var remote=new CombatSimulation();
+        remote.V12Configure(new V12SessionClock(),31);
+        remote.World.Hero.Pos=new(385,0);
+        var boss=new EnemyState { Id=1,Kind=EnemyKind.Boss,Radius=48,Hp=1650,MaxHp=1650,Speed=142 };
+        remote.World.Enemies.Add(boss);
+        for(int i=0;i<36;i++)
+        {
+            boss.TelegraphTimer=0; boss.AttackCooldown=0; boss.Vel=Vector2.Zero; boss.Pos=Vector2.Zero;
+            remote.UpdateEnemies(1f/60);
+            if (boss.BossPattern!=2 || boss.TelegraphTimer<=0)
+                throw new InvalidOperationException("out-of-reach boss selected a futile melee windup");
+        }
+
+        var periodic=new CombatSimulation();
+        periodic.V12Configure(new V12SessionClock(),31);
+        periodic.World.Hero.CritChance=0;
+        var target = new EnemyState { Id=1, Kind=EnemyKind.Wisp, Hp=500, MaxHp=500, Pos=new(400,0) };
+        periodic.World.Enemies.Add(target);
+        periodic.DamageEnemy(target,1,Vector2.Zero,0,LanternOnly,false,false,automatic:true);
+        target.BurnTickTimer=.001f;
+        periodic.UpdateEnemies(1f/60);
+        if (periodic.Meter.Damage[(int)HitSource.Burn]<=0 ||
+            periodic.Meter.AutoDamage[(int)HitSource.Burn]!=periodic.Meter.Damage[(int)HitSource.Burn])
+            throw new InvalidOperationException("automatic burn lost its true provenance");
+        GD.Print("V12 AUDIT CHECKS PASS | ward range, paid 416/416 XP across visual cap, burn attribution");
+    }
+
     internal void V12CanonicalSafeMotion()
     {
         var h = World.Hero;
@@ -175,18 +219,25 @@ public sealed partial class CombatSimulation
     {
         // Edges arriving during hitstop survive until the first actionable fixed step.
         var prior = _v12BufferedInput;
+        // At most one recall survives hitstop. A fresh press replaces an unfinished gesture;
+        // an already-qualified full recall is not downgraded by a subsequent tap before release.
+        float frozenRecall = prior.RecallHeldDuringHitstop;
+        float activeRecall = _v12RecallArmed ? _v12RecallAge : 0;
+        bool oldRecallReady = activeRecall + frozenRecall >= FullRecall - .00001f;
+        bool recallNew = next.HeavyPressed && !oldRecallReady;
+        if (next.HeavyPressed && oldRecallReady) frozenRecall = FullRecall;
         _v12BufferedInput = new InputFrame
         {
             Move = next.Move,
             AimDir = next.AimDir,
             AimWorld = next.AimWorld,
             FireAim = prior.FireAim ?? next.FireAim,
-            RecallAim = prior.RecallAim ?? next.RecallAim,
+            RecallAim = recallNew ? next.RecallAim : prior.RecallAim ?? next.RecallAim,
             SteerAim = prior.SteerAim ?? next.SteerAim,
             DashAim = prior.DashAim ?? next.DashAim,
             DashMove = prior.DashMove ?? next.DashMove,
             BurstAim = prior.BurstAim ?? next.BurstAim,
-            RecallHeldDuringHitstop = prior.RecallHeldDuringHitstop + (next.RecallHeld ? frozenDt : 0),
+            RecallHeldDuringHitstop = (recallNew ? 0 : frozenRecall) + (next.RecallHeld ? frozenDt : 0),
             LightHeld = next.LightHeld,
             LightPressed = prior.LightPressed || next.LightPressed,
             HeavyPressed = prior.HeavyPressed || next.HeavyPressed,

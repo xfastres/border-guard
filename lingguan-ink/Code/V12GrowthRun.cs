@@ -41,7 +41,7 @@ public sealed class V12GrowthRun
     public int Shards {get;private set;}
     public int Misses {get;private set;}
     public int ExclusionsRemaining => 2 - _excluded.Count;
-    public int WitnessCount => _witnesses.Count;
+    internal bool HasBankedOffer => _offer!=null;
     public V12GrowthOffer? Offer => Page==V12GrowthPage.Rewards ? Clone(_offer) : null;
     static V12GrowthOffer? Clone(V12GrowthOffer? offer) => offer==null ? null : offer with {Rows=(int[])offer.Rows.Clone()};
 
@@ -128,10 +128,11 @@ public sealed class V12GrowthRun
     }
     void Finish() {Resolved++;_offer=null;Close();}
 
+    static bool IsCardReward(int id) => InkCards.IsCard(id) || InkCards.IsSurprise(id);
     static bool IsReserve(int id) => id is Sand or Tonic or Intent;
     static int[] Reserves() => [Sand,Tonic,Intent];
     List<V12GrowthPick> Eligible(IEnumerable<V12GrowthPick> source) =>
-        source.Where(x=>x.Id>=0 && x.Id<100 && !_excluded.Contains(x.Id))
+        source.Where(x=>IsCardReward(x.Id) && !_excluded.Contains(x.Id))
         .GroupBy(x=>x.Id).Select(x=>x.First()).OrderBy(x=>x.Id).ToList();
     V12GrowthOffer Roll(IEnumerable<V12GrowthPick> candidates,bool refresh,bool major)
     {
@@ -167,11 +168,14 @@ public sealed class V12GrowthRun
         if(s==null||s.Version!=1||s.Rng==0||s.LevelsGained<0||s.LevelsGained>1_000_000||s.Resolved<0||s.Resolved>(s.LevelsGained+1)/2||
            s.Breakthroughs<0||s.Breakthroughs>3||s.Breakthroughs>s.Resolved||s.Skipped<0||s.Skipped>s.Resolved-s.Breakthroughs||
            s.Shards<0||s.Misses is <0 or >8||s.Excluded==null||s.Excluded.Length>2||s.Excluded.Distinct().Count()!=s.Excluded.Length||
-           s.Excluded.Any(x=>x is <0 or >=100)||s.Witnesses==null||s.Witnesses.Length>24||
+           s.Excluded.Any(x=>!IsCardReward(x))||s.Witnesses==null||s.Witnesses.Length>24||
+           s.Breakthroughs>s.Witnesses.Length||(s.Breakthroughs>0&&s.LevelsGained<MajorAt[s.Breakthroughs-1])||
            s.Witnesses.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>64)||s.Witnesses.Distinct(StringComparer.Ordinal).Count()!=s.Witnesses.Length)
             throw new InvalidDataException("成长安全点无效");
         if(s.Offer is {} o && (s.Resolved==(s.LevelsGained+1)/2||o.Number!=s.Resolved+1||o.Rows==null||o.Rows.Length!=3||
-            o.Rows.Distinct().Count()!=3||o.Rows.Any(x=>x<0 || (x>=100&&!IsReserve(x)) || s.Excluded.Contains(x))))
+            o.Rows.Distinct().Count()!=3||o.Rows.Any(x=>(!IsCardReward(x)&&!IsReserve(x)) || s.Excluded.Contains(x))||
+            (o.Major && (s.Breakthroughs>=MajorAt.Length || s.LevelsGained<MajorAt[s.Breakthroughs] ||
+                         s.Witnesses.Length<=s.Breakthroughs))))
             throw new InvalidDataException("奖励安全点无效");
         var run=new V12GrowthRun(0){_rng=s.Rng,LevelsGained=s.LevelsGained,Resolved=s.Resolved,
             Breakthroughs=s.Breakthroughs,Skipped=s.Skipped,Shards=s.Shards,Misses=s.Misses,_offer=Clone(s.Offer)};

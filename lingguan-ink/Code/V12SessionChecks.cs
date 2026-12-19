@@ -48,7 +48,20 @@ internal static class V12SessionChecks
         for(int i=0;i<5;i++) run.Step(dt,new InputFrame{AimWorld=new(10,10)});
         Check(accepted.Count==2 && accepted[0]==(ActionSlot.Light,left) && accepted[1]==(ActionSlot.Flying,right),
             "distinct J/E edges during hitstop did not preserve their distinct targets");
-        GD.Print("V12 INPUT PIPELINE PASS substep fire aim and separate hitstop J/E");
+        var holdSim = new CombatSimulation();
+        run = V12Run.Begin(holdSim,17,SwordSchool.ReturnEdge,null);
+        run.Step(dt,new InputFrame{LightPressed=true,AimWorld=new(240,0)});
+        Check(holdSim.V12Swords.Pin(0,new(200,0)), "frozen-gesture fixture could not anchor");
+        holdSim.World.HitstopTimer=.6f;
+        for (int hold=0;hold<2;hold++)
+        {
+            for (int i=0;i<15;i++) run.Step(dt,new InputFrame{HeavyPressed=i==0,RecallHeld=true});
+            run.Step(dt,default);
+        }
+        for(int i=0;i<12;i++) run.Step(dt,default);
+        Check(holdSim.V12Swords.Anchored==1,"two short K gestures accumulated into one full recall");
+
+        GD.Print("V12 INPUT PIPELINE PASS substep fire aim, separate hitstop J/E and separate short K gestures");
     }
 
     private static void Check(bool ok, string message)

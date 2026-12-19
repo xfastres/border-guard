@@ -8,9 +8,9 @@ namespace LingguanInk;
 // so scripting an accept key during combat cannot claim a reward. No gameplay clock in UI.
 public partial class V12GrowthHud : Control
 {
-    V12GrowthRun? _growth; CombatSimulation? _sim; Action? _changed;
+    V12GrowthRun? _growth; CombatSimulation? _sim; Action? _changed, _pageChanged;
     HBoxContainer _bar=null!; PanelContainer _window=null!; ColorRect _veil=null!;
-    VBoxContainer _body=null!; Button _open=null!,_book=null!;
+    VBoxContainer _body=null!; Button _open=null!;
     ScrollContainer _scroll=null!; Label _saveWarning=null!; int _renderTicket;
     public Func<string>? SaveIssue {get;set;}
     int _selected=-1; ActionSlot _target=ActionSlot.Light; bool _details;
@@ -27,7 +27,7 @@ public partial class V12GrowthHud : Control
         _bar.OffsetLeft=-235;_bar.OffsetRight=235;_bar.OffsetTop=-88;_bar.OffsetBottom=-44;
         _bar.AddThemeConstantOverride("separation",10);
         _open=MakeButton(_bar,"领取剑诀","OpenRewards",OpenRewards);
-        _book=MakeButton(_bar,"剑谱 [Tab]","OpenBook",OpenBook);
+        MakeButton(_bar,"剑谱 [Tab]","OpenBook",OpenBook);
         _veil=new ColorRect {Name="StudyVeil",Color=new Color(.018f,.03f,.045f,.76f),MouseFilter=MouseFilterEnum.Stop,Visible=false};
         AddChild(_veil);_veil.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _window=new PanelContainer {Name="StudyWindow",MouseFilter=MouseFilterEnum.Stop,Visible=false};
@@ -48,25 +48,36 @@ public partial class V12GrowthHud : Control
         layout.AddChild(_scroll);_body=Column(_scroll,"Contents");_body.AddThemeConstantOverride("separation",12);
         Sync();
     }
-    public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged)
+    public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged,Action? onPageChanged=null)
     {
-        _growth=growth;_sim=sim;_changed=onChanged;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_dirty=true;Sync();
+        _growth=growth;_sim=sim;_changed=onChanged;_pageChanged=onPageChanged;_selected=-1;_target=ActionSlot.Light;_notice="";_details=false;_dirty=true;Sync();
     }
-    void Act(Func<bool> f,string failure="")
+    void Act(Func<bool> f,string failure="",bool persist=true)
     {
         if(_growth==null || _sim==null || !_growth.Safe) return;
-        if(f()) {_notice="";_dirty=true;_changed?.Invoke();}
+        var previous=_growth.Page;
+        if(f())
+        {
+            _notice="";_dirty=true;
+            if(persist) _changed?.Invoke();
+            if(previous!=_growth.Page) _pageChanged?.Invoke();
+        }
         else { _notice=failure;_dirty=true; }
         Sync();
     }
-    void OpenRewards() => Act(()=>_growth!.OpenRewards(V12GrowthService.Catalog(_sim!.World.Manual)),"尚未积下可领的剑诀。");
-    void OpenBook()=>Act(()=>_growth!.OpenBook());
-    void ClosePage()=>Act(()=>{_growth!.Close();return true;});
+    // Opening reveals durable RNG only the first time; temporarily hiding a known
+    // offer or reading the book must not do a synchronous file transaction.
+    void OpenRewards() => Act(()=>_growth!.OpenRewards(V12GrowthService.Catalog(_sim!.World.Manual)),
+        "尚未积下可领的剑诀。",persist:_growth?.HasBankedOffer==false);
+    void OpenBook()=>Act(()=>_growth!.OpenBook(),persist:false);
+    void ClosePage()=>Act(()=>{_growth!.Close();return true;},persist:false);
     void ChooseRow(int i)
     {
         if(_growth?.Offer is not {} offer || (uint)i>=offer.Rows.Length)return;
         int id=offer.Rows[i];
-        Act(()=>V12GrowthService.Choose(_growth,_sim!,id),"当前配置暂不满足此诀；保留选项，调整剑谱后可再领。");
+        string blocked=V12GrowthService.OfferBlockReason(_sim!.World.Manual,id);
+        if(blocked.Length>0){_notice=blocked;_dirty=true;Sync();return;}
+        Act(()=>V12GrowthService.Choose(_growth,_sim,id),"此诀暂无法领取，待领奖励未被消耗。");
     }
     public override void _Input(InputEvent e)
     {
@@ -158,8 +169,10 @@ public partial class V12GrowthHud : Control
                 LabelLine(col,$"{V12GrowthService.SlotName(slot)}　·　{(m.RankOf(id)==0?"新诀":$"{m.RankOf(id)} → {m.RankOf(id)+1} 重")}",15,InkUiTheme.JadeAccent);
                 if(_details) LabelLine(col,V12BuildBook.RuleText(id,slot)+"\n"+V12BuildBook.Links(m,id),15,InkUiTheme.MutedInk);
             }
-            if(InkCards.IsSurprise(id)&&id==12) LabelLine(col,"代价：每次出手至多消耗 2 气血，不致死。",15,InkUiTheme.VermilionRim);
-            var top=MakeButton(col,$"领悟 [{i+1}]","Take"+(i+1),()=>ChooseRow(index));top.CustomMinimumSize=new Vector2(0,38);
+            string blocked=V12GrowthService.OfferBlockReason(m,id);
+            if(blocked.Length>0)LabelLine(col,blocked,15,InkUiTheme.VermilionRim);
+            var top=MakeButton(col,$"领悟 [{i+1}]","Take"+(i+1),()=>ChooseRow(index));
+            top.CustomMinimumSize=new Vector2(0,38);top.Disabled=blocked.Length>0;
             var ban=MakeButton(col,"本局排除","Exclude"+(i+1),()=>Act(()=>g.Banish(V12GrowthService.Catalog(m),id)));
             ban.Disabled=id>=100||g.ExclusionsRemaining==0;
         }

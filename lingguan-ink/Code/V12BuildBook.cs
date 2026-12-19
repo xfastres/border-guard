@@ -9,6 +9,25 @@ public sealed record V12BuildSnapshot(int Version, int[] Ranks, int[][] Slots, i
 
 public sealed partial class SwordManual
 {
+    // Snapshot offers were checked when generated. Removing an equipped card does
+    // not unlearn it or make an already-earned offer vanish. This query is NOT the
+    // catalog prerequisite; it is only for IDs in the active frozen offer.
+    internal bool V12CanClaimFrozenLink(int id)
+    {
+        if(!CardsActive || id is <9 or >11 || RankOf(id)>0) return false;
+        int mask=id switch {9=>3,10=>5,_=>6};
+        int owned=0;
+        for(int i=0;i<InkCards.CardCount;i++) if(_ranks[i]>0) owned|=1<<(i/3);
+        return (owned&mask)==mask;
+    }
+
+    internal bool V12ClaimFrozenLink(int id)
+    {
+        if(!V12CanClaimFrozenLink(id)) return false;
+        _ranks[id]=1;
+        return true;
+    }
+
     public V12BuildSnapshot V12CaptureBuild() => new(1, Array.ConvertAll(_ranks, v => (int)v),
         Array.ConvertAll(_equipped, v=>v.ToArray()), _lastSchool, (int[])_usedLinks.Clone(), CardBursts);
 
@@ -59,9 +78,17 @@ public static class V12BuildBook
         return true;
     }
 
+    internal static bool CanAcquireOffered(SwordManual manual,int id) =>
+        manual.CanAcquire(id) || manual.V12CanClaimFrozenLink(id);
+
+    // Only call after V12GrowthRun.Choose has verified the current displayed ID.
+    internal static bool AcquireOffered(SwordManual manual,int id) =>
+        Acquire(manual,id) || manual.V12ClaimFrozenLink(id);
+
     static bool HasRole(SwordManual m, ActionSlot slot, int role,int minRank=1)
     {
-        foreach (var id in m.EquippedCards(slot)) if (id%3==role && m.RankOf(id)>=minRank) return true;
+        var cards=m.EquippedCards(slot);
+        for(int i=0;i<cards.Count;i++) if(cards[i]%3==role && m.RankOf(cards[i])>=minRank) return true;
         return false;
     }
     static bool OwnsRole(SwordManual m,int role)
@@ -116,8 +143,8 @@ public static class V12BuildBook
     {
         if (!InkCards.IsCard(id)) return Verb(id);
         string badge=(id%3) switch {0=>"起式 → 发剑",1=>"二重追诀 → 御剑",_=>"守诀 → 收剑"};
-        return badge+"；异派相邻可续接；上招1.2秒内的近处命中也能接。三重再触发，持有"+
-            InkCards.Name(InkCards.Partner(id))+"则续击邻敌。";
+        return badge+"；命中槽的异派相邻可续接，前招1.2秒内近处命中也可接。命中槽三重追加一击，身法三重只强化布阵；持有"+
+            InkCards.Name(InkCards.Partner(id))+"后，命中可续击邻敌，身法会多布一处。";
     }
 
     internal static int LinkIndex(SwordSchool a,SwordSchool b) => a==b ? -1 :

@@ -8,7 +8,6 @@ public partial class V12SwordLayer : Node2D
     private readonly Vector2[] _quad=new Vector2[4];
     public CombatSimulation? Sim { get; set; }
     private static readonly Color Silver=new(.89f,.99f,.97f), Jade=new(.19f,.70f,.64f), Gold=new(1,.73f,.29f);
-    public override void _Process(double dt) => QueueRedraw();
     public override void _Draw()
     {
         if(Sim is not {} sim || !Visible) return;
