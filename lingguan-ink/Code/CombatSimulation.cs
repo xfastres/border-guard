@@ -722,7 +722,7 @@ public sealed partial class CombatSimulation
             arcSpan,
             radius + 14f,
             damage,
-            isFinisher ? 460f : 240f,
+            isFinisher ? 440f : (automatic ? 115f : 185f),
             schools,
             out int kills,
             automatic: automatic);
@@ -1195,7 +1195,7 @@ public sealed partial class CombatSimulation
         bool meaty = !tick && (isCrit || source == HitSource.Heavy || knockback.Length() >= 360f);
         float kbResist = e.Kind == EnemyKind.Boss ? 0.08f : (e.Kind == EnemyKind.Brute ? 0.28f : 1.0f);
         e.KnockbackVel += knockback * kbResist;
-        e.StaggerTimer = Mathf.Max(e.StaggerTimer, e.Kind == EnemyKind.Boss ? 0.0f : (e.Kind == EnemyKind.Brute ? 0.05f : 0.14f));
+        e.StaggerTimer = Mathf.Max(e.StaggerTimer, e.Kind == EnemyKind.Boss ? 0.0f : (e.Kind == EnemyKind.Brute ? 0.04f : 0.09f));
 
         if (!tick)
         {
@@ -1379,7 +1379,7 @@ public sealed partial class CombatSimulation
 
         // Drop magnetized Spirit XP Orbs!
         int orbCount = e.Kind == EnemyKind.Boss ? 14 : (e.Kind == EnemyKind.Brute ? 5 : (e.Kind == EnemyKind.Charger ? 2 : 1));
-        float orbVal = e.Kind == EnemyKind.Brute ? 6.5f : 4.2f;
+        float orbVal = e.Kind == EnemyKind.Brute ? 4.8f : 2.6f;
         for (int o = 0; o < orbCount; o++)
         {
             if (World.XpOrbs.Count > 150) break;
@@ -1494,7 +1494,9 @@ public sealed partial class CombatSimulation
 
     private void TriggerChainLightning(EnemyState source, int jumps, float dmg)
     {
-        var visited = new HashSet<int> { source.Id };
+        Span<int> visited = stackalloc int[jumps + 1];
+        int visitedCount = 1;
+        visited[0] = source.Id;
         Vector2 from = source.Pos;
         for (int j = 0; j < jumps; j++)
         {
@@ -1503,7 +1505,11 @@ public sealed partial class CombatSimulation
             for (int i = 0; i < World.Enemies.Count; i++)
             {
                 var cand = World.Enemies[i];
-                if (cand.Dead || visited.Contains(cand.Id)) continue;
+                if (cand.Dead) continue;
+                bool seen = false;
+                for (int v = 0; v < visitedCount; v++)
+                    if (visited[v] == cand.Id) { seen = true; break; }
+                if (seen) continue;
                 float dSq = cand.Pos.DistanceSquaredTo(from);
                 if (dSq < bestDistSq)
                 {
@@ -1512,7 +1518,7 @@ public sealed partial class CombatSimulation
                 }
             }
             if (best == null) break;
-            visited.Add(best.Id);
+            visited[visitedCount++] = best.Id;
             SpawnLightningBolt(from, best.Pos, 4.2f, SwordManual.SchoolPrimary(SwordSchool.Thunder));
             DamageEnemy(best, dmg, (best.Pos - from).Normalized() * 120f, (best.Pos - from).Angle(), ThunderOnly, grantIntent: false, triggerChain: false, source: HitSource.Chain);
             from = best.Pos;
@@ -1969,6 +1975,10 @@ public sealed partial class CombatSimulation
 
     private EnemyState CreateEnemy(EnemyKind kind, Vector2 pos)
     {
+        int tier = Journey?.Tier ?? 0;
+        float hpScale = 1f + tier * 0.45f;
+        float spdScale = 1f + tier * 0.08f;
+        float cdScale = Mathf.Max(0.72f, 1f - tier * 0.08f);
         return kind switch
         {
             EnemyKind.Charger => new EnemyState
@@ -1976,11 +1986,11 @@ public sealed partial class CombatSimulation
                 Id = World.NextEnemyId++,
                 Kind = EnemyKind.Charger,
                 Pos = pos,
-                Hp = 68f,
-                MaxHp = 68f,
+                Hp = 78f * hpScale,
+                MaxHp = 78f * hpScale,
                 Radius = 21f,
-                Speed = 195f,
-                AttackCooldown = 1.4f,
+                Speed = 215f * spdScale,
+                AttackCooldown = 1.15f * cdScale,
                 WalkPhase = (float)(_fx.NextDouble() * 6.28)
             },
             EnemyKind.Brute => new EnemyState
@@ -1988,11 +1998,11 @@ public sealed partial class CombatSimulation
                 Id = World.NextEnemyId++,
                 Kind = EnemyKind.Brute,
                 Pos = pos,
-                Hp = 240f,
-                MaxHp = 240f,
+                Hp = 280f * hpScale,
+                MaxHp = 280f * hpScale,
                 Radius = 35f,
-                Speed = 112f,
-                AttackCooldown = 1.8f,
+                Speed = 124f * spdScale,
+                AttackCooldown = 1.45f * cdScale,
                 WalkPhase = (float)(_fx.NextDouble() * 6.28)
             },
             _ => new EnemyState
@@ -2000,11 +2010,11 @@ public sealed partial class CombatSimulation
                 Id = World.NextEnemyId++,
                 Kind = EnemyKind.Wisp,
                 Pos = pos,
-                Hp = 38f,
-                MaxHp = 38f,
+                Hp = 42f * hpScale,
+                MaxHp = 42f * hpScale,
                 Radius = 17f,
-                Speed = 152f + (float)(World.Rng.NextDouble() * 34.0),
-                AttackCooldown = 0.8f,
+                Speed = (168f + (float)(World.Rng.NextDouble() * 36.0)) * spdScale,
+                AttackCooldown = 0.70f * cdScale,
                 WalkPhase = (float)(_fx.NextDouble() * 6.28)
             }
         };
@@ -2063,7 +2073,7 @@ public sealed partial class CombatSimulation
                 float spd = e.Kind == EnemyKind.Boss ? 820f : 680f;
                 e.Vel = e.ChargeDir * spd;
                 if (CounterableCircle(e.Pos, e.Radius + 22f))
-                    DamageHero(e.Kind == EnemyKind.Boss ? 22f : 14f, e.ChargeDir * 300f);
+                    DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f);
             }
             else if (e.StaggerTimer <= 0f && e.StandOff)
             {
@@ -2131,8 +2141,8 @@ public sealed partial class CombatSimulation
 
                     if (e.Kind == EnemyKind.Wisp && dist <= e.Radius + 18f && e.AttackCooldown <= 0f)
                     {
-                        e.AttackCooldown = 0.95f;
-                        DamageHero(8f, dir * 180f);
+                        e.AttackCooldown = 0.78f;
+                        DamageHero(13f, dir * 180f);
                     }
                 }
             }
@@ -2174,7 +2184,7 @@ public sealed partial class CombatSimulation
                 Width = 6f
             });
             if (CounterableCircle(e.Pos, 128f))
-                DamageHero(20f, (hero.Pos - e.Pos).Normalized() * 340f);
+                DamageHero(34f, (hero.Pos - e.Pos).Normalized() * 340f);
         }
         else if (e.Kind == EnemyKind.Boss)
         {
@@ -2205,7 +2215,7 @@ public sealed partial class CombatSimulation
                     Width = 8f
                 });
                 if (CounterableCircle(e.Pos, 195f))
-                    DamageHero(24f, (hero.Pos - e.Pos).Normalized() * 420f);
+                    DamageHero(34f, (hero.Pos - e.Pos).Normalized() * 420f);
             }
             else
             {
@@ -2259,7 +2269,7 @@ public sealed partial class CombatSimulation
         World.Counter.ReadyUntil = -1;
         Meter.Taken += Mathf.Min(h.Hp, amount);
         h.Hp = Mathf.Max(0f, h.Hp - amount);
-        h.InvulnTimer = 0.55f;
+        h.InvulnTimer = 0.40f;
         h.HurtFlashTimer = 0.20f;
         h.LungeTimer = 0.08f;
         h.LungeVel = push;

@@ -40,11 +40,11 @@ public sealed class InkJourney
     }
     public int Cap => Phase switch
     {
-        JourneyPhase.Boss => 16, JourneyPhase.Breath => 12 + 4 * Tier,
-        JourneyPhase.Ebb => 20 + 8 * Tier, JourneyPhase.Crest => 42 + 20 * Tier,
-        _ => 30 + 16 * Tier
+        JourneyPhase.Boss => 20, JourneyPhase.Breath => 16 + 5 * Tier,
+        JourneyPhase.Ebb => 26 + 10 * Tier, JourneyPhase.Crest => 64 + 28 * Tier,
+        _ => 44 + 22 * Tier
     };
-    public int EliteCap => !BossBegun && Seconds >= 90 ? 1 + Tier : 0;
+    public int EliteCap => !BossBegun && Seconds >= 45 ? 1 + Tier : 0;
     public InkJourney(int seed) => Seed = seed;
     public void AdvanceClock() => Ticks++;
     public bool EarlyEligible(int kills) => !BossBegun && !_requested && Ticks >= EarlyTicks && Ticks < FinaleTicks && kills >= EarlyKills;
@@ -69,25 +69,23 @@ public sealed class InkJourney
         uint dice = Mix((uint)Seed ^ unchecked((uint)beat * 0x85ebca6bu));
         var phase=Phase;
         int gapTicks = phase switch {
-            JourneyPhase.Boss => 8*Hz, JourneyPhase.Crest => 65, JourneyPhase.Ebb => 155,
-            JourneyPhase.Breath => 90, _ => Seconds<30 ? 105 : 79 };
+            JourneyPhase.Boss => 7*Hz, JourneyPhase.Crest => 52, JourneyPhase.Ebb => 135,
+            JourneyPhase.Breath => 85, _ => Seconds<25 ? 88 : 64 };
         // Small deterministic syncopation; no RNG streams shared with rewards, drops or crits.
         _next = Ticks + gapTicks + (int)(dice % 11u);
         int wanted = phase switch {
-            JourneyPhase.Boss => 2, JourneyPhase.Crest => 8 + 2 * Tier,
-            JourneyPhase.Ebb => 2 + Tier, JourneyPhase.Breath => 0, _ => 4 + Tier };
-        // A notated crest accent creates a crowd rather than a perpetual trickle.
-        // No more than one beat in four; the rest of the time budget stays unchanged.
-        if(phase==JourneyPhase.Crest && Seconds>=90 && beat%4==0)wanted+=8+3*Tier;
-        // Near bodies, blocked escape headings and recent injury throttle *existing beats*.
-        // There is no arrival budget indexed by kills and spent beats never become debt.
-        if (load.Hurt || load.Near >= 7 || load.OccupiedExits >= 5) wanted /= 2;
-        if (load.Near >= 18 || (load.OccupiedExits >= 7 && load.Hurt)) wanted = 0;
+            JourneyPhase.Boss => 3, JourneyPhase.Crest => 12 + 3 * Tier,
+            JourneyPhase.Ebb => 3 + Tier, JourneyPhase.Breath => 0, _ => 6 + 2 * Tier };
+        // A notated crest accent creates a genuine surround pressure wave rather than a trickle.
+        if(phase==JourneyPhase.Crest && Seconds>=45 && beat%3==0)wanted+=10+4*Tier;
+        // Only throttle when encirclement is genuinely heavy; never suffocate ordinary waves.
+        if (load.Near >= 16 || (load.OccupiedExits >= 6 && load.Hurt)) wanted /= 2;
+        if (load.Near >= 30 || (load.OccupiedExits >= 8 && load.Hurt)) wanted = 0;
         int count = Math.Clamp(wanted, 0, Math.Max(0, Cap - Math.Max(0,load.Alive)));
         bool elite = EliteCap>0 && count>=3 && phase!=JourneyPhase.Ebb &&
-            (phase==JourneyPhase.Crest ? beat % (4-Math.Min(2,Tier))==0 : beat % 8==0);
-        int chargers = phase==JourneyPhase.Boss || Seconds<36 ? 0 :
-            Math.Min(count-(elite ? 1:0), phase==JourneyPhase.Crest ? 2+Tier : Tier>0?2:1);
+            (phase==JourneyPhase.Crest ? beat % (3-Math.Min(1,Tier))==0 : beat % 6==0);
+        int chargers = phase==JourneyPhase.Boss || Seconds<15 ? 0 :
+            Math.Min(count-(elite ? 1:0), phase==JourneyPhase.Crest ? 3+Tier : 1+Tier);
         return count==0 ? new(JourneyDecisionKind.Wait,beat) :
             new(JourneyDecisionKind.Pack,beat,count,chargers,elite,(int)((dice>>8)%360u));
     }

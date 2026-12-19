@@ -114,7 +114,7 @@ internal static class InkUltimateDashChecks
         float afterDash = -1f;
         if (presses == Presses.HurtThenDash)
         {
-            Need(taken == 12f && Math.Abs(h.InvulnTimer - .55f) < .001f, "hurt timer was not earned by the lane");
+            Need(taken == 12f && Math.Abs(h.InvulnTimer - .40f) < .001f, "hurt timer was not earned by the lane");
             Dash(Key.D);
             IsolatedStep();
             afterDash = h.InvulnTimer;
@@ -152,7 +152,7 @@ internal static class InkUltimateDashChecks
         Need(Protected(qFirst, q.BeforeImpact) && Protected(dashFirst, q.BeforeImpact) &&
             Protected(qThen, q.BeforeImpact) && Protected(dashThen, q.BeforeImpact + (float)Tick),
             "dash shortened active ultimate immunity before the same inside-lane impact");
-        Need(Math.Abs(hurt.AfterDash - (.55f - (float)Tick)) < .002f, "dash shortened an existing hurt immunity");
+        Need(Math.Abs(hurt.AfterDash - (.40f - (float)Tick)) < .002f, "dash shortened an existing hurt immunity");
         GD.Print("INK Q DASH PASS earned intent; real keys both orders; lane/exit; never shortens Q or hurt immunity");
     }
 }

@@ -12,6 +12,7 @@ public partial class InkActorRenderer : Node2D
     private static readonly Comparison<EnemyState> ByDepth = (a, b) => a.Pos.Y.CompareTo(b.Pos.Y);
     private readonly Rect2[] _numberBounds = new Rect2[12];
     private Font _calloutFont = null!;
+    private ImageTexture? _dotTex;
 
     public void Bind(CombatWorld world) => _world = world;
 
@@ -22,20 +23,52 @@ public partial class InkActorRenderer : Node2D
         sf.FontNames = new[] { "KaiTi", "STKaiti", "FangSong", "Microsoft YaHei UI", "SimHei", "Noto Serif CJK SC" };
         sf.FontWeight = 700;
         _calloutFont = sf;
+        _dotTex = BakeDotTexture(16);
+    }
+
+    private static ImageTexture BakeDotTexture(int sz)
+    {
+        var rgba = new byte[sz * sz * 4];
+        float half = (sz - 1) * 0.5f;
+        for (int y = 0; y < sz; y++)
+        for (int x = 0; x < sz; x++)
+        {
+            float dx = (x - half) / half;
+            float dy = (y - half) / half;
+            float r = Mathf.Sqrt(dx * dx + dy * dy);
+            float a = r >= 1f ? 0f : Mathf.SmoothStep(1f, 0.75f, r);
+            int idx = (y * sz + x) * 4;
+            rgba[idx] = 255;
+            rgba[idx + 1] = 255;
+            rgba[idx + 2] = 255;
+            rgba[idx + 3] = (byte)Mathf.RoundToInt(a * 255f);
+        }
+        using var img = Image.CreateFromData(sz, sz, false, Image.Format.Rgba8, rgba);
+        return ImageTexture.CreateFromImage(img);
     }
 
     public override void _Draw()
     {
         if (_world == null) return;
 
+        Vector2 cam = _world.CameraPos;
+        Vector2 halfView = GetViewportRect().Size * 0.5f + new Vector2(140f, 140f);
+        float minX = cam.X - halfView.X, maxX = cam.X + halfView.X;
+        float minY = cam.Y - halfView.Y, maxY = cam.Y + halfView.Y;
+
         // 2. Ink-dissolving corpses (Warm Snow BloodDissolve inspired!)
         for (int i = 0; i < _world.Corpses.Count; i++)
-            _art.DrawDissolvingCorpse(ActorPoses.Death(_world.Corpses[i], _world.LowVfx));
+        {
+            var c = _world.Corpses[i];
+            if (c.Pos.X < minX || c.Pos.X > maxX || c.Pos.Y < minY || c.Pos.Y > maxY) continue;
+            _art.DrawDissolvingCorpse(ActorPoses.Death(c, _world.LowVfx));
+        }
 
         // 3. Dash afterimages
         for (int i = 0; i < _world.Afterimages.Count; i++)
         {
             var a = _world.Afterimages[i];
+            if (a.Pos.X < minX || a.Pos.X > maxX || a.Pos.Y < minY || a.Pos.Y > maxY) continue;
             float alpha = (1f - a.Age / a.Duration) * 0.45f;
             _art.DrawGhostSilhouette(a.Pos, new Color(a.Tint.R, a.Tint.G, a.Tint.B, alpha), a.RibbonSnapshot);
         }
@@ -44,16 +77,39 @@ public partial class InkActorRenderer : Node2D
         for (int i = 0; i < _world.ShadowEchoes.Count; i++)
         {
             var sh = _world.ShadowEchoes[i];
+            if (sh.Pos.X < minX || sh.Pos.X > maxX || sh.Pos.Y < minY || sh.Pos.Y > maxY) continue;
             float alpha = sh.Triggered ? (1f - (sh.Age - sh.TriggerTime) / Mathf.Max(0.05f, sh.Duration - sh.TriggerTime)) * 0.65f : 0.78f;
             _art.DrawGhostSilhouette(sh.Pos, new Color(0.58f, 0.98f, 0.95f, Mathf.Clamp(alpha, 0f, 0.85f)), null);
         }
 
-        // 5. Depth-sorted actors (hero + enemies)
+        // 5. Depth-sorted actors (hero + visible enemies)
         _sortedEnemies.Clear();
         for (int i = 0; i < _world.Enemies.Count; i++)
-            if (!_world.Enemies[i].Dead) _sortedEnemies.Add(_world.Enemies[i]);
+        {
+            var e = _world.Enemies[i];
+            if (e.Dead) continue;
+            if (e.Pos.X < minX || e.Pos.X > maxX || e.Pos.Y < minY || e.Pos.Y > maxY) continue;
+            _sortedEnemies.Add(e);
+        }
         _sortedEnemies.Sort(ByDepth);
 
+        // Pass 5a: batch all enemy ground shadows in one contiguous textured draw pass.
+        var shadowTex = _dotTex;
+        var shadowCol = new Color(0.01f, 0.01f, 0.02f, 0.5f);
+        if (shadowTex != null)
+        {
+            for (int i = 0; i < _sortedEnemies.Count; i++)
+            {
+                var e = _sortedEnemies[i];
+                float shRx = e.Radius * 0.82f * 1.15f;
+                float shRy = e.Radius * 0.82f * 0.46f;
+                DrawTextureRect(shadowTex,
+                    new Rect2(e.Pos.X - shRx, e.Pos.Y + 5f - shRy, shRx * 2f, shRy * 2f),
+                    false, shadowCol);
+            }
+        }
+
+        // Pass 5b: depth-sorted untextured bodies so Godot batches enemies together.
         bool heroDrawn = false;
         float heroY = _world.Hero.Pos.Y;
 
@@ -69,13 +125,19 @@ public partial class InkActorRenderer : Node2D
         }
         if (!heroDrawn) DrawHero(_world);
 
-        // 7. Non-additive ink splatter droplets
+        // 7. Non-additive ink splatter droplets (batched via dot texture)
+        var dot = _dotTex;
         for (int i = 0; i < _world.Particles.Count; i++)
         {
             var p = _world.Particles[i];
             if (p.Additive) continue;
+            if (p.Pos.X < minX || p.Pos.X > maxX || p.Pos.Y < minY || p.Pos.Y > maxY) continue;
             float life = 1f - p.Age / p.Duration;
-            DrawCircle(p.Pos, p.Size * life, new Color(p.Color.R, p.Color.G, p.Color.B, p.Color.A * life));
+            float r = p.Size * life;
+            if (r <= 0.25f) continue;
+            var col = new Color(p.Color.R, p.Color.G, p.Color.B, p.Color.A * life);
+            if (dot != null) DrawTextureRect(dot, new Rect2(p.Pos.X - r, p.Pos.Y - r, r * 2f, r * 2f), false, col);
+            else DrawCircle(p.Pos, r, col);
         }
 
         // In a crowd give fresh criticals and heavy hits first pick of unobstructed space.

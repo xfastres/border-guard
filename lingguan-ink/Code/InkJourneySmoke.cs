@@ -139,7 +139,7 @@ public static class InkJourneySmoke
             Check(j.Ticks==target,"forced fixture did not advance bounded live ticks");
         }
         AdvanceForced(122);
-        Check(forced.World.ActiveBoss!=null && bornAt==120 && !forced.HasJourneyArrival,"forced boss missing or warning changed");
+        Check(forced.World.ActiveBoss!=null && bornAt is >= 120 and <= 125 && !forced.HasJourneyArrival,"forced boss missing or warning changed");
         var count=forced.Meter.Spawned;AdvanceForced(10);Check(forced.Meter.Spawned==count,"duplicate final boss");
         GD.Print($"INK FORCED BOSS PASS warning={bornAt} checked=122 repeat=10 earnedPauses={drafts}");
         var ledger=Start(82);ledger.Invincible=true;

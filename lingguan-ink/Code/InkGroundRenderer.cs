@@ -10,7 +10,58 @@ public partial class InkGroundRenderer : Node2D
     public void Bind(CombatWorld world) => _world = world;
 
     // One seamless courtyard tile. All weathering is baked once, never sampled in the combat loop.
-    private ImageTexture? _slate;
+    private ImageTexture? _slate, _glowTex, _dotTex, _stainTex;
+    private readonly Vector2[] _capScratch = new Vector2[3];
+    private readonly Vector2[] _stoneScratch = new Vector2[5];
+    private readonly Vector2[] _diamondScratch = new Vector2[4];
+
+    private static ImageTexture BakeStainTexture()
+    {
+        const int w = 64, h = 40;
+        var rgba = new byte[w * h * 4];
+        for (int py = 0; py < h; py++)
+        for (int px = 0; px < w; px++)
+        {
+            float lx = (px + 0.5f) / w * 2.4f - 1.0f;
+            float ly = (py + 0.5f) / h * 1.4f - 0.7f;
+            bool inside = false;
+            for (int i = 0, j = Brush.Length - 1; i < Brush.Length; j = i++)
+            {
+                Vector2 a = Brush[i], b = Brush[j];
+                if (((a.Y > ly) != (b.Y > ly)) && (lx < (b.X - a.X) * (ly - a.Y) / (b.Y - a.Y) + a.X))
+                    inside = !inside;
+            }
+            if (!inside) continue;
+            int idx = (py * w + px) * 4;
+            rgba[idx] = 255;
+            rgba[idx + 1] = 255;
+            rgba[idx + 2] = 255;
+            rgba[idx + 3] = 255;
+        }
+        using var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, rgba);
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    private static ImageTexture BakeRadial(int sz, bool soft)
+    {
+        var rgba = new byte[sz * sz * 4];
+        float half = (sz - 1) * 0.5f;
+        for (int y = 0; y < sz; y++)
+        for (int x = 0; x < sz; x++)
+        {
+            float dx = (x - half) / half;
+            float dy = (y - half) / half;
+            float r = Mathf.Sqrt(dx * dx + dy * dy);
+            float a = r >= 1f ? 0f : soft ? (1f - r) * (1f - r) : Mathf.SmoothStep(1f, 0.72f, r);
+            int idx = (y * sz + x) * 4;
+            rgba[idx] = 255;
+            rgba[idx + 1] = 255;
+            rgba[idx + 2] = 255;
+            rgba[idx + 3] = (byte)Mathf.RoundToInt(a * 255f);
+        }
+        using var img = Image.CreateFromData(sz, sz, false, Image.Format.Rgba8, rgba);
+        return ImageTexture.CreateFromImage(img);
+    }
     private static readonly Vector2[] Brush =
     {
         new(-.72f,.12f), new(-.58f,-.36f), new(-.18f,-.59f), new(.37f,-.37f),
@@ -55,6 +106,42 @@ public partial class InkGroundRenderer : Node2D
             rgb[3*i] = (byte)Math.Max(10f, value * 0.79f);
             rgb[3*i+1] = (byte)Math.Max(13f, value * 1.06f);
             rgb[3*i+2] = (byte)Math.Max(18f, value * 1.36f);
+        }
+        // Bake scattered cracks and autumn leaves once into the courtyard tile (zero per-frame polygons).
+        for (int cy = 0; cy < 4; cy++)
+        for (int cx = 0; cx < 4; cx++)
+        {
+            uint h = Hash2(cx + 117, cy - 41);
+            float ox = cx * 256f + 30f + (h & 191);
+            float oy = cy * 256f + 30f + ((h >> 8) & 191);
+            var a = Vector2.FromAngle((h >> 16) * 0.013f);
+            var b = new Vector2(-a.Y, a.X);
+            for (int j = 0; j < 4; j++)
+            {
+                Vector2 p = new Vector2(ox, oy) + a * (j * j * 5f - 22f) + b * (j % 2 == 0 ? -8f : 12f);
+                Vector2 stem = Vector2.FromAngle((h % 29) + j * 2.5f) * (6f + j);
+                float cr = 0.55f, cg = 0.25f + j * 0.045f, cb = 0.12f, ca = 0.38f;
+                int minX = Mathf.FloorToInt(p.X - 12f), maxX = Mathf.CeilToInt(p.X + 12f);
+                int minY = Mathf.FloorToInt(p.Y - 12f), maxY = Mathf.CeilToInt(p.Y + 12f);
+                float invLen = 1f / Mathf.Max(1f, stem.Length());
+                Vector2 dir = stem * invLen;
+                Vector2 perp = new(-dir.Y, dir.X);
+                float halfL = stem.Length(), halfW = halfL * 0.36f;
+                for (int py = minY; py <= maxY; py++)
+                for (int px = minX; px <= maxX; px++)
+                {
+                    float dx = px - p.X, dy = py - p.Y;
+                    float u = Mathf.Abs(dx * dir.X + dy * dir.Y) / halfL;
+                    float v = Mathf.Abs(dx * perp.X + dy * perp.Y) / halfW;
+                    if (u + v > 1f) continue;
+                    int wx = ((px % size) + size) % size;
+                    int wy = ((py % size) + size) % size;
+                    int idx = (wy * size + wx) * 3;
+                    rgb[idx] = (byte)Mathf.RoundToInt(Mathf.Lerp(rgb[idx], cr * 255f, ca));
+                    rgb[idx + 1] = (byte)Mathf.RoundToInt(Mathf.Lerp(rgb[idx + 1], cg * 255f, ca));
+                    rgb[idx + 2] = (byte)Mathf.RoundToInt(Mathf.Lerp(rgb[idx + 2], cb * 255f, ca));
+                }
+            }
         }
         using var image = Image.CreateFromData(size, size, false, Image.Format.Rgb8, rgb);
         return ImageTexture.CreateFromImage(image);
@@ -105,24 +192,6 @@ public partial class InkGroundRenderer : Node2D
                 DrawInlay(center);
         }
         if (simple) return;
-        for (int y = Mathf.FloorToInt((cam.Y-extent.Y)/240); y <= (cam.Y+extent.Y)/240; y++)
-        for (int x = Mathf.FloorToInt((cam.X-extent.X)/320); x <= (cam.X+extent.X)/320; x++)
-        {
-            uint h = Hash2(x+117, y-41);
-            Vector2 c = new(x*320 + 30 + (h & 255), y*240 + 40 + ((h >> 8) & 127));
-            var a = Vector2.FromAngle((h >> 16) * 0.013f);
-            var b = new Vector2(-a.Y, a.X);
-            DrawPolyline(new[] { c-a*38, c-a*8+b*4, c, c+a*16+b*5, c+a*27+b*3 },
-                new Color(0.02f,0.04f,0.07f,0.45f),1.3f,true);
-            for (int j = 0; j < 4; j++)
-            {
-                Vector2 p = c + a*(j*j*5-22) + b*(j%2==0 ? -8 : 12);
-                Vector2 stem = Vector2.FromAngle((h%29)+j*2.5f) * (5+j);
-                var cross = new Vector2(-stem.Y, stem.X)*0.36f;
-                DrawColoredPolygon(new[] {p-stem, p+cross, p+stem, p-cross},
-                    new Color(0.55f,0.25f+j*0.045f,0.12f,0.38f));
-            }
-        }
     }
 
     public override void _Draw()
@@ -161,22 +230,19 @@ public partial class InkGroundRenderer : Node2D
 
         DrawJourneyMarks();
 
-        // 3. Fallen enemy ink stains on stone
+        // 3. Fallen enemy ink stains on stone (batched via pre-baked stain texture)
+        _glowTex ??= BakeRadial(64, soft: true);
+        _dotTex ??= BakeRadial(32, soft: false);
+        _stainTex ??= BakeStainTexture();
         for (int i = 0; i < _world.Stains.Count; i++)
         {
             var s = _world.Stains[i];
             float fade = 1f - Mathf.SmoothStep(0.2f, s.MaxAge * 0.48f, s.Age);
-            if (fade <= 0f || Mathf.Abs(s.Pos.X-cam.X) > halfW+100 || Mathf.Abs(s.Pos.Y-cam.Y) > halfH+100) continue;
+            if (fade <= 0f || Mathf.Abs(s.Pos.X - cam.X) > halfW + 100 || Mathf.Abs(s.Pos.Y - cam.Y) > halfH + 100) continue;
             Color col = new(s.Color.R, s.Color.G, s.Color.B, s.Color.A * 0.58f * fade);
-            float width = 0.48f + (s.Seed % 11)*0.024f;
-            DrawSetTransform(s.Pos, s.Angle, new Vector2(s.Radius, s.Radius * width));
-            DrawColoredPolygon(Brush, col);
-            if (!_world.LowVfx)
-            {
-                DrawCircle(new Vector2(1.13f, .08f * (s.Seed % 7)), .105f, col);
-                DrawCircle(new Vector2(.78f, -.61f), .16f, col);
-            }
-            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+            float rx = s.Radius * 1.15f;
+            float ry = s.Radius * (0.48f + (s.Seed % 11) * 0.024f);
+            DrawTextureRect(_stainTex, new Rect2(s.Pos.X - rx, s.Pos.Y - ry, rx * 2f, ry * 2f), false, col);
         }
 
         // 4. Fire rings (Lantern school) on ground
@@ -220,60 +286,47 @@ public partial class InkGroundRenderer : Node2D
     private void DrawStoneLantern(Vector2 pos, float t)
     {
         float flicker = 0.92f + Mathf.Sin(t * 7.3f) * 0.08f;
-        DrawSetTransform(pos, 0f, new Vector2(1f, 0.72f));
-        for (int i = 1; i <= 12; i++)
-            DrawCircle(Vector2.Zero, i*12, new Color(1f, 0.49f, 0.14f, (13-i)*0.003f*flicker));
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
-        // Shadow
-        DrawSetTransform(pos + new Vector2(4, 10), 0f, new Vector2(1.2f, 0.65f));
-        DrawCircle(Vector2.Zero, 18f, new Color(0.01f, 0.01f, 0.02f, 0.55f));
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        _glowTex ??= BakeRadial(64, soft: true);
+        _dotTex ??= BakeRadial(32, soft: false);
+        DrawTextureRect(_glowTex, new Rect2(pos.X - 144f, pos.Y - 104f, 288f, 208f), false, new Color(1f, 0.49f, 0.14f, 0.22f * flicker));
+        DrawTextureRect(_dotTex, new Rect2(pos.X + 4f - 21.6f, pos.Y + 10f - 11.7f, 43.2f, 23.4f), false, new Color(0.01f, 0.01f, 0.02f, 0.55f));
         // Stone pedestal + lantern head
         DrawRect(new Rect2(pos.X - 10, pos.Y - 6, 20, 14), new Color(0.14f, 0.16f, 0.21f, 1f), true);
         DrawRect(new Rect2(pos.X - 6, pos.Y - 22, 12, 16), new Color(0.18f, 0.20f, 0.26f, 1f), true);
         // Glowing ember core
-        DrawCircle(pos + new Vector2(0, -18), 4.5f * flicker, new Color(1.0f, 0.72f, 0.28f, 0.95f));
+        float r = 4.5f * flicker;
+        DrawTextureRect(_dotTex, new Rect2(pos.X - r, pos.Y - 18f - r, r * 2f, r * 2f), false, new Color(1.0f, 0.72f, 0.28f, 0.95f));
         // Eaves cap
-        Vector2[] cap =
-        {
-            pos + new Vector2(-14, -22),
-            pos + new Vector2(0, -32),
-            pos + new Vector2(14, -22)
-        };
-        DrawColoredPolygon(cap, new Color(0.12f, 0.14f, 0.19f, 1f));
-        DrawPolyline(cap, new Color(.45f,.48f,.53f), 1.8f, true);
-        DrawLine(pos+new Vector2(-16,-23), pos+new Vector2(16,-23), new Color(.61f,.44f,.22f), 2f);
-        DrawLine(pos+new Vector2(-10,-6), pos+new Vector2(10,-6), new Color(.41f,.38f,.32f), 2f);
+        _capScratch[0] = pos + new Vector2(-14, -22);
+        _capScratch[1] = pos + new Vector2(0, -32);
+        _capScratch[2] = pos + new Vector2(14, -22);
+        DrawColoredPolygon(_capScratch, new Color(0.12f, 0.14f, 0.19f, 1f));
+        DrawPolyline(_capScratch, new Color(.45f, .48f, .53f), 1.8f, false);
+        DrawLine(pos + new Vector2(-16, -23), pos + new Vector2(16, -23), new Color(.61f, .44f, .22f), 2f);
+        DrawLine(pos + new Vector2(-10, -6), pos + new Vector2(10, -6), new Color(.41f, .38f, .32f), 2f);
     }
 
     private void DrawWeatheredStele(Vector2 pos)
     {
-        DrawSetTransform(pos + new Vector2(6, 10), 0f, new Vector2(1.3f, 0.6f));
-        DrawCircle(Vector2.Zero, 22f, new Color(0.01f, 0.01f, 0.02f, 0.48f));
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        _dotTex ??= BakeRadial(32, soft: false);
+        DrawTextureRect(_dotTex, new Rect2(pos.X + 6f - 28.6f, pos.Y + 10f - 13.2f, 57.2f, 26.4f), false, new Color(0.01f, 0.01f, 0.02f, 0.48f));
 
-        Vector2[] stone =
-        {
-            pos + new Vector2(-14, 6),
-            pos + new Vector2(-11, -24),
-            pos + new Vector2(2, -32),
-            pos + new Vector2(13, -18),
-            pos + new Vector2(15, 6)
-        };
-        DrawColoredPolygon(stone, new Color(0.12f, 0.14f, 0.19f, 1f));
-        DrawPolyline(stone, new Color(0.24f, 0.28f, 0.36f, 0.55f), 1.5f, true);
+        _stoneScratch[0] = pos + new Vector2(-14, 6);
+        _stoneScratch[1] = pos + new Vector2(-11, -24);
+        _stoneScratch[2] = pos + new Vector2(2, -32);
+        _stoneScratch[3] = pos + new Vector2(13, -18);
+        _stoneScratch[4] = pos + new Vector2(15, 6);
+        DrawColoredPolygon(_stoneScratch, new Color(0.12f, 0.14f, 0.19f, 1f));
+        DrawPolyline(_stoneScratch, new Color(0.24f, 0.28f, 0.36f, 0.55f), 1.5f, false);
     }
 
     private void DrawDiamond(Vector2 center, float r, Color col)
     {
-        Vector2[] pts =
-        {
-            center + new Vector2(0, -r),
-            center + new Vector2(r * 0.75f, 0),
-            center + new Vector2(0, r),
-            center + new Vector2(-r * 0.75f, 0)
-        };
-        DrawColoredPolygon(pts, col);
+        _diamondScratch[0] = center + new Vector2(0, -r);
+        _diamondScratch[1] = center + new Vector2(r * 0.75f, 0);
+        _diamondScratch[2] = center + new Vector2(0, r);
+        _diamondScratch[3] = center + new Vector2(-r * 0.75f, 0);
+        DrawColoredPolygon(_diamondScratch, col);
     }
 
     private static uint Hash2(int x, int y)

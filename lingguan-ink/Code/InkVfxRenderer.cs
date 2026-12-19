@@ -10,6 +10,32 @@ public partial class InkVfxRenderer : Node2D
     private readonly Vector2[] _cut = new Vector2[4];
 
     private readonly Vector2[] _lotusCenters = new Vector2[4];
+    private ImageTexture? _orbTex;
+
+    private static ImageTexture BakeOrbTexture()
+    {
+        const int sz = 32;
+        var rgba = new byte[sz * sz * 4];
+        float half = (sz - 1) * 0.5f;
+        for (int y = 0; y < sz; y++)
+        for (int x = 0; x < sz; x++)
+        {
+            float dx = (x - half) / half;
+            float dy = (y - half) / half;
+            float r = Mathf.Sqrt(dx * dx + dy * dy);
+            float halo = r >= 1f ? 0f : (1f - r) * (1f - r) * 0.45f;
+            float core = r >= 0.52f ? 0f : Mathf.SmoothStep(0.52f, 0.22f, r);
+            float a = Mathf.Clamp(halo + core, 0f, 1f);
+            byte c = (byte)Mathf.RoundToInt(Mathf.Lerp(200f, 255f, core));
+            int idx = (y * sz + x) * 4;
+            rgba[idx] = c;
+            rgba[idx + 1] = 255;
+            rgba[idx + 2] = 250;
+            rgba[idx + 3] = (byte)Mathf.RoundToInt(a * 255f);
+        }
+        using var img = Image.CreateFromData(sz, sz, false, Image.Format.Rgba8, rgba);
+        return ImageTexture.CreateFromImage(img);
+    }
 
     // Directional flare adapted from PixelFX's Hit spark. See THIRD-PARTY-NOTICES.md.
     // Draw only an existing contact; leave particles, hitstop and timing to the game.
@@ -107,16 +133,24 @@ public partial class InkVfxRenderer : Node2D
     public override void _Draw()
     {
         if (_world == null) return;
+        _orbTex ??= BakeOrbTexture();
 
-        // 0. Glowing magnetized Spirit XP Orbs
+        Vector2 cam = _world.CameraPos;
+        Vector2 halfView = GetViewportRect().Size * 0.5f + new Vector2(160f, 160f);
+        float minX = cam.X - halfView.X, maxX = cam.X + halfView.X;
+        float minY = cam.Y - halfView.Y, maxY = cam.Y + halfView.Y;
+
+        // 0. Glowing magnetized Spirit XP Orbs (batched texture quads)
+        var orbCol = new Color(0.55f, 0.98f, 0.90f, 0.95f);
         for (int i = 0; i < _world.XpOrbs.Count; i++)
         {
             var orb = _world.XpOrbs[i];
+            if (orb.Pos.X < minX || orb.Pos.X > maxX || orb.Pos.Y < minY || orb.Pos.Y > maxY) continue;
             float pulse = 0.85f + Mathf.Sin(_world.ElapsedTime * 11f + i) * 0.15f;
-            DrawCircle(orb.Pos, 9.5f * pulse, new Color(0.45f, 0.96f, 0.86f, 0.30f));
-            DrawCircle(orb.Pos, 4.5f * pulse, new Color(0.88f, 1.0f, 0.96f, 0.95f));
+            float r = 10.5f * pulse;
+            DrawTextureRect(_orbTex, new Rect2(orb.Pos.X - r, orb.Pos.Y - r, r * 2f, r * 2f), false, orbCol);
             if (orb.Magnetized && orb.Vel.LengthSquared() > 100f)
-                DrawLine(orb.Pos, orb.Pos - orb.Vel.Normalized() * 18f, new Color(0.55f, 0.98f, 0.88f, 0.55f), 3.0f, true);
+                DrawLine(orb.Pos, orb.Pos - orb.Vel.Normalized() * 18f, new Color(0.55f, 0.98f, 0.88f, 0.55f), 3.0f, false);
         }
 
         int blooms = 0;
@@ -124,6 +158,7 @@ public partial class InkVfxRenderer : Node2D
         for (int i = 0; i < _world.ShockRings.Count; i++)
         {
             var r = _world.ShockRings[i];
+            if (r.Pos.X < minX - r.EndRadius || r.Pos.X > maxX + r.EndRadius || r.Pos.Y < minY - r.EndRadius || r.Pos.Y > maxY + r.EndRadius) continue;
             float t = r.Age / r.Duration;
             float eased = 1f - (1f - t) * (1f - t);
             float rad = Mathf.Lerp(r.StartRadius, r.EndRadius, eased);
@@ -135,7 +170,7 @@ public partial class InkVfxRenderer : Node2D
             }
             float a0 = r.ArcSpan > 0.2f ? r.ArcCenter - r.ArcSpan * 0.5f : 0f;
             float a1 = r.ArcSpan > 0.2f ? r.ArcCenter + r.ArcSpan * 0.5f : Mathf.Tau;
-            DrawArc(r.Pos, rad, a0, a1, r.ArcSpan > 0.2f ? 22 : 40, new Color(r.Color.R, r.Color.G, r.Color.B, alpha), r.Width * (1f - t * 0.5f), true);
+            DrawArc(r.Pos, rad, a0, a1, r.ArcSpan > 0.2f ? 18 : 32, new Color(r.Color.R, r.Color.G, r.Color.B, alpha), r.Width * (1f - t * 0.5f), false);
         }
 
         // 2. Multi-layered tapered sword slash crescents
@@ -149,7 +184,11 @@ public partial class InkVfxRenderer : Node2D
 
         // 3. Resolved hit sparks, below actual danger ink.
         for (int i = 0; i < _world.HitFlashes.Count; i++)
-            DrawHitSpark(_world.HitFlashes[i], _world.LowVfx, melee);
+        {
+            var hf = _world.HitFlashes[i];
+            if (hf.Pos.X < minX || hf.Pos.X > maxX || hf.Pos.Y < minY || hf.Pos.Y > maxY) continue;
+            DrawHitSpark(hf, _world.LowVfx, melee);
+        }
 
         // 4. Heavy piercing crescent waves
         for (int i = 0; i < _world.Waves.Count; i++)
@@ -165,29 +204,31 @@ public partial class InkVfxRenderer : Node2D
             var b = _world.LightningBolts[i];
             if (b.Points.Length < 2) continue;
             float life = 1f - b.Age / b.Duration;
-            DrawPolyline(b.Points, new Color(b.Tint.R, b.Tint.G, b.Tint.B, life * 0.72f), b.Width * 2.6f, true);
-            DrawPolyline(b.Points, new Color(0.96f, 0.94f, 1.0f, life), b.Width * 0.9f, true);
+            DrawPolyline(b.Points, new Color(b.Tint.R, b.Tint.G, b.Tint.B, life * 0.72f), b.Width * 2.6f, false);
+            DrawPolyline(b.Points, new Color(0.96f, 0.94f, 1.0f, life), b.Width * 0.9f, false);
         }
 
         // 7. Q Ultimate — 万剑归宗 descending spirit sword storm
         for (int i = 0; i < _world.UltDrops.Count; i++)
             DrawUltDrop(_world.UltDrops[i]);
 
-        // 8. Additive sparks & spirit embers
+        // 8. Additive sparks & spirit embers (culled & batched)
         for (int i = 0; i < _world.Particles.Count; i++)
         {
             var p = _world.Particles[i];
             if (!p.Additive) continue;
+            if (p.Pos.X < minX || p.Pos.X > maxX || p.Pos.Y < minY || p.Pos.Y > maxY) continue;
             float life = 1f - p.Age / p.Duration;
             Color col = new Color(p.Color.R, p.Color.G, p.Color.B, life * 0.92f);
             if (p.Elongated && p.Vel.LengthSquared() > 25f)
             {
                 Vector2 dir = p.Vel.Normalized();
-                DrawLine(p.Pos - dir * (p.Size * 2.2f * life), p.Pos + dir * (p.Size * 1.1f), col, p.Size * 0.65f * life, true);
+                DrawLine(p.Pos - dir * (p.Size * 2.2f * life), p.Pos + dir * (p.Size * 1.1f), col, p.Size * 0.65f * life, false);
             }
             else
             {
-                DrawCircle(p.Pos, p.Size * life, col);
+                float r = p.Size * life * 1.4f;
+                if (r > 0.25f) DrawTextureRect(_orbTex, new Rect2(p.Pos.X - r, p.Pos.Y - r, r * 2f, r * 2f), false, col);
             }
         }
     }

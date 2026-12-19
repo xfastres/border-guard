@@ -65,7 +65,7 @@ internal static class InkSwordWindChecks
             if (sim.Meter.Casts[J] == casts) continue;
             if (sim.Meter.Damage[J] <= paid) { previous = 0; continue; }
             int tick = sim.Journey!.Ticks;
-            if (previous > 0) return (previous, tick);
+            if (previous > 0 && sim.SwordWindReady) return (previous, tick);
             previous = tick;
         }
         throw new InvalidOperationException("INK WIND: opening failed to reach two real paid directed Js");

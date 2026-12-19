@@ -28,8 +28,8 @@ public sealed partial class CombatSimulation
         return clock.Ticks < _learnedAutoEDeadline && lightDamage <= _learnedAutoELightDamage;
     }
 
-    public bool AutoHeavy { get; set; } = true;
-    public bool AutoFlying { get; set; } = true;
+    public bool AutoHeavy { get; set; }
+    public bool AutoFlying { get; set; }
     public bool AutoDash { get; set; }
     public bool AutoUltimate { get; set; }
     private bool _ultWasAutomatic;
@@ -188,12 +188,18 @@ public partial class InkHud
             b.CustomMinimumSize=new Vector2(92,32); b.TooltipText=AutoTips[i]; _skillSwitches[i]=b;
         }
     }
+    private static readonly StyleBoxFlat AutoOnStyle = InkUiTheme.MakeFlatBox(new Color(.09f, .16f, .14f, .96f), InkUiTheme.JadeAccent, 1, 4, 8, 4);
+    private static readonly StyleBoxFlat AutoOffStyle = InkUiTheme.MakeFlatBox(InkUiTheme.InkDeepBg, InkUiTheme.BrassDim, 1, 4, 8, 4);
+
     private void RefreshAutoSwitches(CombatSimulation sim)
     {
         for(int i=0;i<_skillSwitches.Length;i++) {
             bool enabled=sim.AutoSkill((ActionSlot)i);
             _skillSwitches[i].Text=AutoLabels[i]+(enabled?" · 自动":" · 手动");
-            _skillSwitches[i].Modulate=enabled?new Color(.80f,.98f,.86f):Colors.White;
+            _skillSwitches[i].AddThemeStyleboxOverride("normal", enabled ? AutoOnStyle : AutoOffStyle);
+            _skillSwitches[i].AddThemeStyleboxOverride("hover", enabled ? AutoOnStyle : TabActiveStyle);
+            _skillSwitches[i].AddThemeColorOverride("font_color", enabled ? InkUiTheme.JadeAccent : InkUiTheme.MutedInk);
+            _skillSwitches[i].Modulate=Colors.White;
         }
     }
 }

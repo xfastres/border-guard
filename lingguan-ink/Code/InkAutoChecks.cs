@@ -23,7 +23,7 @@ internal static class InkAutoChecks
     private static void AttackChoices()
     {
         var defaults=new CombatSimulation(); defaults.Reset();
-        Check(defaults.AutoSlash && defaults.AutoHeavy && defaults.AutoFlying && !defaults.AutoDash && !defaults.AutoUltimate,
+        Check(defaults.AutoSlash && !defaults.AutoHeavy && !defaults.AutoFlying && !defaults.AutoDash && !defaults.AutoUltimate,
             "wrong five-skill defaults");
         var s=Room(); Foe(s,Vector2.Left*210); s.Step(Dt,default);
         Check(Auto(s,HitSource.Heavy)==1 && Auto(s,HitSource.Flying)==1,"assist coupled to basic attack");
@@ -51,7 +51,7 @@ internal static class InkAutoChecks
     // and the existing cast meter distinguish a paid J from a swing that simply started.
     private static (CombatSimulation run, EnemyState foe) FlyingRoom(float reach, bool learned = true, bool light = true)
     {
-        var s = new CombatSimulation { AutoSlash = light, AutoHeavy = false };
+        var s = new CombatSimulation { AutoSlash = light, AutoHeavy = false, AutoFlying = true };
         s.BeginGrowthRun(97);
         Check(s.ChooseGrowthStarter(SwordSchool.ReturnEdge), "learned flying fixture starter");
         if (learned)

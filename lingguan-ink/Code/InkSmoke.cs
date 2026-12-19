@@ -143,8 +143,8 @@ internal static class InkSmoke
             Check(crowd.Meter.Casts[5+i] > 0 && crowd.Meter.Damage[5+i] > 0, "formation pre-empted " + i);
         }
 
-        var regular = new CombatSimulation(true) { Invincible = true };
-        var reduced = new CombatSimulation(true) { Invincible = true };
+        var regular = new CombatSimulation(true) { Invincible = true, Assist = true };
+        var reduced = new CombatSimulation(true) { Invincible = true, Assist = true };
         reduced.World.LowVfx = true;
         foreach (var sim in new[] { regular, reduced })
         {
@@ -186,6 +186,7 @@ internal static class InkSmoke
             w.ManualOpen = false;
             sim.AutoSlash = sim.Assist = false; // isolate the learned E and its own chain/lotus
         }
+        else sim.AutoFlying = true;
         Check(w.Manual.CardsActive && w.Manual.EquippedCards(ActionSlot.Flying).Count == (learned ? 1 : 0), "flying opening slot");
 
         const int E = (int)HitSource.Flying, J = (int)HitSource.Light;
@@ -314,7 +315,7 @@ internal static class InkSmoke
         lab.Select(ActionSlot.Light, SwordSchool.Lantern);
         Check(w.ManualOpen && w.Manual.Has(ActionSlot.Light, SwordSchool.Lantern) &&
               w.Enemies.Count == 50, "lab edit lost pack or selection");
-        var sustained = new CombatSimulation(true) { Reinforcements = false, Invincible = true };
+        var sustained = new CombatSimulation(true) { Reinforcements = false, Invincible = true, Assist = true };
         sustained.Reset();
         sustained.ApplyPreset(1);
         Dummy(sustained);
