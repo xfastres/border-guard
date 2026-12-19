@@ -18,7 +18,7 @@
 |---|---|---|
 | `main` / `dev` 的 `lingguan/` | 同一份源码。默认入口 `FrostRoad.tscn` 继承 `Main.tscn`，用 `FrostRoad` 开关进入剑修战役 | 保留。它是三地三十战、雪关十战、存档和成长的现有实现 |
 | `dev` 的 [lingguan-ink/](../lingguan-ink/README.md) | 水墨候选，含初始剑式、升级三选一、五槽剑谱、连续妖潮、剑风与结算 | 优先试玩。试玩通过前不升成默认工程 |
-| `rebuild/grasscut-v1` 的 `Snow/` | 割草重建实验 | 保留作参考 |
+| [雪渡与轻重派生](../archive/README.md) | 单敌对练和另一套轻重攻击规则 | 仅存档，不参与当前战斗 |
 | `archive/border-guard/` | 网页 v0.60 与旧 Godot 桌面版 | 保持归档 |
 | `archive/lingguan-prototypes/` | 更早的灵关样板 | 保持归档 |
 

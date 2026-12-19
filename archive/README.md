@@ -1,6 +1,6 @@
 # 历史归档
 
-当前开发线在仓库根的 [`lingguan/`](../lingguan/README.md)。本目录只保存历史内容，按产品与类型分类，文件均保留，未删除。
+开发入口见[仓库首页](../README.md)。本目录只保存历史内容，按产品与类型分类，文件均保留，未删除。
 
 ## 分类
 
@@ -17,6 +17,22 @@
 | [`border-guard/docs/`](border-guard/docs/) | 网页重构、Godot 迁移、会话与设计文档 |
 | [`border-guard/tests/`](border-guard/tests/) · [`scripts/`](border-guard/scripts/) | 历史测试、构建与导出脚本 |
 | [`lingguan-prototypes/`](lingguan-prototypes/) | 《失落灵关》旧分支样板与参考，不参与当前构建 |
+
+## 2026-12-19 水墨分支整理
+
+以下两个原始提交均已作为归档合并的父提交保留。删除旧分支后仍可按提交号恢复。恢复时在仓库根目录使用独立工作树，避免覆盖当前工程。
+
+| 实验 | 存放位置 | 保留内容 |
+|---|---|---|
+| 雪渡 · 缚铃 | [独立工程](lingguan-prototypes/snow-study/交付说明.md) · [原始快照](https://github.com/xfastres/border-guard/tree/7b31d45d48ab4e27e698833f6f113fb7b035b567/Snow) | 单敌对练、分件骨骼、素材与制作脚本。原分支对宪章的提案保留在原始快照中 |
+| 轻重派生 | [原始工程](https://github.com/xfastres/border-guard/tree/630d76d7ceee4ffef15388c7238fdec015c1cd77/lingguan-ink) · [独有改动](https://github.com/xfastres/border-guard/compare/d81273791f8a36f650fafebc8b5b0bd41a82d5d5...630d76d7ceee4ffef15388c7238fdec015c1cd77) | 一轻追斩、两轻旋风、三轻贯穿。仅存档，当前水墨剑风与战斗参数保持原样 |
+
+对比轻重派生时，先看 `CombatState.cs` 的 `HeavyRecovery`（0.28 秒），再看 `CombatSimulation.cs` 的 `ExecuteHeavySlash` 和 `AdvanceCyclone`。旧旋风移动 1.08 秒，每 0.18 秒至多触发一次伤害，总计最多六次。移植前需单独评估自动协攻、击中触发与首领伤害，避免把整套旧战斗逻辑覆盖到当前工程。
+
+```bash
+git worktree add --detach ../lingguan-heavy-study 630d76d7ceee4ffef15388c7238fdec015c1cd77
+git worktree add --detach ../lingguan-snow-study 7b31d45d48ab4e27e698833f6f113fb7b035b567
+```
 
 ## 旧路径对照
 
