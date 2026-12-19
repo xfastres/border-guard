@@ -16,6 +16,7 @@ internal static class V12Replay
         Directory.CreateDirectory(path);
         try
         {
+            VerifyCompetingSession(Path.Combine(path, "concurrent"));
             var failures = new List<string>();
             Outcome? baselineThunder = null;
             foreach (var school in Enum.GetValues<SwordSchool>())
@@ -57,6 +58,32 @@ internal static class V12Replay
             GD.Print("V12 FULL REPLAY PASS");
         }
         finally { Directory.Delete(path, true); }
+    }
+
+    private static void VerifyCompetingSession(string location)
+    {
+        var storeA = new V12MetaStore(location);
+        var newer = V12Run.Begin(new(),97,SwordSchool.Thunder,storeA);
+        for(int i=0;i<60*120 && newer.Clock.Phase==V12Phase.Fighting;i++)
+            newer.Step(Dt,Act(newer,i));
+        Require(newer.Clock.CanSave && storeA.Profile.BankedWaves==1, "concurrent probe did not earn a real wave");
+        Require(newer.Growth.OpenRewards(V12GrowthService.Catalog(newer.Sim.World.Manual)) && newer.Save(), "could not bank first offer");
+        var before = newer.Growth.Offer!;
+        var originalFinds = newer.Discoveries;
+        Require(originalFinds.Length>0, "concurrent probe failed to witness a real discovery");
+        var old = V12Run.Resume(new(),new V12MetaStore(location));
+        Require(old.Discoveries.SequenceEqual(originalFinds), "reload dropped current expedition discoveries");
+        Require(newer.Growth.Refresh(V12GrowthService.Catalog(newer.Sim.World.Manual)) && newer.Save(), "fresh refresh write failed");
+        var after = newer.Growth.Offer!;
+        int revision = storeA.Active!.Revision;
+        Require(after.Refreshed && (!before.Rows.SequenceEqual(after.Rows) || !before.Refreshed), "fixture did not change draft state");
+        Require(!old.Save() && !old.Save() && old.HasSaveConflict, "same stale run stole new revision on second save");
+        var resumed = V12Run.Resume(new(),new V12MetaStore(location));
+        Require(resumed.Growth.OpenRewards(V12GrowthService.Catalog(resumed.Sim.World.Manual)), "could not inspect kept offer");
+        Require(resumed.Growth.Offer!.Rows.SequenceEqual(after.Rows) && resumed.Growth.Offer.Refreshed &&
+                resumed.Discoveries.SequenceEqual(originalFinds) && storeA.Active.Revision==revision,
+            "stale run changed newest outcome or discoveries");
+        GD.Print("V12 CONCURRENT PASS stale Save twice denied, newest selection and discoveries retained");
     }
 
     private sealed record Outcome(V12Phase Result, int Levels, int Choices, int Breaks, double Seconds,

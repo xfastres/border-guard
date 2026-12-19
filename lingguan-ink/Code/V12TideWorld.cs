@@ -16,6 +16,7 @@ public sealed partial class CombatSimulation
     private float _v12Armor;
     internal bool V12TideActive=>V12TideWave>0;
     internal int V12TideWave=>_v12Plan.Wave;
+    internal int V12TideRegion=>_v12Plan.Region;
     internal int V12TideBudget {get;private set;}
     internal int V12TidePending=>_v12March.Count;
     internal int V12TideWaveTicks {get;private set;}
@@ -32,7 +33,8 @@ public sealed partial class CombatSimulation
         get
         {
             if(!V12TideActive)return "";
-            if(V12TideSafe && V12TideWave<V12TideWaves) return $"第{V12TideWave}潮已破 · 下潮 {new V12TidePlan(V12TideWave+1,_v12Plan.Seed).Name}";
+            string realm=V12TideRegion>0?$"第{V12TideRegion}境 · ":"";
+            if(V12TideSafe && V12TideWave<V12TideWaves) return realm+$"第{V12TideWave}潮已破 · 下潮 {new V12TidePlan(V12TideWave+1,_v12Plan.Seed,V12TideRegion).Name}";
             string aim=_v12Plan.Kind switch {V12TideKind.Banner => _v12Objective==null?"找出墨旗统领":"斩旗 · 护卫可不杀",
                 V12TideKind.General=> _v12Armor>0?$"可击穿阵衣 {_v12Armor:0}":"击溃墨渊镇关将",
                 _=> $"歼敌 {V12TideWaveKills}/{V12TideBudget}"};
@@ -44,26 +46,27 @@ public sealed partial class CombatSimulation
             }
             if(V12TideBeacon is Vector2 beacon && !_v12Rallied && !_v12StandardPromised)
                 aim+=World.Hero.Pos.DistanceSquaredTo(beacon)<=100*100 ? " · F 鸣烽诱旗" : " · 烽台 "+JourneyCompass(beacon-World.Hero.Pos);
-            return $"第{V12TideWave}/{V12TideWaves}潮 · {_v12Plan.Name} · {aim}";
+            return realm+$"第{V12TideWave}/{V12TideWaves}潮 · {_v12Plan.Name} · {aim}";
         }
     }
 
-    internal void V12TideBegin(int seed,int wave=1)
+    internal void V12TideBegin(int seed,int wave=1,int region=0)
     {
         if(wave<1 || wave>V12TideWaves)throw new ArgumentOutOfRangeException(nameof(wave));
+        if(region<0 || region>V12TidePlan.MaxRegion)throw new ArgumentOutOfRangeException(nameof(region));
         // Legacy Reset()/BeginGrowthRun() stage a procedural ring; never count these
         // bootstrap actors as receipts or import the old clock- or kill-triggered boss.
         ClearJourney(); World.Enemies.Clear(); World.ActiveBoss=null;World.BossSpawned=false;
         V12TideDisarm(); Meter.Spawned=0;
-        _v12TotalTicks=0;_v12Early=false;V12TideOpen(seed,wave);
+        _v12TotalTicks=0;_v12Early=false;V12TideOpen(seed,wave,region);
     }
 
-    private void V12TideOpen(int seed,int wave)
+    private void V12TideOpen(int seed,int wave,int region)
     {
-        _v12Plan=new(wave,seed); V12TideBudget=_v12Plan.Total;
+        _v12Plan=new(wave,seed,region); V12TideBudget=_v12Plan.Total;
         // Combat rolls advance on hits as before, but restart at a deterministic wave
         // boundary. Drafts and the order plan never consume this stream.
-        uint waveKey=unchecked((uint)seed*2654435761u ^ (uint)wave*2246822519u ^ 0xA4C3812Du);
+        uint waveKey=unchecked((uint)seed*2654435761u ^ (uint)wave*2246822519u ^ (uint)region*0x85EBCA6Bu ^ 0xA4C3812Du);
         World.Rng=new Random(unchecked((int)(waveKey^(waveKey>>16))));
         _v12Group=_v12Born=_v12Retreated=V12TideWaveTicks=0;
         _v12StartKills=World.KillCount;_v12Next=1;_v12Armor=0;
@@ -88,14 +91,14 @@ public sealed partial class CombatSimulation
     {
         if(!V12TideSafe || World.GameOver || World.Victory || V12TideWave>=V12TideWaves || (earlyBoss && !V12TideCanChallenge))return false;
         _v12Early=earlyBoss;
-        V12TideOpen(_v12Plan.Seed,earlyBoss?V12TideWaves:V12TideWave+1);
+        V12TideOpen(_v12Plan.Seed,earlyBoss?V12TideWaves:V12TideWave+1,V12TideRegion);
         return true;
     }
 
     internal V12TideSnapshot V12TideCapture()
     {
         if(!V12TideSafe || World.GameOver || World.Victory)throw new InvalidOperationException("Tides save at a completed nonterminal wave only.");
-        return new(_v12Plan.Seed,V12TideWave,_v12Born,V12TideWaveKills,_v12Retreated,_v12TotalTicks,V12TideWaveTicks,_v12Early,Meter.Spawned,World.KillCount,World.NextEnemyId);
+        return new(_v12Plan.Seed,V12TideWave,_v12Born,V12TideWaveKills,_v12Retreated,_v12TotalTicks,V12TideWaveTicks,_v12Early,Meter.Spawned,World.KillCount,World.NextEnemyId,V12TideRegion);
     }
 
     internal void V12TideRestore(V12TideSnapshot state)
@@ -103,13 +106,13 @@ public sealed partial class CombatSimulation
         if(state is null || state.ClearedWave<1 || state.ClearedWave>=V12TideWaves || state.Kills<1 ||
             state.Retreated<0 || state.Born!=(long)state.Kills+state.Retreated ||
             state.TotalBorn<state.Born || state.TotalKills<state.Kills || state.TotalKills>state.TotalBorn ||
-            state.NextEnemyId<1 || state.CombatTicks<state.WaveTicks || state.WaveTicks<1 || state.Early)
+            state.NextEnemyId<1 || state.CombatTicks<state.WaveTicks || state.WaveTicks<1 || state.Early || state.Region<0 || state.Region>V12TidePlan.MaxRegion)
             throw new ArgumentException("Invalid completed tide",nameof(state));
-        var recorded=new V12TidePlan(state.ClearedWave,state.Seed);
+        var recorded=new V12TidePlan(state.ClearedWave,state.Seed,state.Region);
         if(state.Born>recorded.Total || (recorded.Kind==V12TideKind.Hunt &&
             (state.Born!=recorded.Total || state.Kills!=state.Born || state.Retreated!=0)))
             throw new ArgumentException("Incomplete ordinary tide receipt",nameof(state));
-        V12TideBegin(state.Seed,state.ClearedWave);_v12TotalTicks=state.CombatTicks;
+        V12TideBegin(state.Seed,state.ClearedWave,state.Region);_v12TotalTicks=state.CombatTicks;
         Meter.Spawned=state.TotalBorn;World.KillCount=state.TotalKills;World.NextEnemyId=state.NextEnemyId;
         V12TideWaveTicks=state.WaveTicks;_v12Born=state.Born;_v12Retreated=state.Retreated;
         _v12StartKills=World.KillCount-state.Kills; _v12Group=_v12Plan.Groups;
@@ -160,10 +163,15 @@ public sealed partial class CombatSimulation
 
     private void V12TideTell(V12TideOrder order)
     {
-        var half=VisibleHalf.X>100 && VisibleHalf.Y>100?VisibleHalf:new Vector2(640,360);
+        var half=VisibleHalf.X>2 && VisibleHalf.Y>2?VisibleHalf:new Vector2(640,360);
         var hero=World.Hero.Pos;var axis=Vector2.FromAngle(Mathf.DegToRad(order.Bearing));
         bool first=V12TideWave==1 && order.Group==0;
         int warn=order.General?90:first?60:45;
+        int region=V12TideRegion;
+        // High-realm formations close earlier and approach from new directions. Keep the
+        // ordinary composition after the opening front: heavy-unit orb value is much
+        // higher and turning every later squad into brutes would undo growth cadence.
+        var baselineShape=region==0?order.Shape:new V12TidePlan(V12TideWave,_v12Plan.Seed).Order(order.Group).Shape;
         for(int i=0;i<order.Amount;i++)
         {
             bool column=order.Shape is V12Formation.Wedge or V12Formation.Spearhead;
@@ -174,7 +182,9 @@ public sealed partial class CombatSimulation
                 V12Formation.Crescent=>lane==0?-.39f:.39f,_=>0f};
             var dir=axis.Rotated(angle);
             float edge=Math.Min(half.X/Math.Max(.01f,Math.Abs(dir.X)),half.Y/Math.Max(.01f,Math.Abs(dir.Y)));
-            var gate=hero+dir*Math.Clamp(edge*.87f,230f,550f);
+            // A small viewport has no room for the usual minimum distance: cap the
+            // gate by the actual visible ray even if the outer ranks march offscreen.
+            var gate=hero+dir*Math.Min(edge*.87f,550f);
             if(order.Standard && _v12Rallied && V12TideBeacon is Vector2 beacon)gate=beacon+dir*42f;
             int rank=i/lanes;
             float lateral=((rank+1)/2)*((rank%2)==0?-1:1)*27f;
@@ -183,10 +193,12 @@ public sealed partial class CombatSimulation
                 gate+dir*(Math.Abs(lateral)*.48f+Math.Max(0,rank-7)*9f)+dir.Orthogonal()*lateral;
             bool general=order.General && i==order.Amount/2;
             bool captain=order.Standard && i==order.Amount/2;
+            bool pursuit=region>0 && V12TideWave==1 && (i+order.Group*2)%(7-region)==0;
+            bool screen=region>=2 && V12TideWave<=2 && order.Group==1 && i==2;
             int stagger=order.Shape switch {V12Formation.Crosswind=>lane*36+rank*3,V12Formation.Spearhead=>rank/3*14, V12Formation.Pincers=>lane*18+rank*3,_=>i*3};
             var kind=general?EnemyKind.Boss:
-                captain || (V12TideWave>=3 && order.Group%5==3 && i==1) || (order.Shape==V12Formation.Spearhead && i==1 && order.Group%2==0)?EnemyKind.Brute:
-                (V12TideWave>=2 && (i+order.Group)%5==0)?EnemyKind.Charger:EnemyKind.Wisp;
+                captain || screen || (V12TideWave>=3 && order.Group%5==3 && i==1) || (baselineShape==V12Formation.Spearhead && i==1 && order.Group%2==0)?EnemyKind.Brute:
+                (pursuit || (V12TideWave>=2 && (i+order.Group)%5==0))?EnemyKind.Charger:EnemyKind.Wisp;
             _v12March.Add(new(V12TideWaveTicks+warn+(order.General?0:stagger),V12TideWaveTicks,gate,body,kind,captain,general));
         }
         if(order.General || order.Standard)
@@ -196,16 +208,24 @@ public sealed partial class CombatSimulation
 
     private void V12TideLand(V12TideArrival m)
     {
+        int region=V12TideRegion;
         if(m.General)
         {
             SpawnBoss(m.Body);
             _v12Objective=World.ActiveBoss;
-            _v12Armor=180f; // finite pool; overflow in the same hit reaches HP
+            _v12Armor=180f+24f*region; // finite pool; overflow still reaches HP in this hit
+            if(region>0 && _v12Objective is { } general)
+            {
+                general.Hp=general.MaxHp*=1f+.14f*region;
+                general.Speed*=1f+.06f*region;
+                general.AttackCooldown/=1f+.08f*region;
+            }
         }
         else
         {
             var e=CreateEnemy(m.Kind,m.Body); float scale=1f+(V12TideWave-1)*.023f;
             if(m.Standard){scale*=1.65f;e.Radius*=1.13f;_v12Objective=e;}
+            if(region>0){scale*=1f+.10f*region;e.Speed*=1f+.06f*region;e.AttackCooldown/=1f+.08f*region;}
             e.Hp=e.MaxHp*=scale; World.Enemies.Add(e);Meter.Spawned++;
         }
         _v12Born++;

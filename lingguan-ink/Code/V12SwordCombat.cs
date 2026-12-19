@@ -58,7 +58,7 @@ public sealed partial class CombatSimulation
             _v12FireArmed=true; V12Swords.FireLatched=V12Swords.Ready==0;
             // Buffer only if an owned sword is already ready. Sending an empty command must never
             // lend itself to the next replenishment. The cursor is sampled on the actual press.
-            _v12TapWindow=V12Swords.Ready>0 ? .16f : 0; _v12TapPoint=input.AimWorld;
+            _v12TapWindow=V12Swords.Ready>0 ? .16f : 0; _v12TapPoint=input.FireAim??input.AimWorld;
         }
         if ((_v12TapWindow>0 || _v12FireArmed && input.FireHeld) && !V12Swords.FireLatched)
         {
@@ -69,9 +69,13 @@ public sealed partial class CombatSimulation
                 if(V12Swords.Ready==0) V12Swords.FireLatched=true;
             }
         }
-        if (input.RecallPressed) { _v12RecallArmed=true; _v12RecallAge=0; _v12RecallPoint=input.AimWorld; }
+        if (input.RecallPressed) { _v12RecallArmed=true; _v12RecallAge=0; _v12RecallPoint=input.RecallAim??input.AimWorld; }
         if (_v12RecallArmed)
         {
+            // Firing and blade movement still stop during hitstop. The physical intent
+            // (how long a button was held) must not be shortened by that presentation.
+            if (float.IsFinite(input.RecallHeldDuringHitstop))
+                _v12RecallAge+=Math.Clamp(input.RecallHeldDuringHitstop,0f,FullRecall);
             if (input.RecallHeld) _v12RecallAge+=dt;
             V12Swords.LongRecallProgress=Math.Clamp(_v12RecallAge/FullRecall,0,1);
             if (!input.RecallHeld || _v12RecallAge+.00001f>=FullRecall)
@@ -80,9 +84,9 @@ public sealed partial class CombatSimulation
                 _v12RecallArmed=false; V12Swords.LongRecallProgress=0;
             }
         }
-        if(input.SteerPressed) V12SwordApply(ActionSlot.Flying,input.AimWorld,input.Move,false,false);
-        if(input.DashPressed) V12SwordApply(ActionSlot.Dash,input.AimWorld,input.Move,false,false);
-        if(input.BurstPressed) V12SwordApply(ActionSlot.Ultimate,input.AimWorld,input.Move,false,false);
+        if(input.SteerPressed) V12SwordApply(ActionSlot.Flying,input.SteerAim??input.AimWorld,input.Move,false,false);
+        if(input.DashPressed) V12SwordApply(ActionSlot.Dash,input.DashAim??input.AimWorld,input.DashMove??input.Move,false,false);
+        if(input.BurstPressed) V12SwordApply(ActionSlot.Ultimate,input.BurstAim??input.AimWorld,input.Move,false,false);
         if(!manual && _v12ManualLease<=0 && auto is {} request)
             V12SwordApply(request.Slot,request.Target,Vector2.Zero,true,request.All);
         foreach(var blade in V12Swords.Blades)
@@ -94,12 +98,33 @@ public sealed partial class CombatSimulation
         return delta.LengthSquared()>.001f ? delta.Normalized() :
             World.Hero.AimDir.LengthSquared()>.001f ? World.Hero.AimDir.Normalized() : Vector2.Right;
     }
+    // One geometry predicate for the chooser and the real command: a suggested E must
+    // make a visible change, not request the same path or affect a pinned/returning blade.
+    private static bool V12SwordWouldRetarget(V12Blade blade,Vector2 end) =>
+        (blade.Phase is V12BladePhase.Outgoing or V12BladePhase.Hover) &&
+        blade.Pos.DistanceSquaredTo(end)>=25 &&
+        (blade.Phase!=V12BladePhase.Outgoing || blade.Target.DistanceSquaredTo(end)>=9);
+
+    private Vector2 V12SwordEndpoint(Vector2 target)
+    {
+        var h=World.Hero;
+        return h.Pos+(target-h.Pos).LimitLength(730*Math.Clamp(h.RangeMult,.7f,1.8f));
+    }
+
+    internal bool V12SwordHasUsefulSteer(Vector2 target)
+    {
+        if(!target.IsFinite() || _v12SteerLock>0) return false;
+        var end=V12SwordEndpoint(target);
+        foreach(var blade in V12Swords.Blades) if(V12SwordWouldRetarget(blade,end)) return true;
+        return false;
+    }
+
     private bool V12SwordApply(ActionSlot slot,Vector2 target,Vector2 move,bool automatic,bool all)
     {
         if (!target.IsFinite()) return false;
         var h=World.Hero; var aim=V12SwordAim(target);
         // Clamp an off-map cursor to the usable reach; never replace an explicit cursor with a nearby enemy.
-        var end=h.Pos+(target-h.Pos).LimitLength(730*Math.Clamp(h.RangeMult,.7f,1.8f));
+        var end=V12SwordEndpoint(target);
         var hand=h.Pos+aim*14;
         long serial=V12Swords.LastActionId+1;
         switch(slot)
@@ -112,14 +137,12 @@ public sealed partial class CombatSimulation
             V12SwordPose(.12f,1,aim); UseCounterIfReady(automatic);
             Meter.Cast(HitSource.Light,automatic); World.EmitAudio("flying"); break;
         case ActionSlot.Flying:
-            if(_v12SteerLock>0 || V12Swords.Roaming==0) return false;
+            if(_v12SteerLock>0) return false;
             bool redirected=false;
             foreach(var b in V12Swords.Blades)
-                if(b.Phase is V12BladePhase.Outgoing or V12BladePhase.Hover)
+                if(V12SwordWouldRetarget(b,end))
                 {
-                    var dst=end;
-                    if(b.Pos.DistanceSquaredTo(dst)<25 || b.Phase==V12BladePhase.Outgoing && b.Target.DistanceSquaredTo(dst)<9) continue;
-                    b.Leg(V12BladePhase.Outgoing,b.Pos,dst,slot,automatic,serial); redirected=true;
+                    b.Leg(V12BladePhase.Outgoing,b.Pos,end,slot,automatic,serial); redirected=true;
                 }
             if(!redirected) return false;
             _v12SteerLock=.17f; h.AimDir=aim; V12SwordPose(.11f,2,aim);
@@ -136,6 +159,8 @@ public sealed partial class CombatSimulation
             ArmCounterDodge(); h.DashCooldown=h.DashMaxCooldown*h.CooldownMult; h.DashTimer=.16f;
             h.DashDir=move.IsFinite() && move.LengthSquared()>.01f ? move.Normalized() : aim;
             h.InvulnTimer=Math.Max(h.InvulnTimer,.24f); h.AimDir=h.DashDir; h.Squash=.76f;
+            // Build's takeoff wards follow the committed dash ray, not a separate cursor ray.
+            end=h.Pos+h.DashDir*100f;
             Meter.Cast(HitSource.Step,automatic); World.EmitAudio("dash"); break;
         case ActionSlot.Ultimate:
             // No free screen nuke: the actually deployed group converges. No mandatory return after Q.

@@ -19,7 +19,8 @@ public sealed partial class CombatSimulation
 
     private Vector2 _v12Pointer;
     private bool _v12RecallHeld;
-    private InputFrame _v12BufferedInput;
+    private InputFrame _v12BufferedInput, _v12RenderEdges;
+    private int _v12DeathProcDepth;
 
     internal void V12Configure(V12SessionClock clock, int seed)
     {
@@ -42,6 +43,20 @@ public sealed partial class CombatSimulation
         ClearCombatInput(true);
     }
 
+    private bool V12CounterableCapsule(Vector2 from, Vector2 to, float radius)
+    {
+        bool Within(Vector2 point)
+        {
+            Vector2 leg = to - from;
+            float span = leg.LengthSquared();
+            var nearest = span > .00001f ? from + leg * Math.Clamp((point-from).Dot(leg)/span,0,1) : from;
+            return point.DistanceSquaredTo(nearest) <= radius * radius;
+        }
+
+        if (WatchingCounter && Within(World.Counter.DodgeRoot)) EarnCounter();
+        return Within(World.Hero.Pos);
+    }
+
     internal static void V12VerifyBossSlam()
     {
         static float Slam(float distance, bool low)
@@ -59,6 +74,71 @@ public sealed partial class CombatSimulation
         if (Slam(0,false)!=86 || Slam(194,true)!=86 || Slam(196,false)!=120 || Slam(196,true)!=120)
             throw new InvalidOperationException("V1.2 boss slam damage disagrees with the visible radius");
         GD.Print("V12 SLAM PASS center/194 px damage, 196 px no damage, both VFX modes");
+    }
+
+    internal static void V12VerifyTightCombatBounds()
+    {
+        static CombatSimulation Test(bool low)
+        {
+            var s = new CombatSimulation();
+            var clock = new V12SessionClock();
+            s.V12Configure(clock, 23);
+            clock.Begin();
+            s.World.LowVfx = low;
+            s.World.Hero.CritChance = 0;
+            return s;
+        }
+        static float Charge(bool low, float x)
+        {
+            var s = Test(low);
+            s.World.Hero.Pos = new(x,0);
+            s.World.Enemies.Add(new EnemyState { Id=1, Kind=EnemyKind.Boss, Radius=48, Hp=1650, MaxHp=1650,
+                ChargeDir=Vector2.Right, ChargeTimer=.36f, AttackCooldown=90 });
+            for(int i=0;i<23;i++) s.UpdateEnemies(1f/60);
+            return s.World.Hero.Hp;
+        }
+        static float Fan(bool low, float x)
+        {
+            var s = Test(low);
+            s.World.Hero.Pos = new(x,0);
+            s.World.EnemyShots.Add(new EnemyWaveShot { Pos=new(34,0), Dir=Vector2.Right, Speed=490, Radius=26, Duration=1.6f, Damage=16 });
+            for (int i=0;i<100;i++) s.UpdateEnemyShots(1f/60);
+            return s.World.Hero.Hp;
+        }
+        static (int Kills, int Rings) Bloom(bool low)
+        {
+            var s = Test(low);
+            s.World.Manual.BeginCards(SwordSchool.Lantern);
+            for (int i=0;i<34;i++)
+                s.World.Enemies.Add(new EnemyState { Id=i+1,Kind=EnemyKind.Wisp,Pos=new(40+112*i,0),Radius=14,
+                    Hp=i==0?8:32,MaxHp=32,BurnTimer=3.2f });
+            s.V12SwordTick(1f/60,new V12SwordInput(new(50,0),default,true));
+            s.V12SwordTick(1f/60,default);
+            s.V12SwordTick(1f/60,default);
+            return (s.World.KillCount, s.World.ShockRings.FindAll(r=>r.Lotus).Count);
+        }
+        static int PhaseCross(bool low)
+        {
+            var s = Test(low);
+            var boss = new EnemyState { Id=1, Kind=EnemyKind.Boss, BossPattern=2, V12VolleyCount=3,
+                Hp=831, MaxHp=1650, BurnTimer=.2f, BurnTickTimer=0,
+                TelegraphTimer=.001f, TelegraphDuration=.75f, TelegraphTarget=new(600,0) };
+            s.World.Enemies.Add(boss);
+            s.UpdateEnemies(1f/60);
+            if (boss.Hp >= 825) throw new InvalidOperationException("fan regression did not cross the rage boundary");
+            return s.World.EnemyShots.Count;
+        }
+        foreach (bool low in new[]{false,true})
+        {
+            if (PhaseCross(low)!=3)
+                throw new InvalidOperationException("Boss added unannounced blades after the preview committed");
+            if (Charge(low,360)!=90 || Charge(low,367)!=120 ||
+                Fan(low,-4)!=104 || Fan(low,863)!=120)
+                throw new InvalidOperationException("V12 swept red warnings diverged from actual boss collision");
+            if (Bloom(low)!=(2,1))
+                throw new InvalidOperationException("V12 one contact started a recursive death chain or changed in low FX");
+        }
+        GD.Print("V12 GEOMETRY / BLOOM PASS | charge 360/367, fan -4/863, 2/34 kills with one bloom, both FX modes");
     }
 
     internal void V12CanonicalSafeMotion()
@@ -91,16 +171,22 @@ public sealed partial class CombatSimulation
         UpdateCamera(dt);
     }
 
-    private void V12ReadFixedInput(InputFrame next)
+    private void V12ReadFixedInput(InputFrame next, float frozenDt)
     {
         // Edges arriving during hitstop survive until the first actionable fixed step.
         var prior = _v12BufferedInput;
-        bool priorAim = prior.LightPressed || prior.FlyingPressed || prior.UltPressed;
         _v12BufferedInput = new InputFrame
         {
             Move = next.Move,
             AimDir = next.AimDir,
-            AimWorld = priorAim ? prior.AimWorld : next.AimWorld,
+            AimWorld = next.AimWorld,
+            FireAim = prior.FireAim ?? next.FireAim,
+            RecallAim = prior.RecallAim ?? next.RecallAim,
+            SteerAim = prior.SteerAim ?? next.SteerAim,
+            DashAim = prior.DashAim ?? next.DashAim,
+            DashMove = prior.DashMove ?? next.DashMove,
+            BurstAim = prior.BurstAim ?? next.BurstAim,
+            RecallHeldDuringHitstop = prior.RecallHeldDuringHitstop + (next.RecallHeld ? frozenDt : 0),
             LightHeld = next.LightHeld,
             LightPressed = prior.LightPressed || next.LightPressed,
             HeavyPressed = prior.HeavyPressed || next.HeavyPressed,

@@ -11,6 +11,8 @@ public partial class V12GrowthHud : Control
     V12GrowthRun? _growth; CombatSimulation? _sim; Action? _changed;
     HBoxContainer _bar=null!; PanelContainer _window=null!; ColorRect _veil=null!;
     VBoxContainer _body=null!; Button _open=null!,_book=null!;
+    ScrollContainer _scroll=null!; Label _saveWarning=null!; int _renderTicket;
+    public Func<string>? SaveIssue {get;set;}
     int _selected=-1; ActionSlot _target=ActionSlot.Light; bool _details;
     string _notice=""; bool _wasSafe, _dirty=true; int _lastPending=-1; V12GrowthPage _lastPage=(V12GrowthPage)(-1);
     static readonly ActionSlot[] Slots=[ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying,ActionSlot.Dash,ActionSlot.Ultimate];
@@ -38,8 +40,12 @@ public partial class V12GrowthHud : Control
         }
         FitWindow();Resized+=FitWindow;
         _window.AddThemeStyleboxOverride("panel",InkUiTheme.MakeFlatBox(InkUiTheme.InkDeepBg,InkUiTheme.BrassMid,2,5,24,18));
-        var scroll=new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,SizeFlagsHorizontal=SizeFlags.ExpandFill};
-        _window.AddChild(scroll);_body=Column(scroll,"Contents");_body.AddThemeConstantOverride("separation",12);
+        var layout=Column(_window,"ModalLayout");
+        _saveWarning=LabelLine(layout,"这次更改尚未写入存档。解决保存问题后再保存退出。",17,InkUiTheme.VermilionRim);
+        _saveWarning.Name="SaveIssue";_saveWarning.Hide();
+        _scroll=new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,
+            FollowFocus=true,SizeFlagsHorizontal=SizeFlags.ExpandFill,SizeFlagsVertical=SizeFlags.ExpandFill};
+        layout.AddChild(_scroll);_body=Column(_scroll,"Contents");_body.AddThemeConstantOverride("separation",12);
         Sync();
     }
     public void Bind(V12GrowthRun growth,CombatSimulation sim,Action onChanged)
@@ -64,11 +70,19 @@ public partial class V12GrowthHud : Control
     }
     public override void _Input(InputEvent e)
     {
-        if(!IsVisibleInTree() || _growth?.Safe!=true || _sim==null || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if(!IsVisibleInTree() || _growth?.Safe!=true || _sim==null || e is not InputEventKey k) return;
+        // Godot defaults Space to ui_accept; here it is the combat dash, never a reward.
+        // Enter remains available for deliberate keyboard activation of the focused control.
+        if(_growth.Paused && k.Keycode==Key.Space)
+        {
+            GetViewport().SetInputAsHandled();return;
+        }
+        if(!k.Pressed || k.Echo || k.CtrlPressed || k.AltPressed || k.MetaPressed || k.ShiftPressed) return;
         switch(k.Keycode)
         {
             case Key.Escape when _growth.Paused: ClosePage();break;
-            case Key.Tab: if(_growth.Page==V12GrowthPage.Book)ClosePage();else OpenBook();break;
+            // Tab and Shift+Tab keep their normal focus traversal while a modal is open.
+            case Key.Tab when !_growth.Paused: OpenBook();break;
             case Key.G: if(_growth.Pending==0)return;OpenRewards();break;
             case Key.Key1 or Key.Key2 or Key.Key3 when _growth.Page==V12GrowthPage.Rewards:
                 ChooseRow(k.Keycode==Key.Key1?0:k.Keycode==Key.Key2?1:2);break;
@@ -82,7 +96,14 @@ public partial class V12GrowthHud : Control
         if(_bar==null) return;
         bool safe=_growth?.Safe==true && _sim!=null;
         var page=safe?_growth!.Page:V12GrowthPage.Closed; int pending=_growth?.Pending??0;
+        bool issue=safe && page!=V12GrowthPage.Closed && !string.IsNullOrEmpty(SaveIssue?.Invoke());
+        if(_saveWarning.Visible!=issue) _saveWarning.Visible=issue;
         if(!_dirty && safe==_wasSafe && page==_lastPage && pending==_lastPending)return;
+        bool samePage=page==_lastPage;
+        var oldFocus=GetViewport().GuiGetFocusOwner();
+        string? prefer=samePage && oldFocus!=null && _body.IsAncestorOf(oldFocus)?oldFocus.Name.ToString():null;
+        int oldScroll=samePage?_scroll.ScrollVertical:0;
+        int ticket=++_renderTicket;
         _dirty=false;_wasSafe=safe;_lastPage=page;_lastPending=pending;
         _bar.Visible=safe && page==V12GrowthPage.Closed;_window.Visible=_veil.Visible=safe && page!=V12GrowthPage.Closed;
         _open.Text=pending>0 ? $"待领 {pending} 次 · 领诀 [G]":"暂无待领剑诀";_open.Disabled=pending==0;
@@ -90,6 +111,24 @@ public partial class V12GrowthHud : Control
         foreach(var child in _body.GetChildren()) {_body.RemoveChild(child);child.QueueFree();}
         if(page==V12GrowthPage.Rewards)Rewards();else Book();
         if(_notice!="") LabelLine(_body,_notice,16,InkUiTheme.VermilionRim);
+        // Rebuilds occur on deliberate edits only; assign a focus cycle entirely inside
+        // the modal so a keyboard user cannot end up on controls behind the veil.
+        var buttons=_body.FindChildren("*","Button",true,false).OfType<Button>().Where(b=>!b.Disabled).ToArray();
+        for(int i=0;i<buttons.Length;i++)
+        {
+            var b=buttons[i];
+            b.FocusNext=b.GetPathTo(buttons[(i+1)%buttons.Length]);
+            b.FocusPrevious=b.GetPathTo(buttons[(i+buttons.Length-1)%buttons.Length]);
+        }
+        string initial=page==V12GrowthPage.Rewards?"Take1":_selected>=0?"Card"+_selected:"CloseBook";
+        var next=buttons.FirstOrDefault(b=>StringComparer.Ordinal.Equals(b.Name.ToString(),prefer)) ??
+            (prefer=="Refresh"?buttons.FirstOrDefault(b=>b.Name=="Details"):null) ??
+            buttons.FirstOrDefault(b=>b.Name==initial) ?? buttons.FirstOrDefault();
+        Callable.From(()=>{
+            if(ticket!=_renderTicket||!IsVisibleInTree()||!_window.Visible)return;
+            _scroll.ScrollVertical=oldScroll;
+            if(next!=null && GodotObject.IsInstanceValid(next))next.GrabFocus();
+        }).CallDeferred();
     }
     void Heading(string title,string kicker)
     {
@@ -174,7 +213,7 @@ public partial class V12GrowthHud : Control
         var breathe=MakeButton(footer,$"调息 · 3 灵砂（现有 {g.Shards}）","Breathe",()=>Act(()=>V12GrowthService.Breathe(g,_sim.World.Hero),"气血和剑势已满。"));
         breathe.Disabled=g.Shards<3;
         MakeButton(footer,$"领诀（{g.Pending}）","GoRewards",OpenRewards).Disabled=g.Pending==0;
-        MakeButton(footer,"合上 [Tab / Esc]","CloseBook",ClosePage);
+        MakeButton(footer,"合上 [Esc]","CloseBook",ClosePage);
     }
     static HFlowContainer Row(Control parent) {var row=new HFlowContainer();parent.AddChild(row);return row;}
     static VBoxContainer Column(Control parent,string name)

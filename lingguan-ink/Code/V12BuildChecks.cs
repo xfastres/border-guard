@@ -2,6 +2,7 @@
 using Godot;
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Text.Json;
 
 namespace LingguanInk;
@@ -85,6 +86,42 @@ public static class V12BuildChecks
         }
         Assert(PaidAcrossSlots(.7f,90)==1 && PaidAcrossSlots(1.3f,90)==0 && PaidAcrossSlots(.7f,300)==0,
             "cross-page link needs two close physical impacts inside the window");
+        static (int,ActionSlot)[] SteerEconomy(bool moving, bool busy,float distance=120)
+        {
+            var sim=new CombatSimulation();sim.Reset();
+            var w=sim.World; w.Hero.Pos=Vector2.Zero;w.Hero.CritChance=0;w.ManualOpen=false;
+            var m=w.Manual; m.BeginCards(SwordSchool.ReturnEdge);
+            V12BuildBook.Acquire(m,1);V12BuildBook.Acquire(m,2);V12BuildBook.Acquire(m,1);
+            var enemy=Mob(10,distance,10000);w.Enemies.Clear();w.Enemies.Add(enemy);
+            var live=new List<(int,ActionSlot)>();
+            var rack=sim.V12Swords;int tick=0;
+            sim.V12SwordAccepted=(slot,point,auto,serial)=>{
+                live.Add((tick,slot));sim.V12BuildOnCommand(serial,slot,point,auto);
+            };
+            for(;tick<=60;tick++)
+            {
+                if(moving && tick>0 && tick%15==0) enemy.Pos+=new Vector2(52,0);
+                var hint=sim.V12BuildSuggest(tick,false,rack.Ready,rack.Roaming,rack.Anchored,false);
+                V12SwordIntent? command=hint is {} request && (!busy || tick!=15)
+                    ?new(request.Slot,request.Target,request.RecallAll):null;
+                sim.V12SwordTick(1f/60f,new(),command);
+                Assert(rack.Capacity==1 && rack.Ready+rack.Roaming+rack.Anchored+rack.Returning==1,
+                    "dispatch and any rejected suggestion share the same real blade");
+            }
+            Assert(distance<=120 || enemy.Hp<10000,"leave a valid outbound blade enough time to reach a distant target");
+            return live.ToArray();
+        }
+        var idle=SteerEconomy(false,false);
+        Assert(idle[0]==(0,ActionSlot.Light) && idle[1]==(15,ActionSlot.Heavy),
+            "a stationary target should recall at the first no-op steer, not 30 frames later");
+        var longFlight=SteerEconomy(false,false,620);
+        Assert(longFlight[1]==(45,ActionSlot.Heavy),"recall follows completion of a long valid outbound route");
+        var steering=SteerEconomy(true,false);
+        Assert(steering[1]==(15,ActionSlot.Flying) && steering[2]==(30,ActionSlot.Flying) &&
+            steering[3]==(45,ActionSlot.Heavy),"two duly accepted steers then real recall");
+        var rejected=SteerEconomy(true,true);
+        Assert(rejected[1]==(30,ActionSlot.Flying) && rejected[2]==(45,ActionSlot.Flying) &&
+            rejected[3]==(60,ActionSlot.Heavy),"rejected suggestion must not consume an actual steer");
         return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical";
     }
 }

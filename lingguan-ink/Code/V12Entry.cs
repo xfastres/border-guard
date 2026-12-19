@@ -14,19 +14,21 @@ public partial class InkGame
     private V12SwordLayer _v12BladeArt = null!;
     private V12GrowthHud _v12GrowthHud = null!;
     private Button? _v12NextButton, _v12ChallengeButton, _v12SaveButton, _v12TrialButton;
+    private Button _v12ReloadButton = null!;
     private Label _v12Note = null!;
     private Control _v12Pane = null!;
     private PanelContainer _v12Menu = null!;
     private VBoxContainer _v12MenuBody = null!;
     private bool _v12RecapShown;
-    private int _v12Keys;
-    private Vector2? _v12EdgeAim;
+    private InputFrame _v12SceneEdges;
+    private HBoxContainer _v12RestActions = null!;
 
     private void InitV12Entry(string? isolatedSave = null)
     {
         _v12Entry = true;
         // Dedicated candidate directory: no reads or migration from the original run journal.
         _v12Store = new V12MetaStore(isolatedSave ?? ProjectSettings.GlobalizePath("user://v12-candidate/"));
+        _v12Store.Reload(V12Run.ValidateCheckpoint);
         _v12BladeArt = new V12SwordLayer { ZIndex = 6 };
         AddChild(_v12BladeArt);
         _v12GrowthHud = new V12GrowthHud { Name = "V12Growth" };
@@ -46,7 +48,7 @@ public partial class InkGame
         _v12Note.OffsetTop = 24; _v12Note.OffsetBottom = 60;
         _v12Note.HorizontalAlignment = HorizontalAlignment.Center;
 
-        var actions = new HBoxContainer();
+        var actions = _v12RestActions = new HBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         actions.AddThemeConstantOverride("separation", 8);
         _v12Pane.AddChild(actions);
         actions.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
@@ -56,6 +58,8 @@ public partial class InkGame
         _v12ChallengeButton = V12Button(actions, "B · 提前决战", () => V12RequestAdvance(true));
         _v12TrialButton = V12Button(actions, "P · 试剑", V12StartRestTrial);
         _v12SaveButton = V12Button(actions, "F10 · 保存退出", V12SaveExit);
+        _v12ReloadButton = V12Button(actions, "重载最近安全点", V12ReloadConflict);
+        _v12ReloadButton.Hide();
 
         _v12Menu = new PanelContainer();
         _v12Menu.AddThemeStyleboxOverride("panel", InkUiTheme.MakeFlatBox(InkUiTheme.InkPaperBg, InkUiTheme.BrassDim, 2, 8, 22, 18));
@@ -119,6 +123,7 @@ public partial class InkGame
         }
         _v12Home.Leave();
         _v12Pane.Show();
+        _v12RestActions.Hide();
         _v12Select = true; _v12Menu.Show();
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("下山 · 选初始剑式", 27));
@@ -201,13 +206,14 @@ public partial class InkGame
         _hud.Show();
         _v12BladeArt.Sim = run.Sim; _v12BladeArt.Show();
         _v12GrowthHud.Show();
+        _v12GrowthHud.SaveIssue = () => run.Error;
         _v12GrowthHud.Bind(run.Growth, run.Sim, () => { run.Save(); V12ShieldControls(); });
         V12ShieldControls();
     }
 
     private void V12ShieldControls()
     {
-        _v12Release = true; _v12Keys = 0; _v12EdgeAim = null;
+        _v12Release = true; _v12SceneEdges = default;
         _v12?.ClearInput();
     }
 
@@ -219,6 +225,18 @@ public partial class InkGame
     private void V12RequestAdvance(bool challenge)
     {
         if (_v12?.Advance(challenge) == true) V12ShieldControls();
+    }
+
+    private void V12ReloadConflict()
+    {
+        if (_v12?.HasSaveConflict != true || _v12Store == null) return;
+        if (!_v12Store.Reload(V12Run.ValidateCheckpoint))
+        {
+            V12ShowEntryError(_v12Store.LastError);
+            return;
+        }
+        if (_v12Store.Active != null) V12Resume();
+        else V12EnterHome();
     }
 
     private void V12SaveExit()
@@ -264,16 +282,43 @@ public partial class InkGame
             }
             if (_v12Release) return;
             if (key.Keycode == Key.F && !_v12.Practice) { Sim.V12TideInteract(); return; }
-            int action = key.Keycode switch { Key.J => 1, Key.K => 2, Key.E => 4, Key.Space => 8, Key.Q => 16, _ => 0 };
-            if (action != 0) { _v12Keys |= action; _v12EdgeAim = GetGlobalMousePosition(); }
+            switch (key.Keycode)
+            {
+                case Key.J: V12SceneEdge(ActionSlot.Light); break;
+                case Key.K: V12SceneEdge(ActionSlot.Heavy); break;
+                case Key.E: V12SceneEdge(ActionSlot.Flying); break;
+                case Key.Space: V12SceneEdge(ActionSlot.Dash); break;
+                case Key.Q: V12SceneEdge(ActionSlot.Ultimate); break;
+            }
             return;
         }
         if (!_v12Release && _v12?.Clock.Phase == V12Phase.Fighting &&
             e is InputEventMouseButton { Pressed: true } mouse && mouse.ButtonIndex is MouseButton.Left or MouseButton.Right)
         {
-            _v12Keys |= mouse.ButtonIndex == MouseButton.Left ? 1 : 2;
-            _v12EdgeAim = GetGlobalMousePosition();
+            V12SceneEdge(mouse.ButtonIndex == MouseButton.Left ? ActionSlot.Light : ActionSlot.Heavy);
         }
+    }
+
+    private static Vector2 V12ReadMove()
+    {
+        static bool KeyHeld(Key physical, Key arrow) => Input.IsPhysicalKeyPressed(physical) || Input.IsKeyPressed(arrow);
+        return new(
+            (KeyHeld(Key.D, Key.Right) ? 1 : 0) - (KeyHeld(Key.A, Key.Left) ? 1 : 0),
+            (KeyHeld(Key.S, Key.Down) ? 1 : 0) - (KeyHeld(Key.W, Key.Up) ? 1 : 0));
+    }
+
+    private void V12SceneEdge(ActionSlot action)
+    {
+        Vector2 world = GetGlobalMousePosition();
+        _v12SceneEdges = action switch
+        {
+            ActionSlot.Light when !_v12SceneEdges.LightPressed => _v12SceneEdges with { LightPressed = true, FireAim = world },
+            ActionSlot.Heavy when !_v12SceneEdges.HeavyPressed => _v12SceneEdges with { HeavyPressed = true, RecallAim = world },
+            ActionSlot.Flying when !_v12SceneEdges.FlyingPressed => _v12SceneEdges with { FlyingPressed = true, SteerAim = world },
+            ActionSlot.Dash when !_v12SceneEdges.DashPressed => _v12SceneEdges with { DashPressed = true, DashAim = world, DashMove = V12ReadMove() },
+            ActionSlot.Ultimate when !_v12SceneEdges.UltPressed => _v12SceneEdges with { UltPressed = true, BurstAim = world },
+            _ => _v12SceneEdges
+        };
     }
 
     private void V12Process(double dt)
@@ -283,18 +328,16 @@ public partial class InkGame
         bool recall = Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsKeyPressed(Key.K);
         if (_v12Release && !fire && !recall && !Input.IsKeyPressed(Key.E) &&
             !Input.IsKeyPressed(Key.Space) && !Input.IsKeyPressed(Key.Q)) _v12Release = false;
-        var pointer = _v12EdgeAim ?? GetGlobalMousePosition();
-        int edges = _v12Release ? 0 : _v12Keys;
-        _v12EdgeAim = null; _v12Keys = 0;
+        var pointer = GetGlobalMousePosition();
+        var edges = _v12Release ? default : _v12SceneEdges;
+        _v12SceneEdges = default;
         var view = GetViewport().GetVisibleRect().Size;
         if (view.X > 2 && view.Y > 2) Sim.VisibleHalf = view * .5f;
         if (_hud.ShowMeter && run.Clock.Phase == V12Phase.Fighting) Sim.Meter.RecordFrame((float)dt * 1000);
-        run.Step(dt, new InputFrame
+        run.Step(dt, edges with
         {
-            Move = ReadMove(), AimWorld = pointer, AimDir = (pointer - Sim.World.Hero.Pos).Normalized(),
-            LightHeld = fire && !_v12Release, RecallHeld = recall && !_v12Release,
-            LightPressed = (edges & 1) != 0, HeavyPressed = (edges & 2) != 0, FlyingPressed = (edges & 4) != 0,
-            DashPressed = (edges & 8) != 0, UltPressed = (edges & 16) != 0
+            Move = V12ReadMove(), AimWorld = pointer, AimDir = (pointer - Sim.World.Hero.Pos).Normalized(),
+            LightHeld = fire && !_v12Release, RecallHeld = recall && !_v12Release
         });
 
         while (Sim.World.AudioEvents.Count > 0) _audio.Play(Sim.World.AudioEvents.Dequeue());
@@ -304,8 +347,10 @@ public partial class InkGame
         _hud.Refresh();
         _v12GrowthHud.Sync();
         bool buttons = run.Clock.CanSave && !run.Growth.Paused;
-        _v12NextButton!.Visible = _v12SaveButton!.Visible = _v12TrialButton!.Visible = buttons;
-        _v12ChallengeButton!.Visible = buttons && Sim.V12TideCanChallenge;
+        _v12RestActions.Visible = buttons;
+        _v12ReloadButton.Visible = buttons && run.HasSaveConflict;
+        _v12NextButton!.Visible = _v12SaveButton!.Visible = _v12TrialButton!.Visible = buttons && !run.HasSaveConflict;
+        _v12ChallengeButton!.Visible = buttons && !run.HasSaveConflict && Sim.V12TideCanChallenge;
         _v12Note.Text = run.Practice ? (_v12SuspendedAtRest == null ? "演武场 · F4 / Esc 返回洞府，不计正式战绩" :
             "安全期试剑 · F4 / Esc 返回休整 · 停表，不记战绩") :
             run.Clock.CanSave ? (run.Error.Length > 0 ? "安全点尚未保存：" + run.Error :
@@ -325,7 +370,9 @@ public partial class InkGame
                 _v12MenuBody.AddChild(label);
             }
             if (run.Error.Length > 0) _v12MenuBody.AddChild(V12MakeLabel("结算待重试：" + run.Error, 16));
-            V12Button(_v12MenuBody, "回洞府", () => { if (run.Finish()) V12EnterHome(); });
+            if (run.HasSaveConflict && run.Error.Length > 0)
+                V12Button(_v12MenuBody, "重载最近安全点", V12ReloadConflict);
+            else V12Button(_v12MenuBody, "回洞府", () => { if (run.Finish()) V12EnterHome(); });
         }
     }
 }

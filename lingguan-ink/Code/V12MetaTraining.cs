@@ -68,9 +68,12 @@ public sealed partial class V12MetaStore
 
     public bool RecordTrial(V12MetaTrial trial) => AtHome(p=>{
         if (p.Facilities["arena"]==0)return Reject("演武场未开放");
-        if (trial==null || trial.Issued<2 || trial.PaidReturnHits<1 ||
+        if (trial==null || trial.Id==Guid.Empty || trial.Issued<2 || trial.PaidReturnHits<1 ||
             (trial.PaidSteerHits<1 && trial.PaidChainHits<1))return Reject("未得试印：至少两次出令；以回剑命中，再以改向或联动命中");
+        if(p.AcceptedTrialIds.Contains(trial.Id))return Reject("这场演武已受理，重试请重新入场");
         if(p.TrialSeal!=0)return Reject("已持试印，可前往闭关室使用");
+        if(p.AcceptedTrialIds.Length>=32)return Reject("本期试炼已完成");
+        p.AcceptedTrialIds=p.AcceptedTrialIds.Append(trial.Id).ToArray();
         p.TrialSeal=1;p.ClosedTrialCount=checked(p.ClosedTrialCount+1);return true;
     });
     private static int CultNeed(int rank)=>8+rank*8;

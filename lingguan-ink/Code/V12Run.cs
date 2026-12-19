@@ -18,27 +18,34 @@ internal sealed class V12Run
     private readonly V12MetaStore? _store;
     private readonly Guid _id;
     private readonly bool _practice;
+    private readonly Guid _trialId;
+    private int _saveRevision;
     private bool _terminalWritten;
     private bool _terminalLogged;
     private int _hits, _returns, _steers, _chains, _bosses, _issued, _swordKills;
     private double _restFraction;
     private readonly HashSet<string> _learned = new(StringComparer.Ordinal);
     private readonly HashSet<string> _rules = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _startingDiscoveries = new(StringComparer.Ordinal);
     internal V12SessionClock Clock { get; }
     internal V12GrowthRun Growth { get; }
     internal CombatSimulation Sim { get; }
     internal SwordSchool Starter { get; }
     internal string Error { get; private set; } = "";
     internal bool Practice => _practice;
-    internal V12MetaTrial TrialResult => new(_issued, _returns, _steers, _chains);
-    internal string[] Discoveries => _store?.Profile.Discoveries.Where(x=>!_startingDiscoveries.Contains(x)).ToArray() ?? _rules.Order(StringComparer.Ordinal).ToArray();
+    internal bool HasSaveConflict => _store != null && (_store.Active is not { } current ||
+        current.Id != _id || current.Revision != _saveRevision);
+    internal V12MetaTrial TrialResult => new(_issued, _returns, _steers, _chains, _trialId);
+    internal string[] Discoveries => _store == null ? _rules.Order(StringComparer.Ordinal).ToArray() :
+        _store.Profile.History.FirstOrDefault(h => h.Id == _id)?.NewDiscoveries ??
+        (_store.Active?.Id == _id ? _store.Active.NewDiscoveries : []);
+
     internal V12MetaEvidence Facts => new(Sim.World.KillCount, _hits, _returns, _steers, _chains,
         _bosses, Clock.CombatTicks / V12SessionClock.Hz, _learned.Order(StringComparer.Ordinal).ToArray(), _rules.Order(StringComparer.Ordinal).ToArray(), _swordKills);
 
     internal static V12Run Begin(CombatSimulation sim, int seed, SwordSchool school, V12MetaStore? store)
     {
         Guid id = Guid.Empty;
+        if (store != null && !store.Reload(ValidateCheckpoint)) throw new InvalidOperationException(store.LastError);
         if (store != null && !store.BeginRun(seed, school, out id)) throw new InvalidOperationException(store.LastError);
         return new V12Run(sim, seed, school, store, id, false);
     }
@@ -47,24 +54,47 @@ internal sealed class V12Run
 
     internal static V12Run Resume(CombatSimulation sim, V12MetaStore store)
     {
+        if (!store.Reload(ValidateCheckpoint)) throw new InvalidOperationException(store.LastError);
         var at = store.Active ?? throw new InvalidOperationException("没有待恢复的安全点");
         if (at.Wave == 0) return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false);
-        var saved = JsonSerializer.Deserialize<V12SafeSave>(at.StateJson)
-            ?? throw new InvalidOperationException("安全点无法解读");
-        if (saved.Version != 1 || !float.IsFinite(saved.WorldSeconds) || saved.WorldSeconds < 0 ||
-            saved.WorldSeconds > saved.CombatTicks / (float)V12SessionClock.Hz + 2 || saved.Tide.Seed != at.Seed || saved.Tide.ClearedWave != at.Wave ||
-            saved.Hero.Level != saved.Growth.LevelsGained + 1 || saved.Tide.TotalKills != at.Facts.Kills)
-            throw new InvalidOperationException("安全点版本、波序或成长记录不一致");
-        return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false, saved, at.Facts);
+        var saved = JsonSerializer.Deserialize<V12SafeSave>(at.StateJson)!;
+        return new V12Run(sim, at.Seed, at.Starter, store, at.Id, false, saved, at.Facts, at.Revision);
+    }
+
+    internal static bool ValidateCheckpoint(V12MetaCheckpoint at)
+    {
+        if (at.Wave == 0) return at.Revision == 0 && at.Facts.Kills == 0;
+        try
+        {
+            var saved = JsonSerializer.Deserialize<V12SafeSave>(at.StateJson);
+            if (saved is not { Hero: not null, Growth: not null, Tide: not null, Book: not null } ||
+                saved.Version != 1 || !float.IsFinite(saved.WorldSeconds) || saved.WorldSeconds < 0 ||
+                saved.WorldSeconds > saved.CombatTicks / (float)V12SessionClock.Hz + 2 ||
+                saved.Tide.Seed != at.Seed || saved.Tide.ClearedWave != at.Wave ||
+                saved.Hero.Level != saved.Growth.LevelsGained + 1 || saved.Tide.TotalKills != at.Facts.Kills ||
+                !ValidHero(saved.Hero)) return false;
+            _ = V12SessionClock.Restore(at.Wave, saved.CombatTicks, saved.RestTicks);
+            _ = V12GrowthRun.Restore(saved.Growth);
+            // Validate only synthetic state; this simulator never touches a save path.
+            var scratch = new CombatSimulation();
+            if (!scratch.World.Manual.V12RestoreBuild(saved.Book)) return false;
+            scratch.V12TideRestore(saved.Tide);
+            return true;
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException or OverflowException or NullReferenceException)
+        {
+            return false;
+        }
     }
 
     private V12Run(CombatSimulation sim, int seed, SwordSchool starter, V12MetaStore? store, Guid id,
-        bool practice, V12SafeSave? saved = null, V12MetaEvidence? evidence = null)
+        bool practice, V12SafeSave? saved = null, V12MetaEvidence? evidence = null, int revision = 0)
     {
         _store = store; _id = id; _practice = practice; Sim = sim; Starter = starter;
+        _saveRevision = revision;
+        _trialId = practice ? Guid.NewGuid() : Guid.Empty;
         Clock = saved == null ? new() : V12SessionClock.Restore(saved.Tide.ClearedWave, saved.CombatTicks, saved.RestTicks);
         Growth = saved == null ? new(seed) : V12GrowthRun.Restore(saved.Growth);
-        if (store != null) _startingDiscoveries.UnionWith(store.Profile.Discoveries);
         if (evidence != null)
         {
             _hits = evidence.PaidHits; _returns = evidence.ReturnHits; _steers = evidence.SteerHits;
@@ -73,7 +103,12 @@ internal sealed class V12Run
         }
 
         sim.V12Configure(Clock, seed);
-        if (practice) { sim.PracticePack(16, seed); sim.Invincible = true; }
+        if (practice)
+        {
+            sim.PracticePack(16, seed);
+            sim.World.ManualOpen = false; // V1.2 practice has no legacy Tab modal.
+            sim.Invincible = true;
+        }
         sim.World.Manual.BeginCards(starter);
         sim.V12SwordReset();
         sim.V12ResetBuildRuntime();
@@ -97,7 +132,7 @@ internal sealed class V12Run
         sim.V12Transition = OnTransition;
         if (saved == null)
         {
-            if (!practice) sim.V12TideBegin(seed);
+            if (!practice) sim.V12TideBegin(seed, region: store?.Preparation().Region ?? 0);
             Clock.Begin();
         }
         else
@@ -123,7 +158,10 @@ internal sealed class V12Run
         V12SwordIntent? auto = suggestion is { } command ? new(command.Slot, command.Target, command.RecallAll) : null;
         sim.V12SwordTick(dt, new(frame.AimWorld ?? (sim.World.Hero.Pos + frame.AimDir * 300),
             frame.Move, frame.LightPressed, frame.LightHeld, frame.HeavyPressed, frame.RecallHeld,
-            frame.FlyingPressed, frame.DashPressed, frame.UltPressed), auto);
+            frame.FlyingPressed, frame.DashPressed, frame.UltPressed,
+            FireAim: frame.FireAim, RecallAim: frame.RecallAim, SteerAim: frame.SteerAim,
+            DashAim: frame.DashAim, BurstAim: frame.BurstAim,
+            RecallHeldDuringHitstop: frame.RecallHeldDuringHitstop, DashMove: frame.DashMove), auto);
     }
 
     private void Accepted(ActionSlot slot, Vector2 aim, bool automatic, long id)
@@ -229,8 +267,10 @@ internal sealed class V12Run
         if (_store == null) { Error = ""; return true; }
         var checkpoint = new V12SafeSave(1, Clock.CombatTicks, Clock.RestTicks, Sim.World.ElapsedTime, SaveHero(),
             Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture());
-        bool ok = _store.Active is { } current && _store.SaveSafe(_id, Clock.CompletedWaves, current.Revision,
-            JsonSerializer.Serialize(checkpoint), Facts);
+        // The revision belongs to this simulation, not the mutable store view. A rejected
+        // write can refresh that view but can never grant ownership to this stale run.
+        bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts);
+        if (ok) _saveRevision++;
         Error = ok ? "" : _store.LastError;
         if (!ok && Error.Length == 0) Error = "没有可保存的历练";
         return ok;
@@ -243,7 +283,7 @@ internal sealed class V12Run
         ObserveBook();
         if (_store == null) { _terminalWritten = true; return true; }
         _terminalWritten = _store.FinishRun(_id, Clock.Phase == V12Phase.Victory, Facts,
-            DescribeBook(), EvolutionHint());
+            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision);
         Error = _terminalWritten ? "" : _store.LastError;
         return _terminalWritten;
     }
@@ -278,13 +318,15 @@ internal sealed class V12Run
         return new(h.Pos.X, h.Pos.Y, h.AimDir.X, h.AimDir.Y, h.Hp, h.MaxHp, h.Intent, h.Level, h.Xp, h.DamageMult, h.RangeMult, h.CooldownMult, h.MoveSpeedMult);
     }
 
+    private static bool ValidHero(V12HeroSave saved) =>
+        new[] {saved.X,saved.Y,saved.AimX,saved.AimY,saved.Hp,saved.MaxHp,saved.Intent,saved.Xp,saved.Damage,saved.Range,saved.Recovery,saved.Speed}.All(float.IsFinite) &&
+        saved.Level >= 1 && saved.Hp > 0 && saved.Hp <= saved.MaxHp && saved.MaxHp <= 10000 &&
+        saved.Intent >= 0 && saved.Intent <= 100 && saved.Xp >= 0 && saved.Damage > 0 && saved.Range > 0 &&
+        saved.Recovery > 0 && saved.Speed > 0;
+
     private void RestoreHero(V12HeroSave saved)
     {
-        if (new[] {saved.X,saved.Y,saved.AimX,saved.AimY,saved.Hp,saved.MaxHp,saved.Intent,saved.Xp,saved.Damage,saved.Range,saved.Recovery,saved.Speed}.Any(v=>!float.IsFinite(v)) ||
-            saved.Level < 1 || saved.Hp <= 0 || saved.Hp > saved.MaxHp || saved.MaxHp > 10000 ||
-            saved.Intent < 0 || saved.Intent > 100 || saved.Xp < 0 || saved.Damage <= 0 || saved.Range <= 0 ||
-            saved.Recovery <= 0 || saved.Speed <= 0)
-            throw new InvalidOperationException("保存的角色数据越界");
+        if (!ValidHero(saved)) throw new InvalidOperationException("保存的角色数据越界");
         var h = Sim.World.Hero;
         h.Pos = Sim.World.CameraPos = new Vector2(saved.X, saved.Y);
         h.AimDir = new Vector2(saved.AimX, saved.AimY).Normalized();

@@ -26,6 +26,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     private VBoxContainer _items=null!;
     private V12HomeSite? _site;
     private bool _resume, _busy;
+    private bool RestartFirstTide => _resume && _store?.Active?.Wave == 0;
     private Rect2 _last;
     private float _flashSecs;
     private static readonly Color Paper=new("e4e2ce"),Gold=new("e5c383"),Jade=new("b1ccbd");
@@ -93,7 +94,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         _store=meta; _resume=resumeAvailable; _busy=false; Active=true;Visible=true;
         SetProcess(true);SetProcessInput(true);_site=null;_panel.Hide();Walker=new();
         _departButton.Disabled=false;
-        _departButton.Text=_resume?"R　续上次安全点":meta.Profile.LastStarter.HasValue?"R　沿用再战":"R　下山选式";
+        _departButton.Text=_resume?(RestartFirstTide?"R　重回首潮":"R　续上次安全点"):meta.Profile.LastStarter.HasValue?"R　沿用再战":"R　下山选式";
         _flashSecs=0;RefreshProfile();LayoutNow();_avatar.UpdatePose(Walker,1f/60);UpdateHint();
     }
     internal void Leave()
@@ -116,7 +117,9 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         var s=Walker.Near();
         foreach(var m in _marks.Values)if(m.Near!=(m.Site==s)){m.Near=m.Site==s;m.QueueRedraw();}
         _prompt.Text=s==null?"WASD / 方向键　走访庭院，靠近石阶可查看设施":$"F　{s.Title}　｜　{s.Use}";
-        if(_flashSecs<=0)_flash.Text=_resume?"已留存波末安全点；山门与快速出发将续上次历练。":"WASD 移动　·　F 交互　·　Esc 收起　·　R 不进设施即可再战";
+        if(_flashSecs<=0)_flash.Text=_resume
+            ? (RestartFirstTide?"首潮尚未完成；沿用上次种子和剑式，从首潮重开。":"已留存波末安全点；山门与快速出发将续上次历练。")
+            : "WASD 移动　·　F 交互　·　Esc 收起　·　R 不进设施即可再战";
     }
     private void Tell(string text)
     {_flashSecs=5;_flash.Text=text;if(_site!=null && GodotObject.IsInstanceValid(_dialogMsg))_dialogMsg.Text=text;}
@@ -141,6 +144,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         {
             if(key!=Key.Escape)return;ClosePanel();
         }
+        else if(k.CtrlPressed || k.AltPressed || k.MetaPressed)return;
         else if(key==Key.F){TryUseNear();}
         else if(key==Key.R){RequestDeparture(true);}
         else return;
@@ -184,7 +188,8 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     {
         if(!Active || _busy || _site==null || _store==null)return;
         bool ok=run(); string msg=ok?success:_store.LastError;
-        RefreshProfile();RenderSite();Tell(msg);
+        if(ok){RefreshProfile();RenderSite();}
+        Tell(msg);
     }
     private void RenderSite()
     {
@@ -197,11 +202,17 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         _dialogMsg=LabelOf("",16,Gold,true);
         if(s.Key=="gate")
         {
-            AddCopy(_resume?"有一局停在已完成波次的安全点。续行保留当时剑谱、已展示选项和进度，不会重抽。":"下山后重新选择起手。研究、本命剑与庭院留下；本局临时剑谱不会直接带入。");
-            AddButton(_resume?"续上次安全点":"下山　重新选式",()=>RequestDeparture(false));
+            AddCopy(_resume
+                ? (RestartFirstTide?"上次首潮没有完成。沿用原剑式和种子，从首潮重新迎战。":"有一局停在已完成波次的安全点。续行保留当时剑谱、已展示选项和进度，不会重抽。")
+                : "下山后重新选择起手。研究、本命剑与庭院留下；本局临时剑谱不会直接带入。");
+            AddButton(_resume?(RestartFirstTide?"重回首潮":"续上次安全点"):"下山　重新选式",()=>RequestDeparture(false));
             if(!_resume && p.LastStarter.HasValue) AddButton("沿用上次配置　快速再战",()=>RequestDeparture(true));_items.AddChild(_dialogMsg);return;
         }
-        if(_resume){AddCopy("此身尚在历练中。已完成波次的安全点仍保留；请先续行。战败或胜利归来后可以建设、修行或试剑。"); AddButton("续上次安全点",()=>RequestDeparture(false));_items.AddChild(_dialogMsg);return;}
+        if(_resume)
+        {
+            AddCopy(RestartFirstTide?"还有一局停在首潮。先从首潮续行，结算后才能建设、修行或试剑。":"此身尚在历练中。已完成波次的安全点仍保留；请先续行。战败或胜利归来后可以建设、修行或试剑。");
+            AddButton(RestartFirstTide?"重回首潮":"续上次安全点",()=>RequestDeparture(false));_items.AddChild(_dialogMsg);return;
+        }
         int cost=_store.BuildCost(s.Key);
         AddCopy($"建筑　{(rank==0?"遗址":rank==1?"已修复":"已扩建")}　｜　材料 {p.Materials}"+(cost>0?$"　·　{(rank==0?"修复":"扩建")}需要 {cost}":""));
         if(rank<V12MetaStore.FacilityMax)AddButton(rank==0?$"修复{s.Title}　{cost} 材料":$"扩建{s.Title}　{cost} 材料",()=>Apply(()=>_store.BuildFacility(s.Key),$"{s.Title}已建成，庭院外观已改变。"));
@@ -241,14 +252,15 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                     AddButton("题名并存谱",()=>Apply(()=>_store.Research(ids[scroll.Selected],name.Text),"已存为个人剑谱。"));
                 }else AddCopy("尚无可题名的实战发现；演武练习不计历练战绩。");break;
             case "arena":
-                AddCopy("在演武中至少发两道指令，回剑实伤一次，再用改向或剑诀联动打中一次。实测合格才得试印；可反复试，不会写入历练击杀。");
+                AddCopy("左键或 J 至少发剑两次。用右键 / K 收剑，回程要碰到敌人；再用 E 改向或剑诀联动打中一次。按 Esc / F4 返回时发放试印，不计历练击杀。");
                 AddButton("入场试剑",RequestTrial);break;
             case "retreat":
                 AddCopy(_store.BreakthroughHint(false)); AddButton("尝试修仙突破",()=>Apply(()=>_store.Breakthrough(false),"修仙突破。"));
                 AddCopy(_store.BreakthroughHint(true));AddButton("尝试剑道突破",()=>Apply(()=>_store.Breakthrough(true),"剑道突破。"));
-                AddCopy($"下次出发境域　{p.RegionTier}");var tiers=Enumerable.Range(0,Math.Clamp(1+(int)p.CultivationRealm,1,8)).ToArray();
-                var region=List(tiers.Select(i=>i==0?"初境 · 重访旧域":$"第 {i} 境").ToArray(),Math.Max(0,(int)p.RegionTier));
-                AddButton("选定此境域",()=>Apply(()=>_store.SetRegion(tiers[region.Selected]),"出发境域已保存。"));break;
+                AddCopy($"下次出发 · 妖潮阶位 {p.RegionTier}。同一片灵关，修仙突破后可以挑战更强的妖潮。");
+                var tiers=Enumerable.Range(0,Math.Clamp(1+p.CultivationRealm,1,8)).ToArray();
+                var region=List(tiers.Select(i=>i==0?"初阶 · 重访旧域":$"第 {i} 阶 · 进阶妖潮").ToArray(),p.RegionTier);
+                AddButton("确认挑战阶位",()=>Apply(()=>_store.SetRegion(tiers[region.Selected]),"下次历练的妖潮阶位已保存。"));break;
         }
         _items.AddChild(_dialogMsg);
     }

@@ -16,10 +16,12 @@ public sealed partial class V12MetaStore
     private static readonly string[] Stations=["dao","forge","pool","library","arena","retreat"];
     private static readonly JsonSerializerOptions Json = new(){ PropertyNamingPolicy=JsonNamingPolicy.CamelCase,MaxDepth=48 };
     private readonly string directory;
+    private Func<V12MetaCheckpoint,bool>? validateCheckpoint;
     private V12MetaArchive data=new();
     public V12MetaProfile Profile => data.Profile;
     public V12MetaCheckpoint? Active => data.Active;
     public string LastError { get; private set; }="";
+    public string LastWarning { get; private set; }="";
     public string SavePath { get; }
     public bool Readable { get; private set; }=true;
 
@@ -30,9 +32,15 @@ public sealed partial class V12MetaStore
         Reload();
     }
 
-    public bool Reload()
+    /// <summary>
+    /// Register a pure semantic validator for the active checkpoint (including in TryRecord transactions).
+    /// A rejected replica isn't chosen merely because its outer profile/checkpoint JSON parsed.
+    /// Never inspect the player's other save locations or mutate the live simulation in this callback.
+    /// </summary>
+    public bool Reload(Func<V12MetaCheckpoint,bool>? validate = null)
     {
-        try { data=Read().State; LastError=""; return Readable=true; }
+        if(validate!=null)validateCheckpoint=validate;
+        try { data=Read(); LastError=""; return Readable=true; }
         catch(Exception ex) when(StorageFault(ex)) { Readable=false; return Reject("不能读取候选存档："+ex.Message); }
     }
 
@@ -73,16 +81,26 @@ public sealed partial class V12MetaStore
         catch(DirectoryNotFoundException){return(Status.Missing,null);}
         catch(JsonException){return(Status.Invalid,null);}
     }
-    private (V12MetaArchive State, bool MainValid) Read()
+    private V12MetaArchive Read()
     {
         var (primary,x)=ReadOne(SavePath);
         var (backup,y)=ReadOne(SavePath+".bak");
+        LastWarning="";
         if(primary==Status.Future || backup==Status.Future)throw new InvalidDataException("较新版本存档不能降级");
-        if(primary==Status.Valid && backup==Status.Valid)return (x!.Generation>=y!.Generation ? x : y,true);
-        if(primary==Status.Valid)return(x!,true);
-        if(backup==Status.Valid)return(y!,false);
-        if(primary==Status.Missing && backup==Status.Missing)return(new(),false);
-        throw new InvalidDataException("主档和备份均不可用，原件已保留");
+        if(primary==Status.Missing && backup==Status.Missing)return new();
+        // Check the newest first. A stale but valid mirror may be the only copy available after a crash.
+        if(primary==Status.Valid && (backup!=Status.Valid || x!.Generation>=y!.Generation) && Usable(x!))return x!;
+        if(backup==Status.Valid && Usable(y!)){ LastWarning="从备份恢复安全点"; return y!; }
+        if(primary==Status.Valid && Usable(x!)){ LastWarning="从主档恢复安全点；备份不可用"; return x!; }
+        throw new InvalidDataException("主档和备份均无法恢复有效安全点，原件已保留");
+    }
+
+    private bool Usable(V12MetaArchive archive)
+    {
+        if(validateCheckpoint==null || archive.Active==null)return true;
+        try{return validateCheckpoint(archive.Active);}
+        catch(Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or InvalidDataException
+            or NotSupportedException or OverflowException or NullReferenceException){return false;}
     }
 
     // Lock covers reading the latest edition and atomic renaming, never the gameplay loop.
@@ -92,19 +110,20 @@ public sealed partial class V12MetaStore
         try {
             Directory.CreateDirectory(directory);
             using var guard=File.Open(SavePath+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
-            var (current,_)=Read();
+            var current=Read();
             // Never expose a partly mutated, uncommitted state on failure.
             data=current; Readable=true; LastError="";
             var next=JsonSerializer.Deserialize<V12MetaArchive>(JsonSerializer.SerializeToUtf8Bytes(current,Json),Json)!;
             if(!change(next))return false;
             next.Generation=checked(current.Generation+1);
-            if(!Valid(next))return Reject("存档内容越界，未写入");
+            if(!Valid(next) || !Usable(next))return Reject("存档内容越界，未写入");
             byte[] utf8=JsonSerializer.SerializeToUtf8Bytes(next,Json);
             if(utf8.Length>MaxBytes)throw new IOException("存档已满");
             // Both replicas represent the same *choice*, not the previous offer. A torn primary
             // after a successful refresh must not grant a new opportunity. If an interruption
             // lands between replacements, read the valid snapshot with the higher generation.
-            foreach (string destination in new[] { SavePath+".bak", SavePath }) {
+            void WriteReplica(string destination)
+            {
                 tmp=SavePath+".tmp-"+Guid.NewGuid().ToString("N");
                 using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                     f.Write(utf8); f.Flush(true);
@@ -112,7 +131,12 @@ public sealed partial class V12MetaStore
                 File.Move(tmp,destination,true);
                 tmp=null;
             }
+            // From this point the newer generation is a committed record, not a failed edit that
+            // can be retried against stale choices. Mirroring it is best effort if the main path fails.
+            WriteReplica(SavePath+".bak");
             data=next;
+            try { WriteReplica(SavePath); LastWarning=""; }
+            catch(Exception ex) when(StorageFault(ex)) {LastWarning="安全点已保存，主档镜像待恢复："+ex.Message;}
             return true;
         }
         catch(Exception ex) when(StorageFault(ex)){return Reject("保存失败，原档保留："+ex.Message);}
@@ -124,6 +148,8 @@ public sealed partial class V12MetaStore
         var p=a.Profile;
         if(a.Version!=Version || a.Generation<0 || p==null || p.Materials<0 || p.Cultivation<0 || p.Insight<0 ||
            p.TrialSeal is <0 or >1 || p.BankedWaves<0 || p.ClosedTrialCount<0 ||
+           p.AcceptedTrialIds==null || p.AcceptedTrialIds.Length>32 || p.AcceptedTrialIds.Length>p.ClosedTrialCount ||
+           p.AcceptedTrialIds.Any(x=>x==Guid.Empty) || p.AcceptedTrialIds.Distinct().Count()!=p.AcceptedTrialIds.Length ||
            p.CultivationRealm is <0 or >3 || p.SwordRealm is <0 or >3 ||
            p.RegionTier<0 || p.RegionTier>p.CultivationRealm || p.Runs<0 || p.Wins<0 || p.Wins>p.Runs ||
            p.CoreHits<0 || p.CoreKills<0 || !Token(p.CoreName,24) ||
@@ -203,9 +229,9 @@ public sealed partial class V12MetaStore
         p.LearnedVerses=Union(p.LearnedVerses,now.Learned);
     }
 
-    public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution)
+    public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution,int? expectedRevision=null)
     {
-        int observedRevision=Active?.Revision??-1;
+        int observedRevision=expectedRevision??Active?.Revision??-1;
         return Edit(a=>{
             var w=a.Active;
             if(w==null||w.Id!=id||w.Revision!=observedRevision)return Reject("本局已结算或恢复点已变化");

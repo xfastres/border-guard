@@ -141,8 +141,55 @@ internal static class V12SwordChecks
         var last=s.V12Swords.LastActionId;Beat(s,new(new(80,0),Move:Vector2.Right,DashPressed:true));
         Must(s.V12Swords.LastActionId==last&&h.DashDir==Vector2.Up,"queued automatic or repeat dash bypassed cooldown");
     }
+    private static void DistinctBufferedCommands()
+    {
+        var s=Field();
+        var common=new Vector2(-160,0); var fire=new Vector2(220,0); var steer=new Vector2(0,240);
+        var burst=new Vector2(0,-180);
+        var casts=new List<(ActionSlot slot,Vector2 target)>();
+        s.V12SwordAccepted=(slot,point,_,__)=>casts.Add((slot,point));
+        Beat(s,new(common,FirePressed:true,SteerPressed:true,FireAim:fire,SteerAim:steer));
+        Must(casts.Count==2&&casts[0]==(ActionSlot.Light,fire)&&casts[1]==(ActionSlot.Flying,steer)&&
+            s.V12Swords.Blades[0].Target==steer,"queued J and E must preserve separate world positions");
+        Beat(s,new(common,BurstPressed:true,BurstAim:burst));
+        Must(casts[^1]==(ActionSlot.Ultimate,burst)&&s.World.Hero.Intent==6,
+            "buffered Q did not use its captured target and real cost");
+    }
+    private static void RecallThroughHitstop()
+    {
+        var s=Field(); var target=new Vector2(210,0);
+        Fire(s,target); Wait(s,20);
+        Must(s.V12Swords.Pin(0,target),"fixture could not pin blade");
+        Beat(s,new(target,RecallPressed:true,RecallHeld:true,RecallAim:target));
+        Wait(s,13,new(target,RecallHeld:true)); // 14 unfrozen ticks.
+        Beat(s,new(target,RecallHeldDuringHitstop:3*Dt)); // Just reached 17 ticks; sample was released inside hitstop.
+        Wait(s,25);
+        Must(s.V12Swords.Catches==1&&s.V12Swords.Ready==1,
+            "long K released during hitstop reverted to a short recall or repeated");
+        Fire(s,target); Wait(s,20); Must(s.V12Swords.Pin(0,target),"fixture could not re-pin blade");
+        Beat(s,new(target,RecallPressed:true,RecallHeld:true,RecallAim:target)); Wait(s,9,new(target,RecallHeld:true));
+        Beat(s,new(target,RecallHeldDuringHitstop:6*Dt)); // 16 ticks remain below long threshold.
+        Wait(s,25);
+        Must(s.V12Swords.Catches==1&&s.V12Swords.Anchored==1,
+            "frozen held duration was double-counted or carried over from previous gesture");
+    }
+    private static void DashUsesActualRay()
+    {
+        var s=Field(); var start=s.World.Hero.Pos; var mouse=new Vector2(-220,0);
+        Vector2 glyphRay=Vector2.Zero;
+        s.V12SwordAccepted=(slot,point,_,__)=> { if (slot==ActionSlot.Dash) glyphRay=point-start; };
+        Beat(s,new(mouse,DashPressed:true,DashAim:mouse,DashMove:Vector2.Right));
+        Must(s.World.Hero.DashDir==Vector2.Right && glyphRay.X>0 && Math.Abs(glyphRay.Y)<.001f,
+            "dash took the live cursor instead of captured move, or sent card glyphs backwards");
+        s.V12SwordSafePoint();
+        s.World.Hero.DashCooldown=s.World.Hero.DashTimer=0;
+        Beat(s,new(mouse,Move:Vector2.Down,DashPressed:true,DashAim:mouse,DashMove:Vector2.Zero));
+        Must(s.World.Hero.DashDir==Vector2.Left && glyphRay.X<0,
+            "captured no-movement dash used a later movement sample instead of captured pointer");
+    }
     public static string Run()
     {
+        DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
         Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);
         Must(straight.rear==0&&cross.rear>0,"same recall paid same targets after lateral footwork");
         Must(cross.catchDamage>0,"close catch slash never paid an off-trajectory foe");

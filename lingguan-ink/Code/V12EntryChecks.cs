@@ -18,6 +18,8 @@ public partial class InkGame
             V12PushKey(Key.R);
             await V12NextProcessFrame();
             Need(_v12Select && !_v12Home.Active && _v12Menu.Visible, "home -> starter via normal R");
+            Need(!_v12NextButton!.IsVisibleInTree() && !_v12SaveButton!.IsVisibleInTree() && !_v12TrialButton!.IsVisibleInTree(),
+                "rest commands leaked visibly onto the starter screen");
             V12PushKey(Key.Key2);
             await V12NextProcessFrame();
             Need(_v12 is { Practice: false, Starter: SwordSchool.Thunder } && Sim.V12TideWave == 1,
@@ -50,6 +52,10 @@ public partial class InkGame
             int savedClock = active.Clock.RestTicks;
             V12PushKey(Key.P);
             Need(_v12 is { Practice: true } && !ReferenceEquals(_v12.Sim, active.Sim), "rest trial uses another simulation");
+            Need(!_v12!.Sim.World.ManualOpen, "legacy menu freezes V1.2 trial");
+            var trial = _v12;
+            for (int i=0; i<240; i++) trial.Step(1d/60, V12Replay.Act(trial,i));
+            Need(trial.TrialResult.Issued>1 && trial.Facts.PaidHits>0, "trial never delivered real command or paid hit");
             await V12NextProcessFrame();
             Need(active.Clock.RestTicks == savedClock, "rest clock moved during trial");
             V12PushKey(Key.Escape);

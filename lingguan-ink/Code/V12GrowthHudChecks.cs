@@ -14,10 +14,10 @@ internal static class V12GrowthHudChecks
         void Need(bool ok,string why){if(!ok)throw new InvalidOperationException("V12 Growth HUD: "+why);}
         async Task Frame(){await stage.ToSignal(stage.GetTree(),SceneTree.SignalName.ProcessFrame);await stage.ToSignal(stage.GetTree(),SceneTree.SignalName.ProcessFrame);}
         var root=stage.GetViewport();
-        void KeyPress(Key k)
+        void KeyPress(Key k, bool ctrl=false, bool shift=false)
         {
-            using var press=new InputEventKey{Keycode=k,PhysicalKeycode=k,Pressed=true};
-            using var release=new InputEventKey{Keycode=k,PhysicalKeycode=k,Pressed=false};
+            using var press=new InputEventKey{Keycode=k,PhysicalKeycode=k,Pressed=true,CtrlPressed=ctrl,ShiftPressed=shift};
+            using var release=new InputEventKey{Keycode=k,PhysicalKeycode=k,Pressed=false,CtrlPressed=ctrl,ShiftPressed=shift};
             root.PushInput(press,true);root.PushInput(release,true);
         }
         var sim=new CombatSimulation();sim.World.Manual.BeginCards(SwordSchool.ReturnEdge);
@@ -43,6 +43,20 @@ internal static class V12GrowthHudChecks
         g.SetSafe(true);h.Sync();await Frame();
         Need(!g.Paused,"break forcibly opened an offer");
         await Click("OpenRewards");Need(g.Offer?.Rows.Length==3,"click to open");
+        string? startFocus=root.GuiGetFocusOwner()?.Name;
+        Need(startFocus=="Take1","keyboard focus not assigned on reward open");
+        KeyPress(Key.Space);await Frame();
+        Need(g.Pending==2 && g.Paused && g.Resolved==0,"Space dash activated focused reward");
+        KeyPress(Key.Key1,ctrl:true);await Frame();
+        Need(g.Pending==2 && g.Paused && g.Resolved==0,"Ctrl+1 consumed an ordinary reward shortcut");
+        KeyPress(Key.Tab);await Frame();var next=root.GuiGetFocusOwner();
+        Need(g.Page==V12GrowthPage.Rewards && next!=null && next.Name!="Take1","Tab escaped the modal instead of navigating");
+        KeyPress(Key.Tab,shift:true);await Frame();
+        Need(root.GuiGetFocusOwner()?.Name=="Take1","Shift+Tab did not reverse focus inside reward modal");
+        Button("Details").GrabFocus();
+        KeyPress(Key.Enter);await Frame();
+        Need(g.Paused && Button("Details").Text=="收起联动" && root.GuiGetFocusOwner()?.Name=="Details",
+            "Enter activation or focus after rebuild failed");
         int id=g.Offer!.Rows[0],before=sim.World.Manual.RankOf(id);await Click("Take1");
         Need(g.Pending==1&&!g.Paused&&sim.World.Manual.RankOf(id)==before+1,"click did not acquire selected row");
         KeyPress(Key.G);await Frame();Need(g.Page==V12GrowthPage.Rewards,"shortcut to next separately earned offer");
@@ -55,7 +69,10 @@ internal static class V12GrowthHudChecks
         int priorRank=sim.World.Manual.RankOf(0);await Click("Card0");await Click("DestDash");await Click("Equip");
         Need(sim.World.Manual.EquippedSlot(0)==ActionSlot.Dash,"preview/equip did not change real loadout");
         await Click("Unequip");Need(sim.World.Manual.RankOf(0)==priorRank && sim.World.Manual.EquippedSlot(0)==null,"put into reserve");
-        KeyPress(Key.Tab);await Frame();Need(!g.Paused,"book did not close");
+        var focus=root.GuiGetFocusOwner();
+        KeyPress(Key.Tab);await Frame();
+        Need(g.Page==V12GrowthPage.Book && root.GuiGetFocusOwner()!=focus,"Tab closed book rather than navigating");
+        KeyPress(Key.Escape);await Frame();Need(!g.Paused,"Esc did not close the book");
         GD.Print($"V12 GROWTH HUD CHECKS PASS view={root.GetVisibleRect().Size} actual-choice-rank={sim.World.Manual.RankOf(id)} accepted-actions={persisted}");
         stage.RemoveChild(h);h.Free();
     }

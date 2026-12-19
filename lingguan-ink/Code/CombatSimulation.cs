@@ -17,6 +17,13 @@ public readonly struct InputFrame
     // V1.2 actions keep a position, not just a direction or latest mouse sample.
     public Vector2? AimWorld { get; init; }
     public bool RecallHeld { get; init; }
+    public Vector2? FireAim { get; init; }
+    public Vector2? RecallAim { get; init; }
+    public Vector2? SteerAim { get; init; }
+    public Vector2? DashAim { get; init; }
+    public Vector2? BurstAim { get; init; }
+    public Vector2? DashMove { get; init; }
+    public float RecallHeldDuringHitstop { get; init; }
 }
 
 public sealed partial class CombatSimulation
@@ -220,6 +227,7 @@ public sealed partial class CombatSimulation
     public void ClearCombatInput(bool recordLoss = true)
     {
         if (recordLoss) LostEdges += PendingEdges;
+        _v12RenderEdges = default;
         _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
         _dashLocked = false;
         _levelLight = false;
@@ -299,6 +307,16 @@ public sealed partial class CombatSimulation
         {
             _v12Pointer = input.AimWorld ?? (World.Hero.Pos + input.AimDir * 300f);
             _v12RecallHeld = input.RecallHeld;
+            // Preserve the first aim per command until a fixed step consumes the edge.
+            _v12RenderEdges = _v12RenderEdges with
+            {
+                FireAim = !_edgeLight && input.LightPressed ? input.FireAim ?? _v12Pointer : _v12RenderEdges.FireAim,
+                RecallAim = !_edgeHeavy && input.HeavyPressed ? input.RecallAim ?? _v12Pointer : _v12RenderEdges.RecallAim,
+                SteerAim = !_edgeFlying && input.FlyingPressed ? input.SteerAim ?? _v12Pointer : _v12RenderEdges.SteerAim,
+                DashAim = !_edgeDash && input.DashPressed ? input.DashAim ?? _v12Pointer : _v12RenderEdges.DashAim,
+                DashMove = !_edgeDash && input.DashPressed ? input.DashMove ?? input.Move : _v12RenderEdges.DashMove,
+                BurstAim = !_edgeUlt && input.UltPressed ? input.BurstAim ?? _v12Pointer : _v12RenderEdges.BurstAim
+            };
         }
         Note(input.LightPressed, ref _edgeLight, input.AimDir, 0, input.Move);
         Note(input.HeavyPressed, ref _edgeHeavy, input.AimDir, 1, input.Move);
@@ -339,8 +357,15 @@ public sealed partial class CombatSimulation
             FlyingPressed = _edgeFlying,
             UltPressed = _edgeUlt,
             AimWorld = V12Enabled ? _v12Pointer : null,
-            RecallHeld = V12Enabled && _v12RecallHeld
+            RecallHeld = V12Enabled && _v12RecallHeld,
+            FireAim = _v12RenderEdges.FireAim,
+            RecallAim = _v12RenderEdges.RecallAim,
+            SteerAim = _v12RenderEdges.SteerAim,
+            DashAim = _v12RenderEdges.DashAim,
+            DashMove = _v12RenderEdges.DashMove,
+            BurstAim = _v12RenderEdges.BurstAim
         };
+        _v12RenderEdges = default;
         _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
         return frame;
     }
@@ -373,7 +398,7 @@ public sealed partial class CombatSimulation
         if (V12Enabled)
         {
             if (V12StopFixedTicks) return;
-            V12ReadFixedInput(input);
+            V12ReadFixedInput(input, World.HitstopTimer > 0 ? rawDt : 0f);
         }
         // Legacy diagnostics retain the legacy input buffer. V1.2 has only one dispatcher.
         if (!V12Enabled && input.LightPressed) { World.LightBufferTimer = 0.16f; _bufLight = _aimLight; }
@@ -1307,7 +1332,7 @@ public sealed partial class CombatSimulation
 
         if (e.Hp <= 0f)
         {
-            KillEnemy(e, primary, tick ? Vector2.Zero : dir, tick, fellFromWind);
+            KillEnemy(e, primary, tick ? Vector2.Zero : dir, tick, fellFromWind, automatic);
             return true;
         }
         return false;
@@ -1376,7 +1401,7 @@ public sealed partial class CombatSimulation
         World.DamageNumbers.Add(number);
     }
 
-    private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir, bool burned, bool fellFromWind = false)
+    private void KillEnemy(EnemyState e, SwordSchool killerSchool, Vector2 knockDir, bool burned, bool fellFromWind = false, bool automatic = false)
     {
         if (e.Dead) return;
         e.Dead = true;
@@ -1462,16 +1487,22 @@ public sealed partial class CombatSimulation
             // Reserve floating text for abilities, progression and encounter changes.
         }
 
-        if (e.BurnTimer > 0f && !World.GameOver)
+        // A paid strike can detonate a marked enemy, but a death proc cannot start
+        // another death proc. Physical blade hits are not capped by visual effects.
+        if (V12Enabled && _v12DeathProcDepth > 0) return;
+        if (V12Enabled) _v12DeathProcDepth++;
+        try
         {
-            float radius = 114f * World.Hero.RangeMult;
-            ClaimLanternBloom(e.Pos, radius);
-            TriggerLotusExplosion(e.Pos, radius, 36f * World.Hero.DamageMult);
+            if (e.BurnTimer > 0f && !World.GameOver)
+            {
+                float radius = 114f * World.Hero.RangeMult;
+                ClaimLanternBloom(e.Pos, radius);
+                TriggerLotusExplosion(e.Pos, radius, 36f * World.Hero.DamageMult, V12Enabled && automatic);
+            }
+            if (e.ThunderMarked)
+                TriggerChainLightning(e, 2, 26f * World.Hero.DamageMult);
         }
-        if (e.ThunderMarked)
-        {
-            TriggerChainLightning(e, 2, 26f * World.Hero.DamageMult);
-        }
+        finally { if (V12Enabled) _v12DeathProcDepth--; }
     }
 
     private void UpdateXpOrbs(float dt)
@@ -2116,16 +2147,29 @@ public sealed partial class CombatSimulation
                 e.Vel = e.Vel.Lerp(Vector2.Zero, 1f - Mathf.Exp(-12f * dt));
                 if (e.TelegraphTimer <= 0f)
                 {
+                    if (V12Enabled) e.Vel = e.KnockbackVel = Vector2.Zero;
                     ExecuteEnemyTelegraphedAttack(e, hero);
                 }
             }
             else if (e.ChargeTimer > 0f)
             {
+                float live = Math.Min(dt, e.ChargeTimer);
                 e.ChargeTimer -= dt;
                 float spd = e.Kind == EnemyKind.Boss ? 820f : 680f;
-                e.Vel = e.ChargeDir * spd;
-                if (CounterableCircle(e.Pos, e.Radius + 22f))
-                    DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f);
+                if (V12Enabled)
+                {
+                    var traveled = e.ChargeDir * (spd * live);
+                    e.Vel = traveled / dt;
+                    e.KnockbackVel = Vector2.Zero;
+                    if (V12CounterableCapsule(e.Pos, e.Pos + traveled, e.Radius + 22f))
+                        DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f);
+                }
+                else
+                {
+                    e.Vel = e.ChargeDir * spd;
+                    if (CounterableCircle(e.Pos, e.Radius + 22f))
+                        DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f);
+                }
             }
             else if (e.StaggerTimer <= 0f && e.StandOff)
             {
@@ -2152,6 +2196,7 @@ public sealed partial class CombatSimulation
                     bool enraged = e.Hp < e.MaxHp * 0.5f;
                     int pat = dist < 175f ? 1 : (World.Rng.Next(3));
                     e.BossPattern = pat;
+                    if (V12Enabled) e.V12VolleyCount = enraged ? 5 : 3;
                     e.TelegraphDuration = enraged ? 0.62f : 0.78f;
                     e.TelegraphTimer = e.TelegraphDuration;
                     e.TelegraphTarget = pat == 1 ? e.Pos : hero.Pos + dir * 100f;
@@ -2203,6 +2248,8 @@ public sealed partial class CombatSimulation
                 e.Vel = Vector2.Zero;
             }
 
+            if (V12Enabled && e.TelegraphTimer > 0f)
+                e.Vel = e.KnockbackVel = Vector2.Zero; // The shown windup origin is the actual origin.
             e.KnockbackVel = e.KnockbackVel.Lerp(Vector2.Zero, 1f - Mathf.Exp(-10f * dt));
             var from = e.Pos;
             e.Pos += (e.Vel + e.KnockbackVel) * dt;
@@ -2273,7 +2320,7 @@ public sealed partial class CombatSimulation
             {
                 // Triple / Five-way crimson blade fan
                 Vector2 aim = (e.TelegraphTarget - e.Pos).Normalized();
-                int count = enraged ? 5 : 3;
+                int count = V12Enabled && e.V12VolleyCount > 0 ? e.V12VolleyCount : enraged ? 5 : 3;
                 for (int k = 0; k < count; k++)
                 {
                     float offset = (k - (count - 1) * 0.5f) * 0.28f;
@@ -2299,15 +2346,18 @@ public sealed partial class CombatSimulation
         for (int i = World.EnemyShots.Count - 1; i >= 0; i--)
         {
             var s = World.EnemyShots[i];
-            s.Age += dt;
-            s.Pos += s.Dir * s.Speed * dt;
-            if (CounterableCircle(s.Pos, s.Radius + 16f))
+            var from = s.Pos;
+            float live = V12Enabled ? Math.Min(dt, Math.Max(0f, s.Duration - s.Age)) : dt;
+            s.Age += live;
+            s.Pos += s.Dir * s.Speed * live;
+            if (V12Enabled ? V12CounterableCapsule(from, s.Pos, s.Radius + 16f)
+                : CounterableCircle(s.Pos, s.Radius + 16f))
             {
                 DamageHero(s.Damage, s.Dir * 240f);
                 World.EnemyShots.RemoveAt(i);
                 continue;
             }
-            if (s.Age >= s.Duration) World.EnemyShots.RemoveAt(i);
+            if (V12Enabled ? s.Age >= s.Duration - .000001f : s.Age >= s.Duration) World.EnemyShots.RemoveAt(i);
         }
     }
 

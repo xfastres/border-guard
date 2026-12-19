@@ -23,6 +23,7 @@ internal static class V12HomeChecks
             for(int w=1;w<=3;w++)Check(meta.SaveSafe(id,w,w-1,"{}",witness),"fixture wave");
             Check(meta.FinishRun(id,false,witness,"fixture",""),"fixture settled");
             int tries=0, ordinary=0, quick=0, resumes=0;
+            Guid trialWitness=Guid.NewGuid();
             layer.DepartRequested+=q=>{if(q)quick++;else ordinary++;layer.Leave();};
             layer.TrialRequested+=()=>{tries++;layer.Leave();};
             layer.ResumeRequested+=()=>{resumes++;layer.Leave();};
@@ -57,8 +58,17 @@ internal static class V12HomeChecks
                 switch(key)
                 {
                     case "forge":
-                        Scan<LineEdit>(layer).Single().Text="断桥";Press("铸入");
-                        Check(meta.Profile.CoreName=="断桥"&&meta.Profile.Inscription==SwordSchool.ReturnEdge,"named blade");break;
+                        var edit=Scan<LineEdit>(layer).Single();edit.Text="断桥";
+                        var imprint=Scan<OptionButton>(layer).Single();imprint.Select(1);
+                        using(var busy=File.Open(meta.SavePath+".lock",FileMode.OpenOrCreate,System.IO.FileAccess.ReadWrite,FileShare.None))
+                        {
+                            Press("铸入");
+                            Check(Scan<LineEdit>(layer).Single().Text=="断桥"&&
+                                Scan<OptionButton>(layer).Single().Selected==1&&
+                                meta.Profile.CoreName!="断桥","save rejection retains name and choice without writing");
+                        }
+                        Press("铸入");
+                        Check(meta.Profile.CoreName=="断桥"&&meta.Profile.Inscription==SwordSchool.Thunder,"retry creates named blade exactly as entered");break;
                     case "pool":
                         Scan<OptionButton>(layer).Single().Select(1);Press("将所选");
                         Check(meta.Profile.Support==SwordSchool.Thunder,"equipped support");break;
@@ -71,15 +81,16 @@ internal static class V12HomeChecks
                         Press("尝试修仙");Check(meta.Profile.CultivationRealm==1,"cultivation");break;
                     case "arena":
                         Press("入场试剑");Check(tries==1&&!layer.Active,"request actual trial");
-                        var kills=meta.Profile.CoreKills;layer.ReturnFromTrial(new(2,1,0,0));
+                        var kills=meta.Profile.CoreKills;layer.ReturnFromTrial(new(2,1,0,0,Guid.NewGuid()));
                         Check(layer.Active&&meta.Profile.TrialSeal==0,"no false pass");
-                        Visit("arena");Press("入场试剑");layer.ReturnFromTrial(new(3,1,1,0));
+                        Visit("arena");Press("入场试剑");layer.ReturnFromTrial(new(3,1,1,0,trialWitness));
                         Check(tries==2&&meta.Profile.TrialSeal==1&&meta.Profile.CoreKills==kills,"trial witness, isolated kills");
                         continue;
                 }
                 Press("归庭");
             }
-            Visit("retreat");Press("尝试剑道");Check(meta.Profile.SwordRealm==1&&meta.Profile.TrialSeal==0,"independent sword breakthrough");Press("归庭");
+            Visit("retreat");Press("尝试剑道");Check(meta.Profile.SwordRealm==1&&meta.Profile.TrialSeal==0,"independent sword breakthrough");
+            Check(!meta.RecordTrial(new(3,1,1,0,trialWitness)) && meta.Profile.TrialSeal==0,"used trial receipt cannot refill consumed seal");Press("归庭");
             Visit("gate");Press("下山");Check(ordinary==1&&quick==0,"gate takes normal route");
             layer.Enter(meta);Press("R　沿用");Check(quick==1&&!layer.Active,"quick restart");
             layer.Enter(meta,true);Press("R　续上次");Check(resumes==1&&quick==1&&!layer.Active,"resume cannot overwrite");

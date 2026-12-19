@@ -4,10 +4,17 @@ using Godot;
 
 namespace LingguanInk;
 
-/// <summary>World-space target, not a normalized mouse direction. Edges are captured upstream.</summary>
+/// <summary>
+/// The current world pointer drives continuous fire. Optional edge snapshots preserve each
+/// command's own world point and dash input when a frame or hitstop postpones dispatch.
+/// RecallHeldDuringHitstop is newly accrued held time only, consumed once by this tick.
+/// </summary>
 public readonly record struct V12SwordInput(Vector2 AimWorld=default, Vector2 Move=default,
     bool FirePressed=false, bool FireHeld=false, bool RecallPressed=false, bool RecallHeld=false,
-    bool SteerPressed=false, bool DashPressed=false, bool BurstPressed=false);
+    bool SteerPressed=false, bool DashPressed=false, bool BurstPressed=false,
+    Vector2? FireAim=null, Vector2? RecallAim=null, Vector2? SteerAim=null,
+    Vector2? DashAim=null, Vector2? BurstAim=null, float RecallHeldDuringHitstop=0f,
+    Vector2? DashMove=null);
 
 /// <summary>Automation may request one command. It cannot mutate blades, timers, health or sword intent.</summary>
 public readonly record struct V12SwordIntent(ActionSlot Slot, Vector2 Target, bool All=false);

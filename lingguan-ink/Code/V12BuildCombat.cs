@@ -55,19 +55,21 @@ public sealed partial class CombatSimulation
         if(best==null) return null;
         if(burstReady && (liveTick/15)%4==2 && roaming+anchored>0 && (best.Kind==EnemyKind.Boss || close>=6))
             return new(ActionSlot.Ultimate,best.Pos);
-        if(docked>0)
+        if(docked>0) return new(ActionSlot.Light,best.Pos);
+        // A suggestion with the blade already there (or still on its way to the very
+        // same landing point) is not a steer. Use the real return path instead of
+        // idling for two decision intervals while the sword dispatcher rejects E.
+        if(roaming>0 && _buildSteers<2 && V12SwordHasUsefulSteer(best.Pos))
+            return new(ActionSlot.Flying,best.Pos);
+        if(roaming>0)
         {
-            _buildSteers=0;
-            return new(ActionSlot.Light,best.Pos);
-        }
-        if(roaming>0 && _buildSteers<2)
-        {
-            ++_buildSteers; return new(ActionSlot.Flying,best.Pos);
+            // At long range, "no useful steer" can mean a real outbound path is
+            // already doing its job. Do not recall a blade before its paid sweep.
+            foreach(var blade in V12Swords.Blades)
+                if(blade.Phase==V12BladePhase.Outgoing) return null;
         }
         if(roaming+anchored>0)
-        {
-            _buildSteers=0; return new(ActionSlot.Heavy,best.Pos,anchored>0);
-        }
+            return new(ActionSlot.Heavy,best.Pos,anchored>0);
         return null; // Swords still returning; never fake a reload.
     }
 
@@ -83,6 +85,10 @@ public sealed partial class CombatSimulation
     // Actual sword travel, by contrast, does not pay before impact.
     public void V12BuildOnCommand(long actionId, ActionSlot slot, Vector2 aim, bool automatic)
     {
+        // This is the accepted action bus; rejected suggestions and manual commands
+        // that never left the hand are not counted. A real send/recall starts a new cycle.
+        if(slot is ActionSlot.Light or ActionSlot.Heavy) _buildSteers=0;
+        else if(slot==ActionSlot.Flying && automatic) _buildSteers=Math.Min(2,_buildSteers+1);
         if(slot!=ActionSlot.Dash || !World.Manual.CardsActive || World.GameOver || World.Victory || World.ManualOpen) return;
         var m=World.Manual;
         var page=m.EquippedCards(slot);

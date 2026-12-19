@@ -41,7 +41,7 @@ public partial class InkDangerLayer : Node2D
                 else
                 {
                     Vector2 aim = (e.TelegraphTarget - e.Pos).Normalized();
-                    int cnt = e.Hp < e.MaxHp * 0.5f ? 5 : 3;
+                    int cnt = v12 && e.V12VolleyCount > 0 ? e.V12VolleyCount : e.Hp < e.MaxHp * 0.5f ? 5 : 3;
                     for (int k = 0; k < cnt; k++)
                     {
                         float off = (k - (cnt - 1) * 0.5f) * 0.28f;

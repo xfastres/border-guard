@@ -94,6 +94,48 @@ internal static class V12TideChecks
         special.V12TideWitnessHit(b,b.MaxHp+1000); special.World.Victory=false; // root exclusively owns terminal promotion
         Require(special.V12TideAfterStep(),"terminal depends on pre-set global victory"); Frame(special);
         Require(special.V12TideSafe && special.World.ActiveBoss==null && special.V12TidePending==0 && special.World.EnemyShots.Count==0,"lethal opener left live danger");
+        VerifyQualifiedTides();
+        VerifyCompactEntrance();
         GD.Print($"V12 TIDE PASS seed=97 complete={cp.ClearedWave} born={cp.Born} paid={cp.Kills} bossObjective={special.V12TideSafe}");
     }
+    static void VerifyQualifiedTides()
+    {
+        var basic=new CombatSimulation();basic.V12TideBegin(97);
+        var first=new CombatSimulation();first.V12TideBegin(97,region:1);
+        for(int i=0;i<145;i++){Frame(basic);Frame(first);}
+        Require(first.V12TideRegion==1 &&
+            first.World.Enemies.Count(e=>e.Kind==EnemyKind.Charger)>basic.World.Enemies.Count(e=>e.Kind==EnemyKind.Charger) &&
+            first.World.Enemies.Where(e=>e.Kind==EnemyKind.Wisp).Average(e=>e.Speed)
+                >basic.World.Enemies.Where(e=>e.Kind==EnemyKind.Wisp).Average(e=>e.Speed),
+            "qualified departure chose the same front and pursuer pressure");
+        Require(new V12TidePlan(9,97,1).GapTicks(6)<new V12TidePlan(9,97).GapTicks(6) &&
+            new V12TidePlan(14,97,V12TidePlan.MaxRegion).Capacity<=72, "qualified formations are not paced or bounded");
+        while(!first.V12TideSafe && first.V12TideWaveTicks<15000)
+        { first.V12TideBeforeStep(); FellAll(first); first.V12TideAfterStep(); }
+        Require(first.V12TideSafe && first.V12TideWaveKills==first.V12TideBudget, "qualification weakened the all-dead rule");
+        var safe=first.V12TideCapture();
+        var resume=new CombatSimulation();
+        bool rejected=false;
+        try{resume.V12TideRestore(safe with {Region=V12TidePlan.MaxRegion+1});}catch(ArgumentException){rejected=true;}
+        Require(rejected && !resume.V12TideActive, "out-of-bounds trial region was accepted");
+        resume.V12TideRestore(safe);
+        Require(first.V12TideAdvance() && resume.V12TideAdvance() && resume.V12TideRegion==1, "region lost during safety resume");
+        for(int i=0;i<145;i++){Frame(first);Frame(resume);}
+        Require(first.World.Enemies.Select(e=>(e.Id,e.Kind,e.Pos,e.Speed,e.Hp)).SequenceEqual(resume.World.Enemies.Select(e=>(e.Id,e.Kind,e.Pos,e.Speed,e.Hp))),
+            "qualified region altered the next formation on restart");
+    }
+
+    static void VerifyCompactEntrance()
+    {
+        foreach(var half in new[]{new Vector2(360,180),new Vector2(360,112)})
+        for(int seed=1;seed<=16;seed++)
+        {
+            var sim=new CombatSimulation{VisibleHalf=half};sim.V12TideBegin(seed,13);
+            Frame(sim);
+            Require(sim.V12TideMarch.Count>0 && sim.V12TideMarch.All(m=>
+                Math.Abs(m.Gate.X)<=half.X && Math.Abs(m.Gate.Y)<=half.Y && m.Due-m.Start>=45),
+                "compact viewport put a promised warning beyond the visible extent");
+        }
+    }
+
 }

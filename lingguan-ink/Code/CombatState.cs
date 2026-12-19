@@ -283,6 +283,7 @@ public sealed class EnemyState
     public float TelegraphDuration;
     public Vector2 TelegraphTarget;
     public int BossPattern; // 0 = Charge, 1 = Slam Ring, 2 = Triple Fan Waves
+    public int V12VolleyCount; // Previewed lane count for this committed windup.
     public float ChargeTimer;
     public Vector2 ChargeDir;
     public float RejoinHold;

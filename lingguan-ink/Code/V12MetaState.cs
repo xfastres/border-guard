@@ -19,7 +19,7 @@ public sealed record V12MetaEvidence(int Kills, int PaidHits, int ReturnHits, in
 }
 
 public sealed record V12MetaArtPage(Guid SourceRun,int? Seed,string Rule,string Build);
-public sealed record V12MetaTrial(int Issued, int PaidReturnHits, int PaidSteerHits, int PaidChainHits);
+public sealed record V12MetaTrial(int Issued, int PaidReturnHits, int PaidSteerHits, int PaidChainHits, Guid Id = default);
 public sealed record V12MetaPreparation(int Region, int Realm, string CoreName, SwordSchool? Inscription,
     SwordSchool? Support, int RevisitBonus, string? ResearchedRule);
 public sealed record V12MetaCheckpoint(Guid Id, int Seed, SwordSchool Starter, int Wave, int Revision,
@@ -51,6 +51,7 @@ public sealed class V12MetaProfile
     public long Wins { get; set; }
     public int BankedWaves { get; set; }
     public int ClosedTrialCount { get; set; }
+    public Guid[] AcceptedTrialIds { get; set; }=[];
     public bool LegacyImported { get; set; }
     public Dictionary<string,int> Facilities { get; set; } = new(StringComparer.Ordinal)
         {["dao"]=0, ["forge"]=0, ["pool"]=0, ["library"]=0, ["arena"]=1, ["retreat"]=1};

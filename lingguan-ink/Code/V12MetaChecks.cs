@@ -66,7 +66,12 @@ internal static class V12MetaChecks
         Need(r.Study("chain:net") && !r.Study("chain:net") && r.Profile.Studied.Contains("chain:net"),"study duplicate");
         int cult = r.Profile.Cultivation, insight = r.Profile.Insight;
         Need(!r.RecordTrial(new(3,0,2,1)) && r.Profile.Insight==insight && r.Profile.Cultivation==cult,"failed trial ate principal");
-        Need(r.RecordTrial(new(3,1,1,0)) && r.Breakthrough(true),"real sword trial");
+        Guid trial=Guid.NewGuid();
+        Need(!r.RecordTrial(new(3,1,1,0)), "anonymous trial got credited");
+        Need(r.RecordTrial(new(3,1,1,0,trial)) && r.Breakthrough(true),"real sword trial");
+        var reopened=new V12MetaStore(dir);
+        Need(!reopened.RecordTrial(new(3,1,1,0,trial)) && reopened.Profile.TrialSeal==0,
+            "spent trial was referenced again after process restart");
         Need(r.Profile.SwordRealm==1 && r.Profile.CultivationRealm==0,"paths tied together");
         Need(r.Breakthrough(false) && r.Profile.CultivationRealm==1, "cultivation path unreachable");
         Need(r.SetRegion(1) && !r.SetRegion(2),"region qualification");
@@ -77,6 +82,7 @@ internal static class V12MetaChecks
         var end = new V12MetaStore(dir);
         Need(end.Profile.Runs==3 && end.Profile.Wins==2 && end.Profile.NamedArts.Count==1 && end.Active==null,"persistence");
         BackupAndConcurrency(dir);
+        SemanticRecovery(dir);
         StorageEdges(dir);
     }
     private static void BackupAndConcurrency(string directory)
@@ -107,6 +113,34 @@ internal static class V12MetaChecks
         Need(resumed.SaveSafe(id,1,2,first,noHits),"lock cannot retry");
         Need(!Directory.EnumerateFiles(path,"*.tmp-*").Any(),"staged file leak");
     }
+    private static void SemanticRecovery(string dir)
+    {
+        var path=Path.Combine(dir,"semantic");
+        var store=new V12MetaStore(path);
+        Need(store.BeginRun(10,SwordSchool.Thunder,out Guid id),"begin semantic fixture");
+        const string good="{\"tide\":{\"complete\":true}}";
+        const string bad="{\"tide\":null}";
+        var noHits=V12MetaEvidence.Empty;
+        Need(store.SaveSafe(id,1,0,good,noHits),"ever banked");
+        byte[] goodBytes=File.ReadAllBytes(store.SavePath);
+        Need(store.SaveSafe(id,1,1,bad,noHits),"opaque standalone fixture");
+        byte[] badBytes=File.ReadAllBytes(store.SavePath);
+        File.WriteAllBytes(store.SavePath+".bak",goodBytes);
+        static bool Validate(V12MetaCheckpoint cp) => cp.Wave==0 || cp.StateJson.Contains("\"complete\":true",StringComparison.Ordinal);
+        Need(store.Reload(Validate) && store.Active!.Revision==1 && store.Active.StateJson==good && store.Profile.Materials==6,
+            "bad nested primary won against good backup");
+        Need(File.ReadAllBytes(store.SavePath).SequenceEqual(badBytes),"validation alone rewrote original");
+        Need(!store.SaveSafe(id,1,1,bad,noHits) && store.Active!.Revision==1,
+            "invalid new checkpoint replaced available backup");
+        Need(!store.SaveSafe(id,1,0,good,noHits) && !store.FinishRun(id,false,noHits,"","",expectedRevision:0),
+            "stale revision reused a newer checkpoint");
+        Need(store.SaveSafe(id,1,1,good,noHits) && store.Active!.Revision==2,"could not safely repair from validated replica");
+        File.WriteAllBytes(store.SavePath,badBytes);File.WriteAllBytes(store.SavePath+".bak",badBytes);
+        Need(!store.Reload(Validate) && !store.Readable &&
+            !store.SaveSafe(id,1,2,good,noHits) && File.ReadAllBytes(store.SavePath).SequenceEqual(badBytes) &&
+            File.ReadAllBytes(store.SavePath+".bak").SequenceEqual(badBytes),"both invalid replicas were written");
+    }
+
     private static void StorageEdges(string dir)
     {
         var corrupt = Path.Combine(dir,"damaged"); Directory.CreateDirectory(corrupt);
