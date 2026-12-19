@@ -151,15 +151,21 @@ public sealed partial class CombatSimulation
         }
         if(!j.BossBegun && j.Ticks>=_ambientAt)
         {
-            if(j.Phase!=JourneyPhase.Breath && j.Ticks>=_graceUntil && _load.Near<14)
+            // Fire at the old position, never the input state. Leave the ebb clear for
+            // harvesting and skip entire volleys when a mob has already closed the exit.
+            bool crest = j.Phase == JourneyPhase.Crest;
+            if((crest || j.Phase == JourneyPhase.Build) && j.Ticks>=_graceUntil && _load.Near<14)
             {
                 int b=_ambientBeat++;float a=Mathf.DegToRad((b*137+(j.Seed&255))%360);
                 // Crossbow galleries fire from visible fixed crests. The lane targets the
                 // old footprint, never tracks the player while winding up.
                 int tell=(j.Tier==0?83:68)+(World.Hero.Hp<World.Hero.MaxHp*.22f?20:0);
-                AddJourneyStrike(false,World.Hero.Pos,Vector2.FromAngle(a),tell,12+3*j.Tier,false);
+                var lane = AddJourneyStrike(false,World.Hero.Pos,Vector2.FromAngle(a),tell,
+                    (crest ? 23 : 18) + 2*j.Tier,false);
+                lane.Width = crest ? 51 : 39;
             }
-            _ambientAt=j.Ticks+(j.Tier==0?22:j.Tier==1?19:15)*60+((_ambientBeat*13)%45);
+            int gap = j.Ticks < 30 * InkJourney.Hz ? 12 : crest ? 5 : 9;
+            _ambientAt = j.Ticks + gap * InkJourney.Hz;
         }
         for(int i=_journeyDanger.Count-1;i>=0;i--)
         {

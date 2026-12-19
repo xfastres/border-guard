@@ -87,6 +87,8 @@ public sealed partial class CombatSimulation
         World.Manual.EndCards();
         _castUltSchools = null;
         ResetSwordWind();
+        _chargedUntil = 0;
+        _ember = null;
         ClearJourney();
         World.Enemies.Clear();
         World.EnemyShots.Clear();
@@ -727,7 +729,9 @@ public sealed partial class CombatSimulation
             out int kills,
             automatic: automatic);
 
-        ObserveSwordWindLight(automatic, Meter.Damage[(int)HitSource.Light] > lightBefore);
+        bool paidLight = Meter.Damage[(int)HitSource.Light] > lightBefore;
+        if (paidLight && HasSecondVerse(SwordSchool.Thunder)) _chargedUntil = World.ElapsedTime + 3f;
+        ObserveSwordWindLight(automatic, paidLight);
         if (awaitFollow && AutoHeavy && !SwordWindAutoProtected && !World.GameOver && !World.Victory &&
             h.Hp > 0f && World.Form == null && h.HeavyCooldown <= 0f)
             ExecuteHeavySlash(true);
@@ -843,7 +847,8 @@ public sealed partial class CombatSimulation
         float dmg = 72f * h.DamageMult;
         float rad = (hasLantern ? 142f : 128f) * h.RangeMult;
 
-        var volley = new Volley(hasReturn ? 2 : 1);
+        bool recall = HasSecondVerse(SwordSchool.ReturnEdge);
+        var volley = new Volley((hasReturn ? 2 : 1) + (recall ? 1 : 0));
         if (hasReturn)
         {
             SpawnCrescentWave(volley, h.Pos + h.AimDir * 28f, h.AimDir.Rotated(-0.14f), primary, hasThunder, hasLantern, dmg * 0.78f, rad * 0.92f, automatic);
@@ -855,6 +860,7 @@ public sealed partial class CombatSimulation
         }
 
         if (outgoingWind) TagSwordWind(volley);
+        ReleaseSecondVerse(volley, recall, automatic);
         AddDirectionalShake(h.AimDir, 0.36f);
         World.EmitAudio("heavy");
         OnInkCast(ActionSlot.Heavy, h.AimDir, automatic);
@@ -903,6 +909,7 @@ public sealed partial class CombatSimulation
         SpawnBurstParticles(startPos, SwordManual.SchoolPrimary(primary), 10, 220f, additive: true);
 
         OnInkCast(ActionSlot.Dash, dashDir, automatic);
+        PlantEmber(startPos, automatic);
         if (hasThunder)
         {
             for (int i = 0; i < 3; i++)
@@ -1526,7 +1533,7 @@ public sealed partial class CombatSimulation
         World.EmitAudio("thunder");
     }
 
-    private void TriggerLotusExplosion(Vector2 center, float radius, float dmg)
+    private void TriggerLotusExplosion(Vector2 center, float radius, float dmg, bool automatic = false)
     {
         World.ShockRings.Add(new ShockRingVfx
         {
@@ -1550,7 +1557,7 @@ public sealed partial class CombatSimulation
             if (e.Pos.DistanceSquaredTo(center) <= (radius + e.Radius) * (radius + e.Radius))
             {
                 Vector2 dir = (e.Pos - center).Normalized();
-                DamageEnemy(e, dmg, dir * 210f, dir.Angle(), Pure, grantIntent: false, triggerChain: false, source: HitSource.Lotus);
+                DamageEnemy(e, dmg, dir * 210f, dir.Angle(), Pure, grantIntent: false, triggerChain: false, source: HitSource.Lotus, automatic: automatic);
             }
         }
     }

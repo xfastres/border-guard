@@ -30,7 +30,7 @@ public partial class InkDangerLayer
         {
             float t=m.WarningProgress(j.Ticks);
             bool impact=m.ImpactVisible;
-            Color edge=m.Ward?new Color(.98f,.43f,.46f):new Color(.91f,.54f,.31f);
+            Color edge=m.Ward?new Color(.98f,.43f,.46f):new Color(1f,.26f,.27f);
             float alpha=impact?.48f:.12f+.09f*t;
             if(m.Shape==JourneyStrikeShape.Lane)
             {
@@ -40,6 +40,19 @@ public partial class InkDangerLayer
                 DrawPolyline(new[]{a,b0,c,e,a},new Color(edge,.87f),2.4f,true);
                 DrawLine(m.Center-d,m.Center-d+d*(2*t),new Color(edge,impact?1:.65f),impact?5f:2.5f,true);
                 DrawCircle(m.Center-d,4f,new Color(edge,.95f));
+                if (!m.Ward && !impact && m.Contains(sim.World.Hero.Pos))
+                {
+                    // Two short exits, only while the hero is actually in the line of fire.
+                    var onAxis = m.Center + m.Axis * (sim.World.Hero.Pos - m.Center).Dot(m.Axis);
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        var outDir = m.Axis.Orthogonal() * sign;
+                        var tip = onAxis + outDir * (m.Width + 13 + 7*t);
+                        var tail = tip - outDir*11;
+                        DrawPolyline(new[] {tail - m.Axis*8, tip, tail + m.Axis*8},
+                            new Color(1f,.91f,.81f), 3f, true);
+                    }
+                }
             }
             else
             {

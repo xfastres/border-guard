@@ -280,7 +280,7 @@ public partial class InkHud
                 ? "满级化境：追加攻击可再追击附近 1 名敌人"
                 : $"满级强化：追加攻击可再攻原目标（配「{partner}」化境）")
             : rank == 1 && id % 3 == 0 && actualSlot != ActionSlot.Ultimate
-                ? (actualSlot == ActionSlot.Light ? "命中后额外补击前方 1 名敌人" : "出招时额外补击前方 1 名敌人")
+                ? (actualSlot == ActionSlot.Light ? "普攻补击 · " + CombatSimulation.SecondVerseHint(school) : "出招时额外补击前方 1 名敌人")
                 : "强化本剑诀的追加伤害威力";
         return new($"升阶 · {RewardAction(actualSlot)}", upgrade, name, schoolTag, scColor, scIdx);
     }
@@ -307,7 +307,7 @@ public partial class InkHud
             : sim.GrowthPending > 1 ? $"境界突破 · 参悟三选一  (剩余 ×{sim.GrowthPending})"
             : "境界突破 · 参悟三选一";
         _manualHint.Text = starter ? "按 1、2、3 或点击剑帖选择。只为普攻装入初始剑诀，升级后可自由跨派搭配。"
-            : "按 1、2、3 或点击剑帖，选择 1 项立即生效";
+            : "按 1、2、3 或点击剑帖选择。收入剑谱的剑诀需先装入。";
         _growthNote.Text = starter ? "重击、闪避、飞剑与绝技均已开放（默认仅自动普攻，可在剑谱设置中调整）。"
             : $"当前灵砂：{sim.GrowthShards}（攒满 3 灵砂可在地图「残简」旁按 Shift+F 补大招剑意）";
         _growthActions.Visible = !starter;
@@ -326,7 +326,12 @@ public partial class InkHud
             _banish[i].Visible = !starter;
             if (starter)
             {
-                pick.Text = SwordManual.SchoolName((SwordSchool)i) + "\n" + SwordManual.EffectHint(ActionSlot.Light, (SwordSchool)i);
+                string style = i switch {
+                    0 => "剑影复斩 · 拉成一线\n二重  K 后横移收剑",
+                    1 => "邻敌传雷 · 聚怪引爆\n二重  普攻接 K 雷爆",
+                    _ => "灼杀开莲 · 换位回血\n二重  闪避留火，K 引爆"
+                };
+                pick.Text = SwordManual.SchoolName((SwordSchool)i) + "\n" + style;
                 pick.AccessibilityName = "";
             }
             else

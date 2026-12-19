@@ -338,6 +338,9 @@ public partial class InkHud
     {
         string name = InkCards.Name(id);
         int rank = book.RankOf(id);
+        string Detail(ActionSlot action) => rank >= 2 && id % 3 == 0 && action == ActionSlot.Light
+            ? SlotEffectForBook(id, action) + " · " + CombatSimulation.SecondVerseHint(InkCards.School(id))
+            : SlotEffectForBook(id, action);
         string position = current is ActionSlot source
             ? $"已装在【{SwordManual.SlotName(source)}】第 {book.EquippedCards(source).TakeWhile(card => card != id).Count() + 1} 位"
             : "当前未装入槽位";
@@ -346,13 +349,13 @@ public partial class InkHud
             string status = current == target ? "（本槽）"
                 : book.EquippedCards(target).Count >= InkCards.Capacity ? "（已满）" : "（未确认）";
             return $"{name} · {rank}重 · 预览移至 {SwordManual.SlotName(target)}{status} · 槽内：{BookSlotContents(book, target)}\n"
-                + "移入效果：" + SlotEffectForBook(id, target);
+                + "移入效果：" + Detail(target);
         }
 
         string evolve = book.IsEvolved(id) ? "已达成化境" : $"化境条件：升至 3 重 ＋ 习得「{InkCards.Name(InkCards.Partner(id))}」";
         return current is ActionSlot slot
             ? $"{name} · {rank}重 · {position} · 槽内：{BookSlotContents(book, slot)}\n"
-                + "当前效果：" + SlotEffectForBook(id, slot) + "  |  " + evolve
+                + "当前效果：" + Detail(slot) + "  |  " + evolve
             : $"{name} · {rank}重 · {position}（点击上方任意动作槽即可装入）\n" + evolve;
     }
 
