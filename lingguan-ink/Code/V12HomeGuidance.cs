@@ -42,7 +42,7 @@ internal sealed partial class V12HomeLayer
             Math.Clamp(follow,0,TrialFollowups),qualified?(sealAlreadyHeld?2:1):0)];
     }
 
-    private void AddRetreatTrack(bool swordPath)
+    private void AddRetreatTrack(bool swordPath,long quote)
     {
         if(_store==null)return;
         var status=_store.GetBreakthroughStatus(swordPath);
@@ -61,7 +61,7 @@ internal sealed partial class V12HomeLayer
         }
         else
             AddCopy(RetreatNext(status,_store.Profile.Facilities.GetValueOrDefault("dao")>0),Jade);
-        var button=AddButton($"尝试{path}突破",()=>Apply(()=>_store.Breakthrough(swordPath),$"{path}突破。"));
+        var button=AddButton($"尝试{path}突破",()=>Apply(()=>_store.Breakthrough(swordPath,quote),$"{path}突破。"),swordPath?"BreakthroughSword":"BreakthroughCultivation");
         button.Disabled=!status.CanProceed;
     }
 

@@ -22,7 +22,10 @@ internal readonly record struct V12TidePlan(int Wave,int Seed,int Region=0)
     internal int Groups => Kind==V12TideKind.General?7:8+Wave+Math.Max(0,Wave-3)*2;
     internal int Capacity => Kind==V12TideKind.General?38+Region*2:Math.Min(72,18+Wave*4+Region*2);
     // Author a few relayed fronts, not permanent pressure that scales to the build's DPS.
-    internal bool CanRelay(int group) => Wave is (8 or 11 or 13 or 14) && group%3==2;
+    internal bool CanRelay(int group) =>
+        (Wave is (8 or 11 or 13 or 14) && group%3==2) ||
+        // Three extra handoffs in wave 11's crest; the between-beats, low and exit still breathe.
+        (Wave==11 && group is (18 or 21 or 24));
     internal int GapTicks(int nextGroup)
     {
         // A rising front, a tight paired crest, then a final wider approach.

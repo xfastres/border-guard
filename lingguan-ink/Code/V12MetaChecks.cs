@@ -88,6 +88,133 @@ internal static class V12MetaChecks
         OversizedReplica(dir);
         LegacySummaryBounds(dir);
         FinaleWaveAccounting(dir);
+        RejectStaleCourtyardQuotes(dir);
+        PreserveDiscoverySources(dir);
+    }
+    private static void RejectStaleCourtyardQuotes(string directory)
+    {
+        var path=Path.Combine(directory,"quoted-home");
+        var first=new V12MetaStore(path);
+        var facts=V12MetaEvidence.Empty;
+        Need(first.BeginRun(177,SwordSchool.Thunder,out var id),"quote funds fixture");
+        for(int w=1;w<=5;w++)Need(first.SaveSafe(id,w,w-1,"{}",facts),"earned one more wave");
+        Need(first.FinishRun(id,false,facts,"","",expectedRevision:5,completedWaves:5),"settled quote funds");
+
+        var second=new V12MetaStore(path);
+        long quoted=second.QuoteGeneration;
+        Need(first.BuildFacility("dao",first.QuoteGeneration),"first clicked repair");
+        int materials=first.Profile.Materials;
+        byte[] saved=File.ReadAllBytes(first.SavePath);
+        Need(!second.BuildFacility("dao",quoted) && second.HasQuoteConflict &&
+            second.Profile.Facilities["dao"]==1 && second.Profile.Materials==materials &&
+            second.QuoteGeneration==first.QuoteGeneration && File.ReadAllBytes(first.SavePath).SequenceEqual(saved),
+            "a stale level-zero repair spent level-one upgrade cost");
+        Need(second.BuildFacility("dao",second.QuoteGeneration) && !second.HasQuoteConflict &&
+            second.Profile.Materials==materials-6 && second.Profile.Facilities["dao"]==2,
+            "a deliberate fresh upgrade did not spend the actual refreshed cost");
+
+        Need(first.Reload(),"refresh before new cultivation quote");
+        quoted=first.QuoteGeneration;
+        Need(second.Breakthrough(false,second.QuoteGeneration),"one legitimate cultivation breakthrough");
+        int cultivation=second.Profile.Cultivation;
+        Need(!first.Breakthrough(false,quoted) && first.HasQuoteConflict &&
+            first.Profile.CultivationRealm==1 && first.Profile.Cultivation==cultivation &&
+            first.QuoteGeneration==second.QuoteGeneration,"a stale breakthrough advanced the next realm");
+
+        Need(first.BuildFacility("pool",first.QuoteGeneration) && second.Reload(),"first pool");
+        quoted=second.QuoteGeneration;
+        Need(second.SupportCost(SwordSchool.Lantern)==2 && first.BuildFacility("pool",first.QuoteGeneration),
+            "rendered pool quote and upgrade");
+        materials=first.Profile.Materials;
+        Need(!second.EquipSupport(SwordSchool.Lantern,quoted) && second.HasQuoteConflict &&
+            second.Profile.Support==null && second.Profile.Materials==materials &&
+            second.SupportCost(SwordSchool.Lantern)==1,
+            "a changed sword-pool price executed an outdated commitment");
+        Need(second.EquipSupport(SwordSchool.Lantern,second.QuoteGeneration) &&
+            second.SupportCost(SwordSchool.Lantern)==0 && second.Profile.Materials==materials-1,
+            "the fresh sword-pool quote differed from the actual amount");
+        Godot.GD.Print("V12 QUOTES PASS | three stale home transactions refuse without paying and reload fresh state");
+    }
+
+    private static void PreserveDiscoverySources(string directory)
+    {
+        var path=Path.Combine(directory,"exact-art-evidence");
+        var store=new V12MetaStore(path);
+        var evidence=V12MetaEvidence.Empty with{Kills=1,PaidHits=3,ReturnHits=3};
+        const string rule="return-thread";
+        Need(store.BeginRun(842,SwordSchool.ReturnEdge,out var origin),"source initial run");
+        Need(store.SaveSafe(origin,1,0,"{}",evidence,new System.Collections.Generic.Dictionary<string,string>{
+            [rule]="未装剑诀",["steer-weave"]="伪造见证"}),"first exact evidence receipt");
+        store=new V12MetaStore(path);
+        Need(store.GetArtSource(rule) is {Exact:true,SourceRun:var original,Seed:842,Build:"未装剑诀"} &&
+            original==origin && store.GetArtSource("steer-weave")==null && store.Profile.NamedArts.Count==0,
+            "first direct, otherwise-empty arrangement and proven IDs must persist before naming");
+        Need(store.SaveSafe(origin,1,1,"{}",evidence,new System.Collections.Generic.Dictionary<string,string>{
+            [rule]="重排后的另一套"}) &&
+            store.FinishRun(origin,false,evidence,"结算时改过的剑谱","",expectedRevision:2,completedWaves:1),
+            "same wave resume and recap");
+        Need(store.BuildFacility("library"),"library fixture");
+        for(int i=0;i<21;i++)
+        {
+            Need(store.BeginRun(850+i,SwordSchool.ReturnEdge,out var another) &&
+                store.FinishRun(another,false,V12MetaEvidence.Empty,"","",expectedRevision:0,completedWaves:0),
+                "synthetic subsequent recap");
+        }
+        store=new V12MetaStore(path);
+        Need(store.Profile.History.All(h=>h.Id!=origin) && store.Research(rule,"持久实证") &&
+            store.Profile.ArtPages[rule] is {Exact:true,SourceRun:var source,Build:"未装剑诀"} && source==origin,
+            "recap eviction removed or overwritten the first genuine source");
+
+        var oldPath=Path.Combine(directory,"legacy-art-evidence");
+        var old=new V12MetaStore(oldPath);
+        var both=evidence with{PaidHits=4,SteerHits=2};
+        Need(old.BeginRun(12,SwordSchool.Thunder,out var legacy) && old.SaveSafe(legacy,1,0,"{}",evidence) &&
+            old.FinishRun(legacy,false,evidence,"","",expectedRevision:1,completedWaves:1),
+            "legacy run without exact/closing summary");
+        Need(old.BeginRun(13,SwordSchool.Thunder,out var summary) && old.SaveSafe(summary,1,0,"{}",both) &&
+            old.FinishRun(summary,false,both,"结算谱","",expectedRevision:1,completedWaves:1),
+            "older closing summary");
+        var onlyEmpty=Path.Combine(directory,"legacy-empty-art-evidence");
+        var empty=new V12MetaStore(onlyEmpty);
+        Need(empty.BeginRun(22,SwordSchool.Thunder,out var blank) && empty.SaveSafe(blank,1,0,"{}",evidence) &&
+            empty.FinishRun(blank,false,evidence,"","",expectedRevision:1,completedWaves:1) &&
+            empty.BuildFacility("library") && empty.Research(rule,"无旧谱") && empty.GetArtSource(rule)==null,
+            "old true discovery without a recorded configuration should be nameable without inventing a source");
+        Need(old.GetArtSource("steer-weave") is {Exact:false,SourceRun:var oldSource,Build:"结算谱"} &&
+             oldSource==summary,"old closing arrangement must not be labelled exact");
+        var previousFormatDir=Path.Combine(directory,"pre-r8-json");
+        Directory.CreateDirectory(previousFormatDir);
+        string previousPath=Path.Combine(previousFormatDir,Path.GetFileName(old.SavePath));
+        var prior=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(old.SavePath))!.AsObject();
+        var profile=prior["profile"]!.AsObject();
+        Need(profile.Remove("artSources"),"new optional table fixture");
+        // v12-before-R8 optionally held named pages, without a precision flag.
+        profile["namedArts"]!.AsObject()["steer-weave"]="旧本";
+        profile["artPages"]!.AsObject()["steer-weave"]=new System.Text.Json.Nodes.JsonObject
+        {
+            ["sourceRun"]=summary.ToString(),
+            ["seed"]=13,
+            ["rule"]="steer-weave",
+            ["build"]="旧档最后一谱"
+        };
+        var previousJson=prior.ToJsonString();
+        File.WriteAllText(previousPath,previousJson);
+        File.WriteAllText(previousPath+".bak",previousJson);
+        var previous=new V12MetaStore(previousFormatDir);
+        Need(previous.Readable && previous.GetArtSource("steer-weave") is {Exact:false,Build:"旧档最后一谱"} &&
+            previous.Profile.ArtSources.Count==0 && File.ReadAllText(previousPath)==previousJson,
+            "an earlier v12 named page lost its meaning or triggered an implicit rewrite");
+        for(int i=0;i<21;i++)
+        {
+            Need(old.BeginRun(860+i,SwordSchool.ReturnEdge,out var newer) &&
+                old.FinishRun(newer,false,V12MetaEvidence.Empty,"","",expectedRevision:0,completedWaves:0),
+                "legacy recap eviction fixture");
+        }
+        old=new V12MetaStore(oldPath);
+        Need(old.Profile.History.All(h=>h.Id!=summary) &&
+            old.GetArtSource("steer-weave") is {Exact:false,Build:"结算谱"},
+            "a known older closing summary was erased by history rotation");
+        Godot.GD.Print("V12 ART SOURCES PASS | preserves first evidenced arrangement, keeps legacy labels, and survives untitled recap eviction");
     }
     private static void BackupAndConcurrency(string directory)
     {

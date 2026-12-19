@@ -17,6 +17,7 @@ internal static class V12Replay
         try
         {
             VerifyCompetingSession(Path.Combine(path, "concurrent"));
+            VerifyWitnessPreserved(Path.Combine(path, "witness"));
             VerifyInscriptionBoundary(Path.Combine(path, "inscription"));
             var failures = new List<string>();
             Outcome? baselineThunder = null;
@@ -31,6 +32,10 @@ internal static class V12Replay
             }
             var uninterrupted = Play(Path.Combine(path, "uninterrupted"),97,SwordSchool.Thunder,auto:true,low:false,resume:false);
             if (baselineThunder?.Gameplay != uninterrupted.Gameplay) failures.Add("波末加载改变后续同种子结果：" + uninterrupted.Gameplay);
+            var ordered = Play(Path.Combine(path, "ordered-ui-input"),97,SwordSchool.Thunder,auto:true,low:false,resume:false,ordered:true);
+            if (ordered.Result!=V12Phase.Victory || ordered.ActionsAfterAuto!=0 || ordered.PaidAuto<=0)
+                failures.Add("有序输入路径没有从真实发剑和领牌进入可持续自动：" + ordered);
+            else GD.Print("V12 ORDERED FULL PASS | command path → 15 tides, autonomous after earned formation");
             var on = Play(Path.Combine(path, "active"), 97, SwordSchool.Thunder, auto:false, low:false, resume:false);
             var off = Play(Path.Combine(path, "low"), 97, SwordSchool.Thunder, auto:false, low:true, resume:false);
             if (on.Result != V12Phase.Victory || off.Result != V12Phase.Victory)
@@ -87,6 +92,34 @@ internal static class V12Replay
         GD.Print("V12 CONCURRENT PASS stale Save twice denied, newest selection and discoveries retained");
     }
 
+    private static void VerifyWitnessPreserved(string location)
+    {
+        var store=new V12MetaStore(location);
+        var run=V12Run.Begin(new(),97,SwordSchool.Thunder,store);
+        for(int i=0;i<60*120&&run.Clock.Phase==V12Phase.Fighting;i++)run.Step(Dt,Act(run,i));
+        Require(run.Clock.CanSave && store.Active!.NewDiscoveries.Contains("return-thread") &&
+            store.Active.NewDiscoveries.Contains("steer-weave"),"witness did not come from first wave contact");
+        string actual=run.DescribeBook();
+        Require(actual.Length>0 && run.Sim.World.Manual.MoveCard(InkCards.Starter(SwordSchool.Thunder),null) &&
+            run.Advance(false),"witness test could not legally change course after wave");
+        for(int i=0;i<60*120&&run.Clock.Phase==V12Phase.Fighting;i++)run.Step(Dt,default);
+        Require(run.Clock.Phase==V12Phase.Defeat && store.Profile.History[0].BuildSummary.Length==0 &&
+            store.BuildFacility("library") && store.Research("return-thread","接剑实证"),"real witness recall fixture failed");
+        var fresh=new V12MetaStore(location);
+        var saved=fresh.Profile.ArtPages["return-thread"];
+        Require(saved.Exact && saved.Build==actual,"witness archive took terminal gear rather than paid-hit wave gear");
+        for(int j=0;j<20;j++)
+        {
+            var loss=V12Run.Begin(new(),500+j,SwordSchool.Lantern,fresh);
+            for(int i=0;i<60*40&&loss.Clock.Phase==V12Phase.Fighting;i++)loss.Step(Dt,default);
+            Require(loss.Clock.Phase==V12Phase.Defeat,"witness history aging did not reach real defeat");
+        }
+        Require(!fresh.Profile.History.Any(h=>h.Id==saved.SourceRun) &&
+            fresh.Research("steer-weave","迟来的折锋") && fresh.Profile.ArtPages["steer-weave"] is { Exact:true } older &&
+            older.SourceRun==saved.SourceRun && older.Build==actual,"untitled real witness was lost once old recap aged out");
+        GD.Print("V12 WITNESS FULL PASS | actual combat→changed equipment→defeat→archive→20 recaps later");
+    }
+
     private static void VerifyInscriptionBoundary(string location)
     {
         var store = new V12MetaStore(location);
@@ -122,7 +155,7 @@ internal static class V12Replay
     private sealed record Outcome(V12Phase Result, int Levels, int Choices, int Breaks, double Seconds,
         int AutoAfter, int PaidAuto, int ActionsAfterAuto, string Gameplay);
 
-    private static Outcome Play(string dir, int seed, SwordSchool school, bool auto, bool low, bool resume)
+    private static Outcome Play(string dir, int seed, SwordSchool school, bool auto, bool low, bool resume, bool ordered=false)
     {
         var elapsed = Stopwatch.StartNew();
         var frameMs = new List<double>(120000);
@@ -180,6 +213,7 @@ internal static class V12Replay
                 ? Act(run, tick) : default;
             bool manual=frame.LightPressed||frame.LightHeld||frame.HeavyPressed||frame.RecallHeld||frame.FlyingPressed||frame.DashPressed||frame.UltPressed||frame.Move!=Vector2.Zero;
             if (autoAfter>=0 && manual) actionsAfterAuto++;
+            if(ordered)frame=AsOrdered(frame,sim.World.Hero.Pos);
             if (run.Clock.CanSave) restSteps++;
             long ts=Stopwatch.GetTimestamp();
             run.Step(Dt, frame);
@@ -194,6 +228,21 @@ internal static class V12Replay
         GD.Print($"V12 ROUTE school={school} low={low} autoCase={auto} result={run.Clock.Phase} combat={run.Clock.CombatTicks/60d:F1} rest={restSteps/60d:F1} total={sec:F1} estimatedStudyExcluded={research:F1} credits={store.Profile.BankedWaves} autoAt={autoAfter} paidAfterAuto={run.Facts.PaidHits-paidBeforeAuto} manualAfterAuto={actionsAfterAuto} resumes={resumeCount} perfCPU_p95_ms={sorted[(int)(sorted.Length*.95)]:F3} wall={elapsed.Elapsed.TotalSeconds:F2} stamp={stamp}");
         return new(run.Clock.Phase,run.Growth.LevelsGained,run.Growth.Resolved,run.Growth.Breakthroughs,sec,
             autoAfter,run.Facts.PaidHits-paidBeforeAuto,actionsAfterAuto,stamp);
+    }
+
+    private static InputFrame AsOrdered(InputFrame f,Vector2 at)
+    {
+        Vector2 aim=f.AimWorld??(at+f.AimDir*300f);
+        if(!f.LightPressed&&!f.HeavyPressed&&!f.FlyingPressed&&!f.DashPressed&&!f.UltPressed)
+            return f with {SwordCommands=Array.Empty<V12SwordCommand>(),SwordRecallHeldSeconds=0};
+        var commands=new List<V12SwordCommand>(5);
+        if(f.LightPressed) commands.Add(new(ActionSlot.Light,f.FireAim??aim));
+        if(f.HeavyPressed) commands.Add(new(ActionSlot.Heavy,f.RecallAim??aim));
+        if(f.FlyingPressed) commands.Add(new(ActionSlot.Flying,f.SteerAim??aim));
+        if(f.DashPressed) commands.Add(new(ActionSlot.Dash,f.DashAim??aim,f.DashMove??f.Move));
+        if(f.UltPressed) commands.Add(new(ActionSlot.Ultimate,f.BurstAim??aim));
+        return f with {LightPressed=false,HeavyPressed=false,FlyingPressed=false,DashPressed=false,UltPressed=false,
+            SwordCommands=commands,SwordRecallHeldSeconds=0};
     }
 
     private static int ChoiceWeight(SwordManual book, SwordSchool starter, int card)

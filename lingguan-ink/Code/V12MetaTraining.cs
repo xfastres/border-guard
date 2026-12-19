@@ -5,8 +5,8 @@ namespace LingguanInk;
 
 public sealed partial class V12MetaStore
 {
-    private bool AtHome(Func<V12MetaProfile,bool> cmd) =>
-        Edit(a=> a.Active!=null ? Reject("历练尚未结束，不能从战场返回洞府结算") : cmd(a.Profile));
+    private bool AtHome(Func<V12MetaProfile,bool> cmd,long? expectedGeneration=null) =>
+        Edit(a=> a.Active!=null ? Reject("历练尚未结束，不能从战场返回洞府结算") : cmd(a.Profile),expectedGeneration);
 
     public static string DiscoveryName(string id) => id switch {
         "return-thread"=>"回剑穿阵", "steer-weave"=>"折锋转向","chain-weave"=>"连环化生",
@@ -16,13 +16,13 @@ public sealed partial class V12MetaStore
     public int BuildCost(string key) =>
         Profile.Facilities.TryGetValue(key,out var level)? Price(level) : 0;
     private static int Price(int level) => level switch { 0=>2,1=>6,_=>0 };
-    public bool BuildFacility(string key) => AtHome(p=>{
+    public bool BuildFacility(string key,long? expectedGeneration=null) => AtHome(p=>{
         if(!p.Facilities.TryGetValue(key,out var level))return Reject("未知设施");
         int price=Price(level);
         if(price==0)return Reject("已扩建至本期上限");
         if(p.Materials<price)return Reject($"修建需 {price} 灵材，先完成一波妖潮");
         p.Materials-=price;p.Facilities[key]=level+1;return true;
-    });
+    },expectedGeneration);
 
     public bool Forge(string coreName,SwordSchool inscription) => AtHome(p=>{
         if(p.Facilities["forge"]==0)return Reject("先修铸剑炉");
@@ -33,16 +33,20 @@ public sealed partial class V12MetaStore
     });
 
     // The sword pool keeps an attuned blade, not copies of an entire previous build.
-    public bool EquipSupport(SwordSchool school) => AtHome(p=>{
+    public int SupportCost(SwordSchool school) => SupportCost(Profile,school);
+    private static int SupportCost(V12MetaProfile p,SwordSchool school) =>
+        !Enum.IsDefined(school) || p.Vault.Contains(school) ? 0 : p.Facilities["pool"] switch {1=>2,2=>1,_=>0};
+
+    public bool EquipSupport(SwordSchool school,long? expectedGeneration=null) => AtHome(p=>{
         if(!Enum.IsDefined(school)||p.Facilities["pool"]==0)return Reject("须修万剑池并选择辅剑");
         if(p.Support==school)return Reject("该辅剑已随行");
         if(!p.Vault.Contains(school)) {
-            int price=p.Facilities["pool"]==2?1:2;
+            int price=SupportCost(p,school);
             if(p.Materials<price)return Reject($"首次纳入剑藏需 {price} 灵材");
             p.Materials-=price;p.Vault=p.Vault.Append(school).Order().ToArray();
         }
         p.Support=school;return true;
-    });
+    },expectedGeneration);
 
     // Only real combat witnesses enter the library; an attractive but unproved build cannot be named here.
     public bool Research(string discoveryId,string name) => AtHome(p=>{
@@ -51,12 +55,8 @@ public sealed partial class V12MetaStore
         if(!p.NamedArts.ContainsKey(discoveryId) && p.NamedArts.Count>=128)return Reject("剑谱名录已满");
         name=name.Trim();
         if(p.NamedArts.TryGetValue(discoveryId,out string? same)&&same==name&&p.PreparedArt==discoveryId)return Reject("已备下此谱");
-        // Keep the actual loadout and witness, even after the source recap rotates out of recent history.
-        if(!p.ArtPages.ContainsKey(discoveryId)) {
-            var receipt=p.History.FirstOrDefault(h=>Discover(h.Facts).Contains(discoveryId,StringComparer.Ordinal));
-            if(receipt==null)return Reject("这条剑理尚无可归档的完整实战剑谱；再复现一次即可入阁");
-            p.ArtPages[discoveryId]=new(receipt.Id,receipt.Seed,discoveryId,receipt.BuildSummary);
-        }
+        // A genuine older discovery may remain nameable without inventing a missing source.
+        if(FindArtSource(p,discoveryId) is {} source)p.ArtPages[discoveryId]=source;
         p.NamedArts[discoveryId]=name;p.PreparedArt=discoveryId;return true;
     });
     public bool Study(string discoveryId) => AtHome(p=>{
@@ -103,7 +103,7 @@ public sealed partial class V12MetaStore
         if(swordPath)return $"剑道：已研悟 {b.Current} 条；{b.WithSealRequired} 条加试印，或 {b.WithoutSealRequired} 条自行突破";
         return $"修仙：已有修为 {b.Current}，需 {b.WithoutSealRequired}；或 {b.WithSealRequired} 修为加试印";
     }
-    public bool Breakthrough(bool swordPath) => AtHome(p=>{
+    public bool Breakthrough(bool swordPath,long? expectedGeneration=null) => AtHome(p=>{
         var b=BreakthroughStatus(p,swordPath);
         if(p.Facilities["retreat"]<=0)return Reject("闭关室尚不可用");
         if(b.CurrentRealm>=b.MaximumRealm)return Reject(swordPath?"剑道已至本期上限":"修仙已至本期上限");
@@ -115,7 +115,7 @@ public sealed partial class V12MetaStore
             p.CultivationRealm++;
         }
         return true;
-    });
+    },expectedGeneration);
     public bool SetRegion(int tier) => AtHome(p=>{
         if(tier<0||tier>p.CultivationRealm)return Reject("修仙境界不足或区域无效");
         p.RegionTier=tier;return true;

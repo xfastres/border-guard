@@ -205,22 +205,23 @@ public static class V12BuildBook
             if(neighbor>=0)linkHint="同槽相邻："+InkCards.Name(neighbor)+"，命中后可续接";
             else
             {
+                var placed=CrossPageEdges(page,append:before==target?-1:id);
                 ActionSlot[] combat=[ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying,ActionSlot.Ultimate];
                 foreach(var s in combat)
                 {
                     if(s==target)continue;
-                    var others=m.EquippedCards(s);
-                    for(int i=0;i<others.Count;i++)
+                    // When moving a card, its old page cannot still contribute it.
+                    var other=CrossPageEdges(m.EquippedCards(s),skip:id);
+                    if(CrossPageSchoolsDiffer(other.LastStrike,placed.First))
                     {
-                        int other=others[i];
-                        if(other==id || InkCards.School(other)==school || other%3==2&&id%3==2)continue;
-                        bool pre=other%3!=2;
-                        linkHint=(pre?PreviewSlotName(s):PreviewSlotName(target))+" → "+
-                            (pre?PreviewSlotName(target):PreviewSlotName(s))+"："+InkCards.Name(other)+
-                            "；前招后 1.2 秒内近处命中可接";
+                        linkHint=CrossPageHint(s,other.LastStrike,target,placed.First);
                         break;
                     }
-                    if(linkHint!="当前没有可接的异派诀")break;
+                    if(CrossPageSchoolsDiffer(placed.LastStrike,other.First))
+                    {
+                        linkHint=CrossPageHint(target,placed.LastStrike,s,other.First);
+                        break;
+                    }
                 }
                 if(linkHint=="当前没有可接的异派诀")
                     for(int i=0;i<page.Count;i++)
@@ -231,6 +232,33 @@ public static class V12BuildBook
         return new(target,RuleText(id,target),linkHint,formation,false);
     }
 
+    // Predict the boundaries if each applicable card can pay in order. A guard
+    // can receive the previous school but cannot seed the next command itself.
+    private static (int First,int LastStrike) CrossPageEdges(IReadOnlyList<int> page,int skip=-1,int append=-1)
+    {
+        int first=-1,last=-1;
+        for(int i=0;i<page.Count;i++)
+        {
+            int card=page[i];
+            if(card==skip)continue;
+            if(first<0)first=card;
+            if(card%3!=2)last=card;
+        }
+        if(append>=0)
+        {
+            if(first<0)first=append;
+            if(append%3!=2)last=append;
+        }
+        return(first,last);
+    }
+
+    private static bool CrossPageSchoolsDiffer(int previous,int next) =>
+        previous>=0 && next>=0 && LinkIndex(InkCards.School(previous),InkCards.School(next))>=0;
+
+    private static string CrossPageHint(ActionSlot from,int last,ActionSlot to,int first) =>
+        PreviewSlotName(from)+" → "+PreviewSlotName(to)+"："+InkCards.Name(last)+" → "+InkCards.Name(first)+
+        "；前招后 1.2 秒内近处命中可接";
+
     private static string PreviewSlotName(ActionSlot slot) => slot switch {
         ActionSlot.Light=>"发剑",ActionSlot.Heavy=>"收剑",ActionSlot.Flying=>"御剑",
         ActionSlot.Dash=>"身法",ActionSlot.Ultimate=>"爆发",_=>""};
@@ -240,7 +268,7 @@ public static class V12BuildBook
         3=>"以雷弧传邻敌，无邻敌则击原敌", 4=>"以追雷攻击附近血量比例最低的敌人", 5=>"在接触点埋雷",
         6=>"令敌燃烧", 7=>"把火种引向附近血量比例最低的敌人", 8=>"在接触点留下养息灯",
         9=>"令雷影相逢时再击一敌",10=>"令影火相逢时留下养息灯",
-        11=>"令雷火相逢时震击近敌",12=>"余招威力提高四成；发动消耗两点气血，不致死",_=>""};
+        11=>"令雷火相逢时震击近敌",12=>"余招威力提高四成；每招首次触发扣 2 气血，自动也扣，最低剩 1 气血",_=>""};
     public static string RuleText(int id,ActionSlot slot)
     {
         if (!InkCards.IsCard(id)) return Verb(id);

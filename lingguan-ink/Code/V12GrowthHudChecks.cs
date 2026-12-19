@@ -24,24 +24,41 @@ internal static class V12GrowthHudChecks
         var g=new V12GrowthRun(71);var h=new V12GrowthHud();stage.AddChild(h);
         int persisted=0, pageMoves=0;h.Bind(g,sim,()=>persisted++,()=>pageMoves++);await Frame();
         Button Button(string name) => h.FindChild(name,true,false) as Button ?? throw new InvalidOperationException("Missing HUD button "+name);
-        async Task Click(string name)
+        async Task<Vector2> ButtonPoint(string name)
         {
             await Frame();var b=Button(name);Need(b.IsVisibleInTree() && !b.Disabled,name+" inactive");
-            // Narrow windows allow scrolling rather than clipping controls out of reach.
             for(Node? p=b.GetParent();p!=null;p=p.GetParent())
                 if(p is ScrollContainer sc){sc.EnsureControlVisible(b);break;}
             await Frame();
             var pos=b.GetGlobalRect().GetCenter();Need(root.GetVisibleRect().HasPoint(pos),name+" offscreen "+pos);
-            using var move=new InputEventMouseMotion{Position=pos,GlobalPosition=pos};
-            using var down=new InputEventMouseButton{Position=pos,GlobalPosition=pos,ButtonIndex=MouseButton.Left,Pressed=true};
-            using var up=new InputEventMouseButton{Position=pos,GlobalPosition=pos,ButtonIndex=MouseButton.Left,Pressed=false};
-            root.PushInput(move,true);root.PushInput(down,true);root.PushInput(up,true);
-            await Frame();
+            return pos;
+        }
+        void Move(Vector2 p)
+        {
+            using var e=new InputEventMouseMotion{Position=p,GlobalPosition=p};root.PushInput(e,true);
+        }
+        void Press(Vector2 p,bool down)
+        {
+            using var e=new InputEventMouseButton{Position=p,GlobalPosition=p,ButtonIndex=MouseButton.Left,Pressed=down};
+            root.PushInput(e,true);
+        }
+        async Task Click(string name)
+        {
+            Vector2 p=await ButtonPoint(name);Move(p);
+            Need(root.GuiGetHoveredControl()==Button(name),name+" not actual hover");
+            Press(p,true);Press(p,false);await Frame();
         }
         g.RecordLevel(2);g.RecordLevel(3);g.RecordLevel(4);h.Sync();
         KeyPress(Key.G);await Frame();Need(!g.Paused && persisted==0,"battle key leaked");
         g.SetSafe(true);h.Sync();await Frame();
-        Need(!g.Paused,"break forcibly opened an offer");
+        Need(!g.Paused && h.RestPendingText.Contains("下次休整",StringComparison.Ordinal),
+            "ordinary break forcibly opened, or did not explain that pending rewards survive");
+        var open=await ButtonPoint("OpenRewards");Move(open);
+        Need(root.GuiGetHoveredControl()==Button("OpenRewards"),"reward opener not actual hover");
+        Press(open,true);await Frame();
+        Need(!g.Paused && g.Offer==null && persisted==0,"opening on down froze time or consumed RNG");
+        Vector2 outside=new(2,root.GetVisibleRect().Size.Y/2);Move(outside);Press(outside,false);await Frame();
+        Need(!g.Paused && g.Offer==null && persisted==0,"drag-out mouse release failed to cancel");
         await Click("OpenRewards");Need(g.Offer?.Rows.Length==3 && persisted==1,"brand-new shown choices must persist once");
         KeyPress(Key.Escape);await Frame();KeyPress(Key.Tab);await Frame();KeyPress(Key.Escape);await Frame();KeyPress(Key.G);await Frame();
         Need(persisted==1 && pageMoves==5 && g.Paused,
@@ -53,6 +70,11 @@ internal static class V12GrowthHudChecks
         Need(scroll!=null && kicker!=null && !scroll.IsAncestorOf(kicker),
             "reward title and frozen clock scroll away with cards");
         var headerBefore=kicker!.GetGlobalRect().Position;
+        var carry=h.FindChild("RewardWindowHint",true,false) as Label;
+        Need(carry!=null && !scroll!.IsAncestorOf(carry) && carry.IsVisibleInTree() &&
+            carry.Text.Contains("下次休整",StringComparison.Ordinal) &&
+            root.GetVisibleRect().Encloses(carry.GetGlobalRect()),
+            "ordinary reward window does not explain that unclaimed rewards carry to the next safe break");
         Need(root.GetVisibleRect().Encloses(kicker.GetGlobalRect()),"the pause banner is clipped off-screen");
         string? startFocus=root.GuiGetFocusOwner()?.Name;
         Need(startFocus=="Bank","opening a reward should focus fixed controls, not jump-scroll to accept");
@@ -76,7 +98,15 @@ internal static class V12GrowthHudChecks
         Need(headerAfter.GetGlobalRect().Position==headerBefore &&
              root.GetVisibleRect().Encloses(Button("Bank").GetGlobalRect()),
             "card scrolling moved the fixed title or its Close control");
-        int id=g.Offer!.Rows[0],before=sim.World.Manual.RankOf(id);await Click("Take1");
+        int id=g.Offer!.Rows[0],before=sim.World.Manual.RankOf(id);
+        int revision=persisted,remaining=g.Pending;
+        Vector2 accept=await ButtonPoint("Take1");Move(accept);
+        Need(root.GuiGetHoveredControl()==Button("Take1"),"reward confirm not actual hover");
+        Press(accept,true);await Frame();
+        Need(g.Pending==remaining && g.Resolved==0 && persisted==revision,"mouse down committed a reward");
+        Move(outside);Press(outside,false);await Frame();
+        Need(g.Pending==remaining && g.Resolved==0 && persisted==revision,"cancelled click committed a reward");
+        await Click("Take1");
         Need(g.Pending==1&&!g.Paused&&sim.World.Manual.RankOf(id)==before+1,"click did not acquire selected row");
         KeyPress(Key.G);await Frame();Need(g.Page==V12GrowthPage.Rewards,"shortcut to next separately earned offer");
         await Click("Refresh");Need(g.Offer!.Refreshed && Button("Refresh").Disabled,"one free refresh");
@@ -103,6 +133,44 @@ internal static class V12GrowthHudChecks
         KeyPress(Key.Tab);await Frame();
         Need(g.Page==V12GrowthPage.Book && root.GuiGetFocusOwner()!=focus,"Tab closed book rather than navigating");
         await Click("CloseBook");Need(!g.Paused,"fixed close button did not close the book");
+        // Purposefully a screenshot-free HUD fixture: the wave director validates a
+        // structurally legal boundary from the real plan. This doesn't claim wave combat was played here.
+        var lastSim=new CombatSimulation();lastSim.World.Manual.BeginCards(SwordSchool.Thunder);
+        var last=new V12GrowthRun(97);
+        last.RecordLevel(2);last.RecordLevel(3);last.RecordLevel(4);last.SetSafe(true);
+        void LoadBoundary(int wave)
+        {
+            var plan=new V12TidePlan(wave,97);
+            lastSim.V12TideRestore(new(97,wave,plan.Total,plan.Total,0,6000,600,false,plan.Total,plan.Total,plan.Total+1,0));
+            h.Bind(last,lastSim,()=>{});
+        }
+        LoadBoundary(4);
+        Need(lastSim.V12TideCanChallenge && h.RestPendingText.Contains("提前决战",StringComparison.Ordinal)
+            && !h.RestPendingText.Contains("最后",StringComparison.Ordinal),
+            "optional early challenge appears to end the regular reward route");
+        KeyPress(Key.G);await Frame();
+        Need(h.FindChild("RewardWindowHint",true,false) is Label early && early.IsVisibleInTree() &&
+            early.Text.Contains("若提前决战",StringComparison.Ordinal),
+            "optional early final consequence absent from the draft");
+        KeyPress(Key.Escape);await Frame();
+        LoadBoundary(CombatSimulation.V12TideWaves-1);
+        KeyPress(Key.G);await Frame();
+        var closing=h.FindChild("RewardWindowHint",true,false) as Label;
+        Need(h.RestPendingText.Contains("最后",StringComparison.Ordinal),
+            "outside the menu, final rest suggests another reward window");
+        Need(last.Paused && closing?.IsVisibleInTree()==true &&
+            closing.Text.Contains("最后",StringComparison.Ordinal) && !closing.Text.Contains("下次休整",StringComparison.Ordinal) &&
+            root.GetVisibleRect().Encloses(closing.GetGlobalRect()),
+            "final tide reward window incorrectly promises another break");
+        KeyPress(Key.Escape);await Frame();
+        Need(lastSim.V12TideAdvance(),"final warning fixture did not start the general");
+        last.SetSafe(false);h.Sync();await Frame();KeyPress(Key.G);KeyPress(Key.Tab);await Frame();
+        Need(h.CombatPendingText.Contains("决战",StringComparison.Ordinal) &&
+            !h.CombatPendingText.Contains("下次休整",StringComparison.Ordinal) &&
+            h.TerminalPendingText.Contains("2 次",StringComparison.Ordinal),
+            "final fight/recap projections do not distinguish unclaimed opportunities");
+        Need(!last.Paused && !Button("OpenRewards").IsVisibleInTree() && last.Pending==2 && last.Resolved==0,
+            "terminal wave exposed a reward operation or spent pending rewards");
         GD.Print($"V12 GROWTH HUD CHECKS PASS view={root.GetVisibleRect().Size} actual-choice-rank={sim.World.Manual.RankOf(id)} accepted-actions={persisted}");
         stage.RemoveChild(h);h.Free();
     }

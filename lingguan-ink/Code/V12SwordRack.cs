@@ -14,7 +14,9 @@ public readonly record struct V12SwordInput(Vector2 AimWorld=default, Vector2 Mo
     bool SteerPressed=false, bool DashPressed=false, bool BurstPressed=false,
     Vector2? FireAim=null, Vector2? RecallAim=null, Vector2? SteerAim=null,
     Vector2? DashAim=null, Vector2? BurstAim=null, float RecallHeldDuringHitstop=0f,
-    Vector2? DashMove=null);
+    Vector2? DashMove=null, IReadOnlyList<V12SwordCommand>? Commands=null, float? RecallHeldSeconds=null);
+
+public readonly record struct V12SwordCommand(ActionSlot Slot, Vector2 Aim, Vector2 Move=default, bool RecallAll=false);
 
 /// <summary>Automation may request one command. It cannot mutate blades, timers, health or sword intent.</summary>
 public readonly record struct V12SwordIntent(ActionSlot Slot, Vector2 Target, bool All=false);

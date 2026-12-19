@@ -18,6 +18,27 @@ public partial class V12GrowthHud : Control
     static readonly ActionSlot[] Slots=[ActionSlot.Light,ActionSlot.Heavy,ActionSlot.Flying,ActionSlot.Dash,ActionSlot.Ultimate];
     static readonly string[] Keys=["J","K","E","空格","Q"];
 
+    // The existing wave director decides whether another safe break is possible.
+    // This projection only tells the truth about the current pending ledger.
+    private bool LastRewardWindow => _sim?.V12TideWave == CombatSimulation.V12TideWaves - 1;
+    private bool FinalFight => _sim?.V12TideWave == CombatSimulation.V12TideWaves;
+    private string RewardWindowText => LastRewardWindow
+        ? "决战前最后一次领诀；未领机会不会带回洞府。"
+        : _sim?.V12TideCanChallenge == true
+            ? "普通潮可暂存；若提前决战，请先领诀。"
+            : "普通潮暂存后，可在下次休整继续领取。";
+
+    internal string RestPendingText => _growth is not { Pending: > 0 } ? "" : LastRewardWindow
+        ? "最后一次领诀 [G] · 决战后未领不带回"
+        : _sim?.V12TideCanChallenge == true
+            ? "可先领诀 [G] · 提前决战后不能再领"
+            : "未领剑诀留到下次休整";
+    internal string CombatPendingText => _growth is not { Pending: > 0 } growth ? "" : FinalFight
+        ? $"剑诀未领 ×{growth.Pending} · 决战期间无法领取"
+        : $"剑诀待领 ×{growth.Pending} · 下次休整领取";
+    internal string TerminalPendingText => _growth is not { Pending: > 0 } growth ? "" :
+        $"本局另有 {growth.Pending} 次剑诀未领，不带回洞府。";
+
     public override void _Ready()
     {
         Name="V12GrowthHud"; MouseFilter=MouseFilterEnum.Ignore;
@@ -176,6 +197,7 @@ public partial class V12GrowthHud : Control
         Heading(offer.Major?"剑境突破 · 再铸一柄":"静水参悟 · 三择其一",
             $"第 {offer.Number} 悟　/　待领 {g.Pending}　·　休整已停表");
         if(offer.Major)LabelLine(_header,"实战已见证新的剑理。本次任选一诀，剑匣承载再增一柄。",16,InkUiTheme.JadeAccent);
+        LabelLine(_header,RewardWindowText,15,LastRewardWindow?InkUiTheme.TitleGold:InkUiTheme.XuanWhite).Name="RewardWindowHint";
         var line=new HBoxContainer();line.AddThemeConstantOverride("separation",10);_body.AddChild(line);
         for(int i=0;i<offer.Rows.Length;i++)
         {
@@ -281,7 +303,10 @@ public partial class V12GrowthHud : Control
     }
     static Button MakeButton(Control parent,string text,string name,Action pressed)
     {
-        var b=new Button{Name=name,Text=text,CustomMinimumSize=new Vector2(0,32),MouseFilter=MouseFilterEnum.Stop,FocusMode=FocusModeEnum.All};
+        // Keep pointer cancellation: pressing down prepares the control; releasing
+        // outside cancels, rather than revealing a draft or buying by mouse-down.
+        var b=new Button{Name=name,Text=text,CustomMinimumSize=new Vector2(0,32),MouseFilter=MouseFilterEnum.Stop,
+            FocusMode=FocusModeEnum.All,ActionMode=BaseButton.ActionModeEnum.Release};
         b.AddThemeFontOverride("font",InkUiTheme.BodyFont());b.AddThemeFontSizeOverride("font_size",16);
         b.AddThemeColorOverride("font_color",InkUiTheme.XuanWhite);
         b.AddThemeStyleboxOverride("normal",InkUiTheme.MakeFlatBox(InkUiTheme.InkCardBg,InkUiTheme.BrassDim,1,3,8,4));

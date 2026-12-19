@@ -238,6 +238,7 @@ public partial class InkVfxRenderer : Node2D
         float t = s.Age / s.Duration;
         float alpha = (1f - t * t) * (s.IsShadow ? 0.55f : 0.95f);
         if (alpha <= 0.01f) return;
+        if (s.IsSwordCatch) { DrawSwordCatch(s,t,alpha); return; }
 
         // The hit is already resolved, so the blade is on the contact arc at age 0
         // and the tail catches up afterward. Hitstop freezes this pose.
@@ -286,6 +287,23 @@ public partial class InkVfxRenderer : Node2D
     }
 
     // The hand follows the contact angle. The sword energy extends to the attack radius.
+    internal static (float Radius,float From,float To) SwordCatchContour(SlashArcVfx s) =>
+        (s.Radius,s.CenterAngle-s.ArcSpan*.5f,s.CenterAngle+s.ArcSpan*.5f);
+
+    private void DrawSwordCatch(SlashArcVfx s,float t,float alpha)
+    {
+        var (reach,from,to)=SwordCatchContour(s);
+        Color edge=SwordManual.SchoolPrimary(s.School),core=SwordManual.SchoolCore(s.School);
+        float strength=alpha*(1f-Mathf.SmoothStep(.4f,1f,t));
+        DrawArc(s.Pos,reach,from,to,27,new Color(core.R,core.G,core.B,strength*.88f),2f,true);
+        if (_world!.LowVfx) return;
+        float w=s.Thickness;
+        DrawTaperedArcPolygon(s.Pos,reach-w*.66f,w*1.15f,from,to,new Color(edge.R,edge.G,edge.B,strength*.42f));
+        float head=s.CenterAngle+s.HeadOffset,tail=Mathf.Clamp(head-.5f*s.SwingSign,from,to);
+        if (Mathf.Abs(tail-head)>.02f)
+            DrawArc(s.Pos,reach-2f,Mathf.Min(tail,head),Mathf.Max(tail,head),12,new Color(core.R,core.G,core.B,strength),2.4f,true);
+    }
+
     private void DrawBasicSlash(SlashArcVfx s, float tail, float head, float t, float alpha, Color outer, Color core)
     {
         bool simple = _world!.LowVfx;

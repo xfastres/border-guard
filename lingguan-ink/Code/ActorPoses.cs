@@ -42,6 +42,13 @@ internal static class ActorPoses
             blade = chamber * 0.82f;
             torque = blade * 0.22f;
         }
+        else if (arc is { IsSwordCatch:true })
+        {
+            float settle=Mathf.SmoothStep(.57f,1f,p);
+            facing=Mathf.LerpAngle(facing,h.FacingAngle,settle);
+            blade=Mathf.Lerp(arc.HeadOffset,chamber*.82f,settle);
+            torque=Mathf.Lerp(.62f*sign*amp,chamber*.82f*.22f,Mathf.SmoothStep(0f,1f,p));
+        }
         else if (p < split)
         {
             float u = p / split;

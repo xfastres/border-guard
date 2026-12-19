@@ -94,6 +94,7 @@ internal static class V12TideChecks
         special.V12TideWitnessHit(b,b.MaxHp+1000); special.World.Victory=false; // root exclusively owns terminal promotion
         Require(special.V12TideAfterStep(),"terminal depends on pre-set global victory"); Frame(special);
         Require(special.V12TideSafe && special.World.ActiveBoss==null && special.V12TidePending==0 && special.World.EnemyShots.Count==0,"lethal opener left live danger");
+        VerifyCrestRelay();
         VerifyTideTransitions();
         VerifyObjectiveLandmark();
         VerifyStatusProjection();
@@ -187,6 +188,48 @@ internal static class V12TideChecks
         s.World.Hero.Pos=at;
         Require(s.V12TideStatus.EndsWith("F 鸣烽诱旗",StringComparison.Ordinal),"beacon reach prompt was delayed");
         Require(s.V12TideInteract() && !s.V12TideStatus.Contains("鸣烽诱旗",StringComparison.Ordinal),"stale prompt after activation");
+    }
+
+    static void VerifyCrestRelay()
+    {
+        foreach(int region in new[]{0,V12TidePlan.MaxRegion})
+        {
+            var s=new CombatSimulation{VisibleHalf=new(800,450)};s.V12TideBegin(97,11,region);
+            var plan=new V12TidePlan(11,97,region);
+            // Reach the crest through the director and real kill accounting, not field overrides.
+            for(int group=0;group<=17;group++)
+            {
+                int wait=700;
+                while(s.V12TidePending==0 && --wait>0)Frame(s);
+                Require(wait>0,"crest fixture did not announce original formations");
+                while(s.V12TidePending>0 && --wait>0)Frame(s);
+                Require(wait>0,"crest fixture did not land original formations");
+                if(group!=17)FellAll(s);
+            }
+            Frame(s);
+            Require(s.V12TidePending==0,"a crowded front must not advance the crest");
+            foreach(var e in s.World.Enemies.Skip(2).ToArray())s.V12TideWitnessHit(e,999999);
+            var tails=s.World.Enemies.Where(e=>!e.Dead).ToArray();
+            Require(tails.Length==2,"crest fixture did not retain two real enemies");
+            tails[0].Pos=Vector2.Right*100; tails[1].Pos=Vector2.Right*900;
+            Frame(s);
+            Require(s.V12TidePending==0,"an offscreen tail must not start a crest relay");
+            tails[1].Pos=Vector2.Left*100;
+            Frame(s);
+            Require(s.V12TideMarch.Count==plan.Order(18).Amount &&
+                    s.V12TideMarch.All(x=>x.Due-x.Start>=45) && !s.V12TideSafe,
+                "wave 11 crest cannot hand off to group 18 with the two visible tail enemies");
+            for(int t=0;t<12000&&!s.V12TideSafe;t++)
+            { s.V12TideBeforeStep(); FellAll(s); s.V12TideAfterStep(); }
+            Require(s.V12TideSafe && s.V12TideCapture() is {Retreated:0} cp &&
+                cp.Born==plan.Total && cp.Kills==plan.Total, "crest relay changed the all-dead receipt");
+        }
+        // Adjacent beats still breathe; the added cadence is local to the central crest.
+        Require(!new V12TidePlan(11,97).CanRelay(15) &&
+                !new V12TidePlan(11,97).CanRelay(19) &&
+                !new V12TidePlan(11,97).CanRelay(27) &&
+                !new V12TidePlan(8,97).CanRelay(18), "crest relay escaped the narrow wave-11 window");
+        GD.Print("V12 CREST RELAY PASS | wave 11, both realms, capped preview and paid all-dead");
     }
 
     static void VerifyTideTransitions()

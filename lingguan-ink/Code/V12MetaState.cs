@@ -18,7 +18,7 @@ public sealed record V12MetaEvidence(int Kills, int PaidHits, int ReturnHits, in
         !prior.Rules.Except(Rules).Any() && !prior.Learned.Except(Learned).Any();
 }
 
-public sealed record V12MetaArtPage(Guid SourceRun,int? Seed,string Rule,string Build);
+public sealed record V12MetaArtPage(Guid SourceRun,int? Seed,string Rule,string Build,bool Exact=false);
 public sealed record V12MetaTrial(int Issued, int PaidReturnHits, int PaidSteerHits, int PaidChainHits, Guid Id = default);
 public sealed record V12MetaGain(int Materials,int Cultivation)
 {
@@ -76,6 +76,8 @@ public sealed class V12MetaProfile
     public string[] Studied { get; set; } = [];
     public Dictionary<string,string> NamedArts { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string,V12MetaArtPage> ArtPages { get; set; } = new(StringComparer.Ordinal);
+    // Unnamed witnesses survive the 20-recap window. Older version-12 files omit this optional map.
+    public Dictionary<string,V12MetaArtPage> ArtSources { get; set; } = new(StringComparer.Ordinal);
     public string? PreparedArt { get; set; }
     public SwordSchool? LastStarter { get; set; }
     public List<V12MetaRecap> History { get; set; } = [];

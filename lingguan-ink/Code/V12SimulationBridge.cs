@@ -20,6 +20,7 @@ public sealed partial class CombatSimulation
     private Vector2 _v12Pointer;
     private bool _v12RecallHeld;
     private InputFrame _v12BufferedInput, _v12RenderEdges;
+    private Vector2? _v12BossFallPosition;
     private int _v12DeathProcDepth;
     private readonly System.Collections.Generic.List<Vector2> _rejoinScratch = new();
     private float _v12DeferredXp;
@@ -30,6 +31,7 @@ public sealed partial class CombatSimulation
         V12Enabled = true;
         V12Clock = clock;
         _v12DeferredXp = 0;
+        _v12BossFallPosition = null;
         AutoSlash = false;
         ClearJourney();
         World.Rng = new Random(seed);
@@ -244,7 +246,9 @@ public sealed partial class CombatSimulation
             RecallHeld = next.RecallHeld,
             DashPressed = prior.DashPressed || next.DashPressed,
             FlyingPressed = prior.FlyingPressed || next.FlyingPressed,
-            UltPressed = prior.UltPressed || next.UltPressed
+            UltPressed = prior.UltPressed || next.UltPressed,
+            SwordCommands = V12PlayerInput.Append(prior.SwordCommands,next.SwordCommands),
+            SwordRecallHeldSeconds = next.SwordRecallHeldSeconds
         };
     }
 
@@ -254,6 +258,7 @@ public sealed partial class CombatSimulation
         if (clock == null || clock.Phase != V12Phase.Fighting) return;
         if (World.GameOver)
         {
+            _v12BossFallPosition = null;
             if (clock.Settle(false)) V12Transition?.Invoke(clock.Phase);
             return;
         }
@@ -262,6 +267,10 @@ public sealed partial class CombatSimulation
         {
             if (!clock.Settle(true)) return;
             World.Victory = true;
+            World.EmitAudio("ult");
+            AddCallout((_v12BossFallPosition ?? World.Hero.Pos) + Vector2.Up*64,
+                "镇关妖将伏诛 · 破关！", new Color(1f,0.88f,0.42f),1.6f);
+            _v12BossFallPosition=null;
         }
         else if (!clock.FinishWave()) return;
         V12ClearInput();

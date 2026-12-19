@@ -12,6 +12,7 @@ public partial class InkGame
         string path = Path.Combine(Path.GetTempPath(), "lingguan-v12-entry-" + Guid.NewGuid().ToString("N"));
         try
         {
+            V12CheckInputTimeline();
             InitV12Entry(path);
             await V12NextProcessFrame();
             Need(_v12Home.Active && _v12Store!.Profile.Runs == 0, "normal entry is clean courtyard");
@@ -45,10 +46,13 @@ public partial class InkGame
             V12PushKey(Key.Tab);
             await V12NextProcessFrame();
             Need(!r.Growth.Paused && r.Growth.Pending == 0, "reward controls denied during battle");
+            float swordIntent = Sim.World.Hero.Intent;
+            long priorAction = Sim.V12Swords.LastActionId;
+            V12PushKey(Key.Q); // At this edge no sword has left the hand.
             V12PushKey(Key.J);
             await V12NextProcessFrame();
-            await V12NextProcessFrame();
-            Need(Sim.V12Swords.LastActionId > 0, "normal J dispatched real flight");
+            Need(Sim.V12Swords.LastActionId == priorAction+1 && Sim.World.Hero.Intent == swordIntent,
+                "same-frame Q before J must not spend or leapfrog the fire command");
             // Use the live scene's separate candidate store, but never fabricate a victory or payout.
             // Before the first safe point a restart restores the same seed and selected school.
             var checkpoint = _v12Store.Active!;
@@ -70,9 +74,12 @@ public partial class InkGame
                 active.Step(1d/60, V12Replay.Act(active,i));
             Need(active.Clock.CanSave, "normal entry did not earn its first break");
             await V12NextProcessFrame();
-            V12PushKey(Key.G);
+            if (_v12GrowthHud.FindChild("OpenRewards",true,false) is not Button reward)
+                throw new InvalidOperationException("R8 reward button not found");
+            reward.GrabFocus();
+            V12PushKey(Key.Enter);
             await V12NextProcessFrame();
-            Need(active.Growth.Paused && !_v12Note.IsVisibleInTree(), "rest note competes with the open rewards view");
+            Need(active.Growth.Paused && !_v12Note.IsVisibleInTree(), "focused Enter did not open rewards without progressing safety or hiding the duplicate note");
             V12PushKey(Key.Escape);
             await V12NextProcessFrame();
             Need(!active.Growth.Paused && _v12Note.IsVisibleInTree(), "rest note did not return after closing the panel");
@@ -90,10 +97,32 @@ public partial class InkGame
             V12PushKey(Key.Escape);
             Need(ReferenceEquals(active,_v12) && _v12!.Clock.RestTicks==savedClock, "return did not restore original break");
             GD.Print("V12 REST TRIAL PASS | earned wave → isolated practice → same live rest clock and ticket");
+            GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
             V12PushKey(Key.Enter);
-            for (int i = 0; i < 60 * 120 && active.Clock.Phase == V12Phase.Fighting; i++)
-                active.Step(1d/60, default);
-            Need(active.Clock.Phase == V12Phase.Defeat, "normal resume with no commands did not reproduce defeat");
+            Need(active.Clock.Phase==V12Phase.Fighting,"unclaimed Enter did not start next wave");
+            using (var terminalLock=File.Open(_v12Store!.SavePath+".lock",FileMode.OpenOrCreate,System.IO.FileAccess.ReadWrite,FileShare.None))
+            {
+                for (int i=0; i<60*120&&active.Clock.Phase==V12Phase.Fighting;i++) active.Step(1d/60,default);
+                Need(active.Clock.Phase==V12Phase.Defeat && active.Error.Length>0,"terminal conflict fixture failed to see transient lock");
+                await V12NextProcessFrame();
+            }
+            var competing=V12Run.Resume(new CombatSimulation(),new V12MetaStore(path));
+            Need(competing.Save(),"could not advance authentic competing safe-point revision");
+            V12PushKey(Key.R);
+            await V12NextProcessFrame();
+            Need(active.HasSaveConflict && GetViewport().GuiGetFocusOwner() is Button reload &&
+                reload.Text=="重载最近安全点","settlement retry did not replace stale failure with a reachable reload");
+            V12PushKey(Key.R);
+            await V12NextProcessFrame();
+            var latest=_v12 ?? throw new InvalidOperationException("conflicting settlement did not reload");
+            Need(latest.Clock.CanSave && latest.Clock.CompletedWaves==1 && _v12Store.Profile is {Materials:6,Cultivation:4},
+                "terminal recovery did not return to exact durable checkpoint");
+            GD.Print("V12 TERMINAL RECOVERY PASS | temporary lock → stale revision → active reload, no duplicate payout");
+            GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+            V12PushKey(Key.Enter);
+            for (int i = 0; i < 60 * 120 && latest.Clock.Phase == V12Phase.Fighting; i++)
+                latest.Step(1d/60, default);
+            Need(latest.Clock.Phase == V12Phase.Defeat, "normal resume with no commands did not reproduce defeat");
             await V12NextProcessFrame();
             bool found = false;
             foreach (Node child in _v12MenuBody.GetChildren())
@@ -118,6 +147,36 @@ public partial class InkGame
             GetTree().Quit(1);
         }
         finally { if (Directory.Exists(path)) Directory.Delete(path, true); }
+    }
+
+    private static void V12CheckInputTimeline()
+    {
+        var p=new V12PlayerInput();
+        const ulong start=1_000_000;
+        p.Observe(V12InputKey.K,true,start,true,Vector2.Right,default);
+        // Number of physics steps or stalled rendering is irrelevant: only elapsed
+        // monotonic input time rounds a recall into a full recall.
+        for(int i=0;i<8;i++) Need(p.Take(start,true).Length==0,"fixed catch-up manufactured input time");
+        Need(p.Take(start+250_000,true).Length==0,"250ms was early full recall");
+        p.Observe(V12InputKey.K,false,start+250_000,true,default,default,acceptPress:false);
+        var shortRecall=p.Take(start+400_000,true);
+        Need(shortRecall is [{Slot:ActionSlot.Heavy,RecallAll:false}],"release with modifier left a ghost full recall");
+        p.Observe(V12InputKey.K,true,start+500_000,true,Vector2.Right,default,acceptPress:false);
+        Need(!p.RecallHeld && p.Take(start+900_000,true).Length==0,"modified press was accepted");
+        p.Observe(V12InputKey.K,false,start+900_000,true,default,default);
+        p.Observe(V12InputKey.K,true,start+1_000_000,true,Vector2.Right,default);
+        p.Observe(V12InputKey.Q,true,start+1_320_000,true,Vector2.Up,default);
+        var intent=p.Take(start+1_320_000,true);
+        Need(intent is [{Slot:ActionSlot.Heavy,RecallAll:true},{Slot:ActionSlot.Ultimate}],
+            "true long recall did not precede later Q");
+        p.Observe(V12InputKey.K,false,start+1_330_000,true,default,default);
+        Need(p.Take(start+1_330_000,true).Length==0,"long release counted twice");
+        p.Observe(V12InputKey.J,true,start+1_400_000,true,Vector2.Right,default);
+        p.Boundary(V12InputKey.J);
+        p.Observe(V12InputKey.Space,true,start+1_401_000,true,Vector2.Right,Vector2.Up);
+        Need(!p.FireHeld && p.Take(start+1_401_000,true) is [{Slot:ActionSlot.Dash,Move:var move}] &&
+            move==Vector2.Up,"a pre-existing J blocked a fresh Space or lost its direction");
+        GD.Print("V12 INPUT TIMELINE PASS | 250/320ms, modifier, chronological recall and per-key boundary");
     }
 
     private async Task V12NextProcessFrame()

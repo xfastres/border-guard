@@ -261,8 +261,62 @@ internal static class V12SwordChecks
         s.World.LowVfx=true;
         Must(pinned==s.V12GetSwordFeedback(),"low FX altered the command hint or eligibility");
     }
+    private static void OrderedAndContour()
+    {
+        var target=new Vector2(240,0);
+        var fire=new V12SwordCommand(ActionSlot.Light,target);
+        var burst=new V12SwordCommand(ActionSlot.Ultimate,new Vector2(330,29));
+        var first=Field();
+        Beat(first,new(target,Commands:[burst,fire],RecallHeldSeconds:0));
+        Must(first.World.Hero.Intent==42 && first.V12Swords.LastActionId==1,"ordered Q before J spent without a blade");
+        var second=Field();
+        Beat(second,new(target,Commands:[fire,burst],RecallHeldSeconds:0));
+        Must(second.World.Hero.Intent==6 && second.V12Swords.LastActionId==2,"ordered J before Q did not accept legal burst");
+        var held=Field(2);
+        Beat(held,new(target,FireHeld:true,Commands:[fire],RecallHeldSeconds:0));
+        Wait(held,15,new(target,FireHeld:true,Commands:[],RecallHeldSeconds:0));
+        Must(held.V12Swords.Ready==0 && held.V12Swords.LastActionId==2,"new real held input did not repeat before empty");
+        Beat(held,new(target,FireHeld:true,Commands:[new(ActionSlot.Heavy,target,RecallAll:true)],RecallHeldSeconds:0));
+        Wait(held,85,new(target,FireHeld:true,Commands:[],RecallHeldSeconds:0));
+        Must(held.V12Swords.Ready==2 && held.V12Swords.LastActionId==3,"refill rearmed the same depressed button");
+
+        foreach(bool low in new[]{false,true})
+        {
+            var s=new CombatSimulation();
+            var run=V12Run.BeginPractice(s,97,SwordSchool.ReturnEdge);
+            s.World.Enemies.Clear();
+            s.World.LowVfx=low;
+            s.World.Hero.CritChance=0;
+            Vector2 origin=s.World.Hero.Pos;
+            var inside=Foe(s,1,origin+Vector2.FromAngle(.64f)*79);
+            var outside=Foe(s,2,origin+Vector2.FromAngle(.64f)*91);
+            var wide=Foe(s,3,origin+Vector2.FromAngle(1.12f)*79);
+            Vector2 aim=origin+Vector2.Right*359;
+            run.Step(1d/60,new InputFrame{AimWorld=aim,LightPressed=true});
+            for(int i=0;i<35;i++)run.Step(1d/60,default);
+            run.Step(1d/60,new InputFrame{AimWorld=aim,HeavyPressed=true});
+            for(int i=0;i<49 && s.V12Swords.Catches==0;i++)run.Step(1d/60,default);
+            var h=s.World.Hero;
+            var arc=h.ActiveSwing ?? throw new InvalidOperationException("V12 ordered: missing catch arc");
+            var drawn=InkVfxRenderer.SwordCatchContour(arc);
+            Must(s.V12Swords.Catches==1&&inside.Hp==968&&outside.Hp==1000&&wide.Hp==1000,"off-axis catch perimeter changed");
+            Must(arc.IsSwordCatch&&arc.SwingSign==h.LastSwingSign&&drawn.Radius==86f&&
+                Math.Abs((drawn.To-drawn.From)-2.18f)<.001f,"catch draw/pose disagrees with paid radius and fan");
+            float prior=ActorPoses.Hero(h,SwordSchool.ReturnEdge).Blade;
+            for(int i=0;i<18;i++)
+            {
+                run.Step(1d/60,default);
+                float next=ActorPoses.Hero(h,SwordSchool.ReturnEdge).Blade;
+                Must(Math.Abs(Mathf.AngleDifference(prior,next))<.95f,"catch recovery blade jumps back across its arc");
+                prior=next;
+            }
+        }
+        GD.Print("V12 ORDERED SWORD/CATCH PASS | Q/J order, held magazine, same contour and continuous catch in both FX modes");
+    }
+
     public static string Run()
     {
+        OrderedAndContour();
         SwordFeedbackMatchesState();PinUsesFirstBodyEntry();DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
         Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);
         Must(straight.rear==0&&cross.rear>0,"same recall paid same targets after lateral footwork");

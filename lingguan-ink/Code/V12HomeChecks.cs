@@ -51,6 +51,17 @@ internal static class V12HomeChecks
                 WalkPoint(new(670,layer.Walker.Feet.Y));WalkPoint(new(670,endpoint.Y));WalkPoint(endpoint);
                 Check(layer.TryUseNear()&&layer.OpenSite==key,"near "+key);
             }
+            // Two stores are browsing the same file. The action belongs to a rendered quote,
+            // not to the new price the second store's write would otherwise substitute.
+            Visit("forge");
+            var other=new V12MetaStore(folder);var beforeRepair=other.Profile.Materials;
+            Check(other.BuildFacility("forge"),"fixture second courtyard repairs");
+            Press("修复");
+            Check(meta.HasQuoteConflict&&meta.Profile.Facilities["forge"]==1&&
+                meta.Profile.Materials==beforeRepair-2,"stale repair does not also purchase the upgrade");
+            Check(Scan<Button>(layer).Any(b=>b.IsVisibleInTree()&&b.Text.StartsWith("扩建铸剑炉")&&b.Text.Contains("6 材料"))&&
+                Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.Contains("重新确认")),"same facility reveals its latest price");
+            Press("归庭");
             foreach(string key in new[]{"forge","pool","library","dao","retreat","arena"})
             {
                 Visit(key);
@@ -123,7 +134,32 @@ internal static class V12HomeChecks
             var loaded=new V12MetaStore(folder);
             Check(loaded.Profile.CoreName=="断桥"&&loaded.Profile.Support==SwordSchool.Thunder&&
                 loaded.Profile.CultivationRealm==1&&loaded.Profile.SwordRealm==1&&loaded.Profile.Runs==1,"real reload, no pretend run");
-            GD.Print("V12 HOME PASS · 6 facilities / 7 walk-up anchors / build, forge, support, research, study, trial failure and success, dual breakthrough, gate, restart and resume guard (isolated synthetic profile)");
+
+            var replicas=Path.Combine(folder,"replicas");Directory.CreateDirectory(replicas);
+            var broken=new V12MetaStore(replicas);
+            byte[] healthy=File.ReadAllBytes(loaded.SavePath);
+            File.WriteAllBytes(broken.SavePath+".bak",healthy);
+            File.WriteAllText(broken.SavePath,"invalid primary");
+            Check(broken.Reload()&&V12HomeLayer.NoticeFor(broken)==V12HomeStorageNotice.RecoveredBackup,"valid writable mirror is labeled as backup recovery");
+            layer.Enter(broken);
+            Check(Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.Contains("已从备份恢复")),"backup recovery is visible at home");
+            File.WriteAllText(broken.SavePath+".bak","invalid backup");
+            Check(!broken.Reload()&&V12HomeLayer.NoticeFor(broken)==V12HomeStorageNotice.Unreadable,"both invalid replicas are not a new account");
+            layer.Enter(broken);Visit("gate");
+            int rechecks=0;
+            layer.RecheckStorageRequested+=()=>{rechecks++;broken.Reload();layer.Enter(broken);};
+            Check(!Scan<Button>(layer).Any(b=>b.IsVisibleInTree()&&b.Text.StartsWith("下山")),"unreadable archives have no depart action");
+            Press("重新检查");
+            Check(rechecks==1&&!broken.Readable&&File.ReadAllText(broken.SavePath)=="invalid primary"&&
+                File.ReadAllText(broken.SavePath+".bak")=="invalid backup","real recheck preserves unreadable replicas");
+            File.WriteAllBytes(broken.SavePath+".bak",healthy);
+            using(var oversized=File.OpenWrite(broken.SavePath))oversized.SetLength(2*1024*1024+1);
+            Check(broken.Reload()&&broken.WriteProtected&&V12HomeLayer.NoticeFor(broken)==V12HomeStorageNotice.ReadOnly,
+                "valid readonly profile is still inspectable");
+            layer.Enter(broken);Visit("arena");
+            Check(!Scan<Button>(layer).Any(b=>b.IsVisibleInTree()&&b.Text=="入场试剑")&&
+                Scan<Label>(layer).Any(l=>l.IsVisibleInTree()&&l.Text.Contains("只读")),"read-only arena cannot start a sealed trial");
+            GD.Print("V12 HOME PASS · 6 facilities / 7 walk-up anchors / quote refresh, dual breakthrough, trial, gate, replay and archive recovery (isolated synthetic profile)");
         }
         finally
         {

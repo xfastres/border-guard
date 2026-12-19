@@ -74,12 +74,22 @@ public sealed partial class CombatSimulation
         return null; // Swords still returning; never fake a reload.
     }
 
+    private bool V12ProcAvailable(long serial) =>
+        serial>=0 && serial<long.MaxValue &&
+        (_buildNewest<0 || serial>_buildNewest-_buildPaid.Length) &&
+        _buildPaid[(int)(serial%_buildPaid.Length)]!=serial+1;
+
+    private void V12RecordProc(long serial)
+    {
+        _buildPaid[(int)(serial%_buildPaid.Length)]=serial+1;
+        _buildNewest=Math.Max(_buildNewest,serial);
+    }
+
     private bool V12SpendProc(long serial)
     {
-        if(serial<0 || serial==long.MaxValue || (_buildNewest>=0 && serial<=_buildNewest-_buildPaid.Length)) return false;
-        int i=(int)(serial%_buildPaid.Length);
-        if(_buildPaid[i]==serial+1) return false;
-        _buildPaid[i]=serial+1; _buildNewest=Math.Max(_buildNewest,serial); return true;
+        if(!V12ProcAvailable(serial)) return false;
+        V12RecordProc(serial);
+        return true;
     }
 
     // Dash has semantic contact with the ground at takeoff, not a phantom enemy in a cone.
@@ -115,7 +125,7 @@ public sealed partial class CombatSimulation
         if(!m.CardsActive || World.GameOver || World.Victory || World.ManualOpen || slot==ActionSlot.Dash ||
             (uint)slot>=InkCards.SlotCount) return;
         var cards=m.EquippedCards(slot);
-        if(cards.Count==0 || !V12SpendProc(actionId)) return;
+        if(cards.Count==0 || !V12ProcAvailable(actionId)) return;
         EnemyState? current=paidEnemy;
         Vector2 point=contact;
         // A physical contact can pass its element to the next nearby command for a brief
@@ -123,7 +133,7 @@ public sealed partial class CombatSimulation
         SwordSchool? last = _buildLastSchool.HasValue && World.ElapsedTime>=_buildLastTime &&
             World.ElapsedTime-_buildLastTime<=1.2f && _buildLastPoint.DistanceSquaredTo(contact)<=190f*190f
             ? _buildLastSchool : null;
-        bool pactPaid=false;
+        bool pactPaid=false, procPaid=false;
         foreach(int id in cards)
         {
             int verse=id%3; var school=InkCards.School(id);
@@ -148,6 +158,10 @@ public sealed partial class CombatSimulation
                 if(next.Hp>=before) continue;
                 current=next;
             }
+            // A base sword hit may have killed the target with no reachable recipient.
+            // Spend the shared command budget only after a real strike or ward, not on
+            // that empty contact; a later blade can pay it, but never twice.
+            if(!procPaid) { V12RecordProc(actionId); procPaid=true; }
             V12PayPact(m,ref pactPaid);
             if (last is { } previousSchool && previousSchool!=school)
                 V12Link(previousSchool,school,origin,point,current,automatic,power);

@@ -27,6 +27,9 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     private bool _compactHeader;
     private Button _departButton=null!;
     private PanelContainer _panel=null!;
+    private ScrollContainer _scroll=null!;
+    private Label _siteTitle=null!;
+    private Button _closeSite=null!;
     private VBoxContainer _items=null!;
     private V12HomeSite? _site, _hintedSite;
     private bool _resume, _busy, _hasHint, _restoreFlashHint;
@@ -60,8 +63,16 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         _prompt=LabelOf("",19,Paper,true);_prompt.HorizontalAlignment=HorizontalAlignment.Center;bottom.AddChild(_prompt);
         _flash=LabelOf("",15,Jade,true);_flash.HorizontalAlignment=HorizontalAlignment.Center;bottom.AddChild(_flash);
         _panel=Box(new("1a292f"),new("b19869"),16);_panel.Name="SiteDialog";_panel.ZIndex=1001;_screen.AddChild(_panel);
-        var scroll=new ScrollContainer{Name="Details",HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};_panel.AddChild(scroll);
-        _items=new VBoxContainer{SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};_items.AddThemeConstantOverride("separation",8);scroll.AddChild(_items);
+        var pane=new VBoxContainer();pane.AddThemeConstantOverride("separation",8);_panel.AddChild(pane);
+        var header=new HBoxContainer();pane.AddChild(header);
+        _siteTitle=LabelOf("",28,Gold);_siteTitle.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;header.AddChild(_siteTitle);
+        _closeSite=ButtonOf("归庭　Esc",ClosePanel);_closeSite.Name="CloseSite";header.AddChild(_closeSite);
+        _scroll=new ScrollContainer{Name="Details",HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled,
+            FollowFocus=true,FocusMode=Control.FocusModeEnum.None,SizeFlagsVertical=Control.SizeFlags.ExpandFill};
+        pane.AddChild(_scroll);
+        _scroll.GetVScrollBar().FocusMode=Control.FocusModeEnum.None;
+        _items=new VBoxContainer{SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};_items.AddThemeConstantOverride("separation",8);_scroll.AddChild(_items);
+        _dialogMsg=LabelOf("",16,Gold,true);_dialogMsg.Visible=false;pane.AddChild(_dialogMsg);
         _panel.Hide();Visible=false;SetProcess(false);SetProcessInput(false);
     }
     private static PanelContainer Box(Color fill,Color rim,int pad)
@@ -108,12 +119,14 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         Vector2 sz=new(Mathf.Min(570,v.X-36),Mathf.Min(530,v.Y-75)); _panel.Size=sz; _panel.Position=(v-sz)*.5f;
         _last=new Rect2(Vector2.Zero,v);
     }
-    internal void Enter(V12MetaStore meta,bool resumeAvailable=false)
+    internal void Enter(V12MetaStore meta,bool resumeAvailable=false)=>Enter(meta,resumeAvailable,NoticeFor(meta));
+    internal void Enter(V12MetaStore meta,bool resumeAvailable,V12HomeStorageNotice notice)
     {
-        _store=meta; _resume=resumeAvailable; _busy=false; Active=true;Visible=true;
+        _store=meta;_storageNotice=notice;_resume=resumeAvailable;_busy=false;Active=true;Visible=true;
         SetProcess(true);SetProcessInput(true);_site=null;_panel.Hide();Walker=new();
         _departButton.Disabled=false;
-        _departButton.Text=_resume?(RestartFirstTide?"R　重回首潮":"R　续上次安全点"):meta.Profile.LastStarter.HasValue?"R　沿用再战":"R　下山选式";
+        ShowDepartureAction();
+        _departButton.FocusMode=Control.FocusModeEnum.All;
         _flashSecs=0;_restoreFlashHint=true;
         RefreshProfile();LayoutNow();_avatar.UpdatePose(Walker,1f/60);UpdateHint();
     }
@@ -122,6 +135,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     internal void ReturnFromTrial(V12MetaTrial trial)
     {
         if(_store==null)return;
+        if(StorageBlocked){Tell("存档不可写，演武未保存试印。");return;}
         bool ok=_store.RecordTrial(trial);
         var cultivation=_store.GetBreakthroughStatus(false);
         var sword=_store.GetBreakthroughStatus(true);
@@ -140,8 +154,13 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     {
         if(_store==null)return;
         var p=_store.Profile;
-        _headline.Text=$"修仙 {p.CultivationRealm} 境　·　剑道 {p.SwordRealm} 境　｜　材料 {p.Materials}　·　感悟 {p.Insight}";
-        foreach(var n in _marks.Values){int level=n.Site.Key=="gate"?1:p.Facilities.GetValueOrDefault(n.Site.Key);if(n.Rank!=level){n.Rank=level;n.QueueRedraw();}}
+        _headline.Text=_storageNotice==V12HomeStorageNotice.Unreadable?"未读取存档　·　不显示进度":
+            $"修仙 {p.CultivationRealm} 境　·　剑道 {p.SwordRealm} 境　｜　材料 {p.Materials}　·　感悟 {p.Insight}";
+        foreach(var n in _marks.Values)
+        {
+            int rank=n.Site.Key=="gate"?1:_storageNotice==V12HomeStorageNotice.Unreadable?0:p.Facilities.GetValueOrDefault(n.Site.Key);
+            if(n.Rank!=rank){n.Rank=rank;n.QueueRedraw();}
+        }
     }
     private void UpdateHint()
     {
@@ -156,7 +175,7 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         }
         if(_restoreFlashHint && _flashSecs<=0)
         {
-            _flash.Text=_resume
+            _flash.Text=_storageNotice!=V12HomeStorageNotice.Normal?StorageCopy():_resume
                 ? (RestartFirstTide?"首潮尚未完成；沿用上次种子和剑式，从首潮重开。":"已留存波末安全点；山门与快速出发将续上次历练。")
                 : "WASD 移动　·　F 交互　·　Esc 收起　·　R 不进设施即可再战";
             _restoreFlashHint=false;
@@ -169,7 +188,10 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         mark.Near=value;mark.QueueRedraw();
     }
     private void Tell(string text)
-    {_flashSecs=5;_restoreFlashHint=true;_flash.Text=text;if(_site!=null && GodotObject.IsInstanceValid(_dialogMsg))_dialogMsg.Text=text;}
+    {
+        _flashSecs=5;_restoreFlashHint=true;_flash.Text=text;
+        if(_site!=null){_dialogMsg.Text=text;_dialogMsg.Visible=!string.IsNullOrEmpty(text);}
+    }
     public override void _Process(double delta)
     {
         if(!Active)return;
@@ -200,13 +222,19 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     internal bool TryUseNear()
     {
         if(!Active||_busy||_site!=null||_store==null||Walker.Near() is not {} s)return false;
-        Walker.Stop();_site=s; _departButton.Disabled=true;RenderSite();_panel.Show();
+        Walker.Stop();_site=s;_departButton.Disabled=true;_departButton.FocusMode=Control.FocusModeEnum.None;
+        _panel.Show();RenderSite();
         return true;
     }
-    private void ClosePanel(){_site=null;_panel.Hide();_departButton.Disabled=false;_screen.GetViewport().GuiReleaseFocus();}
+    private void ClosePanel()
+    {
+        _site=null;_screen.GetViewport().GuiReleaseFocus();_panel.Hide();
+        _departButton.Disabled=false;_departButton.FocusMode=Control.FocusModeEnum.All;
+    }
     private void RequestDeparture(bool quick)
     {
         if(!Active||_busy)return;
+        if(StorageBlocked){RequestStorageRecheck();return;}
         if(_resume){if(ResumeRequested==null){Tell("当前无法接回安全点，未开始新局。");return;}_busy=true;ResumeRequested.Invoke();}
         else{if(DepartRequested==null){Tell("尚未接通山门，未开始新局。");return;}_busy=true;DepartRequested.Invoke(quick && _store?.Profile.LastStarter!=null);}
         // Coordinator may reject a restore after a validation/IO error and leave us in the court.
@@ -214,11 +242,12 @@ internal sealed partial class V12HomeLayer : CanvasLayer
     }
     private void RequestTrial()
     {
-        if(_busy||_store==null)return;
+        if(_busy||_store==null||StorageBlocked)return;
         if(TrialRequested==null){Tell("演武场尚未接通，未生成试印。");return;}
         _busy=true;TrialRequested.Invoke();if(Active)_busy=false;
     }
-    private Button AddButton(string text,Action act){var b=ButtonOf(text,act);_items.AddChild(b);return b;}
+    private Button AddButton(string text,Action act,string? focusId=null)
+    {var b=ButtonOf(text,act);if(focusId!=null)b.Name=focusId;_items.AddChild(b);return b;}
     private void AddCopy(string text,Color? c=null)=>_items.AddChild(LabelOf(text,17,c??Paper,true));
     private LineEdit NameField(string seed,string hint)
     {
@@ -231,39 +260,84 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         var n=new OptionButton(); n.AddThemeFontOverride("font",InkUiTheme.BodyFont());n.AddThemeFontSizeOverride("font_size",17);n.GetPopup().AddThemeFontOverride("font",InkUiTheme.BodyFont());
         foreach(var nm in names)n.AddItem(nm); if(names.Length>0)n.Select(Math.Clamp(pick,0,names.Length-1));_items.AddChild(n);return n;
     }
-    private void Apply(Func<bool> run,string success)
+    private void Apply(Func<bool> run,string success,int? supportSelection=null)
     {
-        if(!Active || _busy || _site==null || _store==null)return;
+        if(!Active || _busy || _site==null || _store==null || StorageBlocked)return;
         bool ok=run(); string msg=ok?success:_store.LastError;
-        if(ok){RefreshProfile();RenderSite();}
+        bool conflict=!ok&&_store.HasQuoteConflict;
+        var after=NoticeFor(_store);
+        if(ok || conflict || after is V12HomeStorageNotice.Unreadable or V12HomeStorageNotice.ReadOnly or
+            V12HomeStorageNotice.RecoveredBackupReadOnly)
+        {
+            _storageNotice=after;_resume=_store.Active!=null;
+            ShowDepartureAction();RefreshProfile();
+            RenderSite(rememberScroll:true,supportSelection:conflict?supportSelection:null);
+        }
         Tell(msg);
     }
-    private void RenderSite()
+    private int _siteLayout;
+    private void RenderSite(bool rememberScroll=false,int? supportSelection=null)
+    {
+        string? previousFocus=rememberScroll?_screen.GetViewport().GuiGetFocusOwner()?.Name.ToString():null;
+        int previousScroll=rememberScroll?_scroll.ScrollVertical:0;
+        _scroll.ScrollVertical=previousScroll;
+        _dialogMsg.Text="";_dialogMsg.Hide();
+        FillSite(supportSelection);
+        var tab=SetSiteTabOrder();
+        int layout=++_siteLayout;
+        var focus=previousFocus==null?_closeSite:tab.FirstOrDefault(c=>c.Name.ToString()==previousFocus)??_closeSite;
+        focus.GrabFocus();
+        Callable.From(()=>{
+            if(!Active || _site==null || _siteLayout!=layout || !GodotObject.IsInstanceValid(focus) ||
+                _screen.GetViewport().GuiGetFocusOwner()!=focus)return;
+            _scroll.ScrollVertical=previousScroll;
+            if(_scroll.IsAncestorOf(focus))_scroll.EnsureControlVisible(focus);
+        }).CallDeferred();
+    }
+
+    private List<Control> SetSiteTabOrder()
+    {
+        // Prevent Tab from reaching the courtyard, while preserving native LineEdit/option editing.
+        var tab=new List<Control>{_closeSite};
+        foreach(var child in _items.GetChildren())
+            if(child is Control {FocusMode:Control.FocusModeEnum.All} c && c is not BaseButton {Disabled:true})tab.Add(c);
+        for(int i=0;i<tab.Count;i++)
+        {
+            tab[i].FocusNext=tab[i].GetPathTo(tab[(i+1)%tab.Count]);
+            tab[i].FocusPrevious=tab[i].GetPathTo(tab[(i+tab.Count-1)%tab.Count]);
+        }
+        return tab;
+    }
+    private void FillSite(int? supportSelection)
     {
         if(_store==null||_site==null)return;
         foreach(var c in _items.GetChildren()){_items.RemoveChild(c);c.QueueFree();}
         var s=_site;var p=_store.Profile;int rank=p.Facilities.GetValueOrDefault(s.Key);
-        var header=new HBoxContainer();_items.AddChild(header);
-        var title=LabelOf(s.Title,28,Gold);title.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;header.AddChild(title);header.AddChild(ButtonOf("归庭　Esc",ClosePanel));
+        _siteTitle.Text=s.Title;
         AddCopy(s.Use,Jade);
-        _dialogMsg=LabelOf("",16,Gold,true);
+        if(_storageNotice!=V12HomeStorageNotice.Normal)AddCopy(StorageCopy(),Gold);
+        if(StorageBlocked)
+        {
+            AddButton("重新检查存档",RequestStorageRecheck,"RecheckStorage");return;
+        }
         if(s.Key=="gate")
         {
             AddCopy(_resume
                 ? (RestartFirstTide?"上次首潮没有完成。沿用原剑式和种子，从首潮重新迎战。":"有一局停在已完成波次的安全点。续行保留当时剑谱、已展示选项和进度，不会重抽。")
                 : "下山后重新选择起手。研究、本命剑与庭院留下；本局临时剑谱不会直接带入。");
             AddButton(_resume?(RestartFirstTide?"重回首潮":"续上次安全点"):"下山　重新选式",()=>RequestDeparture(false));
-            if(!_resume && p.LastStarter.HasValue) AddButton("沿用上次配置　快速再战",()=>RequestDeparture(true));_items.AddChild(_dialogMsg);return;
+            if(!_resume && p.LastStarter.HasValue) AddButton("沿用上次配置　快速再战",()=>RequestDeparture(true));return;
         }
         if(_resume)
         {
             AddCopy(RestartFirstTide?"还有一局停在首潮。先从首潮续行，结算后才能建设、修行或试剑。":"此身尚在历练中。已完成波次的安全点仍保留；请先续行。战败或胜利归来后可以建设、修行或试剑。");
-            AddButton(RestartFirstTide?"重回首潮":"续上次安全点",()=>RequestDeparture(false));_items.AddChild(_dialogMsg);return;
+            AddButton(RestartFirstTide?"重回首潮":"续上次安全点",()=>RequestDeparture(false));return;
         }
         int cost=_store.BuildCost(s.Key);
+        long quote=_store.QuoteGeneration;
         AddCopy($"建筑　{(rank==0?"遗址":rank==1?"已修复":"已扩建")}　｜　材料 {p.Materials}"+(cost>0?$"　·　{(rank==0?"修复":"扩建")}需要 {cost}":""));
-        if(rank<V12MetaStore.FacilityMax)AddButton(rank==0?$"修复{s.Title}　{cost} 材料":$"扩建{s.Title}　{cost} 材料",()=>Apply(()=>_store.BuildFacility(s.Key),$"{s.Title}已建成，庭院外观已改变。"));
-        if(rank==0){AddCopy("完成妖潮可得材料。修复后才能使用这座设施。");_items.AddChild(_dialogMsg);return;}
+        if(rank<V12MetaStore.FacilityMax)AddButton(rank==0?$"修复{s.Title}　{cost} 材料":$"扩建{s.Title}　{cost} 材料",()=>Apply(()=>_store.BuildFacility(s.Key,quote),$"{s.Title}已建成，庭院外观已改变。"),"BuildSite");
+        if(rank==0){AddCopy("完成妖潮可得材料。修复后才能使用这座设施。");return;}
 
         var ids=p.Discoveries.Order(StringComparer.Ordinal).ToArray();
         switch(s.Key)
@@ -279,10 +353,19 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                 var inscription=List(SchoolNames,p.Inscription.HasValue?(int)p.Inscription.Value:0);
                 AddButton("铸入所选铭刻",()=>Apply(()=>_store.Forge(sword.Text,(SwordSchool)inscription.Selected),"本命铭刻已保存。"));break;
             case "pool":
-                AddCopy("核心剑不换，辅剑提供有限的出关偏好；配好的局内剑谱不会继承。");
+                AddCopy("三派辅剑目前效果相同：过第二潮后多唤醒一把剑。更换不带回上局剑谱。");
                 AddCopy("现有辅剑："+(p.Support is {} support?SchoolNames[(int)support]:"未装配")+"　｜　剑藏："+(p.Vault.Length==0?"无":string.Join("、",p.Vault.Select(v=>SchoolNames[(int)v])))+"。换已藏辅剑免费。");
-                var choice=List(SchoolNames,p.Support.HasValue?(int)p.Support.Value:0);
-                AddButton("将所选辅剑入匣",()=>Apply(()=>_store.EquipSupport((SwordSchool)choice.Selected),"下次出关的辅剑已换。"));break;
+                var choice=List(SchoolNames,supportSelection??(p.Support.HasValue?(int)p.Support.Value:0));
+                var prices=SchoolNames.Select((_,i)=>_store.SupportCost((SwordSchool)i)).ToArray();
+                var equip=AddButton("",()=>Apply(()=>_store.EquipSupport((SwordSchool)choice.Selected,quote),"下次出关的辅剑已换。",choice.Selected),"EquipSupport");
+                void UpdateEquip(int i)
+                {
+                    equip.Text="将所选辅剑入匣"+(prices[i]>0?$"　{prices[i]} 材料":"　免费");
+                    equip.Disabled=p.Support==(SwordSchool)i;
+                }
+                // Options and their dependent action may gain/lose eligibility on selection.
+                choice.ItemSelected+=i=>{UpdateEquip((int)i);SetSiteTabOrder();};
+                UpdateEquip(choice.Selected);break;
             case "library":
                 AddCopy($"藏谱 {p.NamedArts.Count} 卷　·　历练 {p.Runs} 次 / 通关 {p.Wins} 次。命名留存的是发现，不是上局战力。");
                 if(ids.Length>0)
@@ -292,7 +375,10 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                     void SelectPage(int index)
                     {
                         var id=ids[index];
-                        source.Text=p.ArtPages.TryGetValue(id,out var page)?$"实证出处　种子 {page.Seed?.ToString()??"未记录"}　·　当局剑谱：{page.Build}":"首次题名会从已结束的实战记录中抄录出处和当时剑谱。";
+                        var page=_store.GetArtSource(id);
+                        source.Text=page==null?"旧履历未记录当时剑谱；可以题名，不会补造出处。":
+                            page.Exact?$"实证出处　种子 {page.Seed?.ToString()??"未记录"}　·　发现时剑谱：{page.Build}":
+                            $"旧履历摘要　种子 {page.Seed?.ToString()??"未记录"}　·　结算时剑谱（非发现时）：{page.Build}";
                     }
                     scroll.ItemSelected+=i=>SelectPage((int)i);SelectPage(scroll.Selected);
                     var name=NameField("","为选中的实战剑法题名");
@@ -303,13 +389,12 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                 AddButton("入场试剑",RequestTrial);break;
             case "retreat":
                 AddCopy($"持有试印：{p.TrialSeal}/1。试印只会按所选突破路线消耗。",Jade);
-                AddRetreatTrack(false);
-                AddRetreatTrack(true);
+                AddRetreatTrack(false,quote);
+                AddRetreatTrack(true,quote);
                 AddCopy($"下次出发 · 妖潮阶位 {p.RegionTier}。同一片灵关，修仙突破后可以挑战更强的妖潮。");
                 var tiers=Enumerable.Range(0,Math.Clamp(1+p.CultivationRealm,1,8)).ToArray();
                 var region=List(tiers.Select(i=>i==0?"初阶 · 重访旧域":$"第 {i} 阶 · 进阶妖潮").ToArray(),p.RegionTier);
                 AddButton("确认挑战阶位",()=>Apply(()=>_store.SetRegion(tiers[region.Selected]),"下次历练的妖潮阶位已保存。"));break;
         }
-        _items.AddChild(_dialogMsg);
     }
 }

@@ -24,6 +24,8 @@ public readonly struct InputFrame
     public Vector2? BurstAim { get; init; }
     public Vector2? DashMove { get; init; }
     public float RecallHeldDuringHitstop { get; init; }
+    public IReadOnlyList<V12SwordCommand>? SwordCommands { get; init; }
+    public float? SwordRecallHeldSeconds { get; init; }
 }
 
 public sealed partial class CombatSimulation
@@ -86,6 +88,8 @@ public sealed partial class CombatSimulation
     private Vector2 _aimLight, _aimHeavy, _aimFlying, _aimUlt, _aimDash;
     private Vector2 _bufLight, _bufHeavy, _bufFlying, _bufUlt;
     private bool _levelLight;
+    private IReadOnlyList<V12SwordCommand>? _v12FrameCommands;
+    private float? _v12ClientRecallAge;
     public int SampledEdges { get; private set; }
     public int ConsumedEdges { get; private set; }
     public int LostEdges { get; private set; }
@@ -228,6 +232,8 @@ public sealed partial class CombatSimulation
     {
         if (recordLoss) LostEdges += PendingEdges;
         _v12RenderEdges = default;
+        _v12FrameCommands = null;
+        _v12ClientRecallAge = null;
         _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
         _dashLocked = false;
         _levelLight = false;
@@ -307,6 +313,8 @@ public sealed partial class CombatSimulation
         {
             _v12Pointer = input.AimWorld ?? (World.Hero.Pos + input.AimDir * 300f);
             _v12RecallHeld = input.RecallHeld;
+            _v12FrameCommands = V12PlayerInput.Append(_v12FrameCommands,input.SwordCommands);
+            _v12ClientRecallAge = input.SwordRecallHeldSeconds;
             // Preserve the first aim per command until a fixed step consumes the edge.
             _v12RenderEdges = _v12RenderEdges with
             {
@@ -363,9 +371,12 @@ public sealed partial class CombatSimulation
             SteerAim = _v12RenderEdges.SteerAim,
             DashAim = _v12RenderEdges.DashAim,
             DashMove = _v12RenderEdges.DashMove,
-            BurstAim = _v12RenderEdges.BurstAim
+            BurstAim = _v12RenderEdges.BurstAim,
+            SwordCommands = _v12FrameCommands,
+            SwordRecallHeldSeconds = _v12ClientRecallAge
         };
         _v12RenderEdges = default;
+        _v12FrameCommands = null;
         _edgeLight = _edgeHeavy = _edgeDash = _edgeFlying = _edgeUlt = false;
         return frame;
     }
@@ -376,7 +387,9 @@ public sealed partial class CombatSimulation
         AimDir = _levelAim,
         LightHeld = _levelLight,
         AimWorld = V12Enabled ? _v12Pointer : null,
-        RecallHeld = V12Enabled && _v12RecallHeld
+        RecallHeld = V12Enabled && _v12RecallHeld,
+        SwordCommands = _v12FrameCommands == null ? null : Array.Empty<V12SwordCommand>(),
+        SwordRecallHeldSeconds = _v12ClientRecallAge
     };
 
     private void StepFixed(float rawDt, InputFrame input)
@@ -1486,8 +1499,12 @@ public sealed partial class CombatSimulation
             if (!World.GameOver && !V12Enabled) World.Victory = true;
             World.HitstopTimer = 0.14f;
             AddDirectionalShake(Vector2.Down, 0.9f);
-            World.EmitAudio("ult");
-            AddCallout(e.Pos + new Vector2(0, -64), "镇关妖将伏诛 · 破关！", new Color(1f, 0.88f, 0.42f), 1.6f);
+            if (V12Enabled) _v12BossFallPosition = e.Pos;
+            else
+            {
+                World.EmitAudio("ult");
+                AddCallout(e.Pos + new Vector2(0, -64), "镇关妖将伏诛 · 破关！", new Color(1f, 0.88f, 0.42f), 1.6f);
+            }
         }
         else if (e.Kind == EnemyKind.Brute)
         {
@@ -2398,7 +2415,7 @@ public sealed partial class CombatSimulation
         if (h.Hp <= 0f)
         {
             World.GameOver = true;
-            AddCallout(h.Pos + new Vector2(0, -60), "剑断身陨 · 按 R 重战", new Color(1f, 0.35f, 0.35f), 1.4f);
+            AddCallout(h.Pos + new Vector2(0, -60), V12Enabled ? "剑断身陨 · 结算后归府" : "剑断身陨 · 按 R 重战", new Color(1f, 0.35f, 0.35f), 1.4f);
         }
     }
 

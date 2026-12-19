@@ -15,7 +15,8 @@ public sealed partial class CombatSimulation
     public Action<ActionSlot,Vector2,bool,long>? V12SwordAccepted { get; set; }
     public Action<long,ActionSlot,EnemyState,Vector2,bool>? V12SwordPaid { get; set; }
     public Func<ActionSlot,bool>? V12SwordWantsAnchor { get; set; }
-    private const float FullRecall=.28f, Cadence=.135f, ManualPriority=.45f, BladeRadius=10;
+    internal const ulong V12FullRecallMicros=280_000;
+    private const float FullRecall=V12FullRecallMicros/1_000_000f, Cadence=.135f, ManualPriority=.45f, BladeRadius=10;
     private float _v12NextFire, _v12SteerLock, _v12RecallAge, _v12ManualLease, _v12BurstLock;
     private bool _v12FireArmed, _v12RecallArmed, _v12ContactSound, _v12FeedbackFireHeld;
     private Vector2 _v12RecallPoint, _v12TapPoint;
@@ -47,28 +48,52 @@ public sealed partial class CombatSimulation
         _v12BurstLock=Math.Max(0,_v12BurstLock-dt);
         _v12ManualLease=Math.Max(0,_v12ManualLease-dt);
         _v12TapWindow=Math.Max(0,_v12TapWindow-dt);
-        bool manual=_v12TapWindow>0 || input.FirePressed||input.FireHeld||input.RecallPressed||input.RecallHeld||
-            input.SteerPressed||input.DashPressed||input.BurstPressed||_v12RecallArmed;
+        bool ordered=input.Commands is not null || input.RecallHeldSeconds.HasValue;
+        bool manual=_v12TapWindow>0 || V12SwordHasManualPriority(input) || (!ordered && _v12RecallArmed);
         if (manual) _v12ManualLease=ManualPriority;
-        // A new press can arm one continuous attack. No held level alone may arm this latch:
-        // a close-panel mouse click, returning blade, or newly unlocked capacity cannot fire.
+        if (ordered)
+        {
+            bool hasFire=false;
+            if (!input.FireHeld) { _v12FireArmed=false; V12Swords.FireLatched=false; }
+            _v12RecallArmed=false;
+            _v12RecallAge=0;
+            float age=input.RecallHeldSeconds.GetValueOrDefault();
+            V12Swords.LongRecallProgress=input.RecallHeld && float.IsFinite(age)
+                ? Math.Clamp(age/FullRecall,0f,1f) : 0f;
+            if (input.Commands is { } commands)
+                for(int i=0;i<commands.Count && !World.Victory && !World.GameOver;i++)
+                {
+                    var command=commands[i];
+                    if (command.Slot==ActionSlot.Light)
+                    {
+                        hasFire=true;
+                        V12SwordArmFire(command.Aim);
+                        V12SwordTryFire(input);
+                    }
+                    else
+                    {
+                        V12SwordApply(command.Slot,command.Aim,command.Move,false,command.RecallAll);
+                        if (command.Slot==ActionSlot.Heavy) V12Swords.LongRecallProgress=0;
+                    }
+                }
+            // A held repeat cannot overtake a newly delivered manual edge.
+            if (!hasFire && !World.Victory && !World.GameOver) V12SwordTryFire(input);
+        }
+        else V12SwordTickLegacyManual(dt,input);
+        if(!manual && _v12ManualLease<=0 && auto is {} request)
+            V12SwordApply(request.Slot,request.Target,Vector2.Zero,true,request.All);
+        foreach(var blade in V12Swords.Blades)
+            if (!World.GameOver && !World.Victory) V12SwordAdvance(blade,dt);
+    }
+    private static bool V12SwordHasManualPriority(V12SwordInput x) => x.Commands is not null || x.RecallHeldSeconds.HasValue
+        ? x.FireHeld||x.RecallHeld||x.Commands is { Count: > 0 }
+        : x.FirePressed||x.FireHeld||x.RecallPressed||x.RecallHeld||x.SteerPressed||x.DashPressed||x.BurstPressed;
+
+    private void V12SwordTickLegacyManual(float dt,V12SwordInput input)
+    {
         if (!input.FireHeld && !input.FirePressed) { _v12FireArmed=false; V12Swords.FireLatched=false; }
-        if (input.FirePressed)
-        {
-            _v12FireArmed=true; V12Swords.FireLatched=V12Swords.Ready==0;
-            // Buffer only if an owned sword is already ready. Sending an empty command must never
-            // lend itself to the next replenishment. The cursor is sampled on the actual press.
-            _v12TapWindow=V12Swords.Ready>0 ? .16f : 0; _v12TapPoint=input.FireAim??input.AimWorld;
-        }
-        if ((_v12TapWindow>0 || _v12FireArmed && input.FireHeld) && !V12Swords.FireLatched)
-        {
-            if (V12Swords.Ready==0) { V12Swords.FireLatched=true; _v12TapWindow=0; }
-            else if (V12SwordApply(ActionSlot.Light,_v12TapWindow>0 ? _v12TapPoint : input.AimWorld,input.Move,false,false))
-            {
-                _v12TapWindow=0;
-                if(V12Swords.Ready==0) V12Swords.FireLatched=true;
-            }
-        }
+        if (input.FirePressed) V12SwordArmFire(input.FireAim??input.AimWorld);
+        V12SwordTryFire(input);
         if (input.RecallPressed) { _v12RecallArmed=true; _v12RecallAge=0; _v12RecallPoint=input.RecallAim??input.AimWorld; }
         if (_v12RecallArmed)
         {
@@ -87,10 +112,21 @@ public sealed partial class CombatSimulation
         if(input.SteerPressed) V12SwordApply(ActionSlot.Flying,input.SteerAim??input.AimWorld,input.Move,false,false);
         if(input.DashPressed) V12SwordApply(ActionSlot.Dash,input.DashAim??input.AimWorld,input.DashMove??input.Move,false,false);
         if(input.BurstPressed) V12SwordApply(ActionSlot.Ultimate,input.BurstAim??input.AimWorld,input.Move,false,false);
-        if(!manual && _v12ManualLease<=0 && auto is {} request)
-            V12SwordApply(request.Slot,request.Target,Vector2.Zero,true,request.All);
-        foreach(var blade in V12Swords.Blades)
-            if (!World.GameOver && !World.Victory) V12SwordAdvance(blade,dt);
+    }
+
+    private void V12SwordArmFire(Vector2 aim)
+    {
+        _v12FireArmed=true; V12Swords.FireLatched=V12Swords.Ready==0;
+        _v12TapWindow=V12Swords.Ready>0 ? .16f : 0;
+        _v12TapPoint=aim;
+    }
+
+    private void V12SwordTryFire(V12SwordInput input)
+    {
+        if ((_v12TapWindow<=0 && !(_v12FireArmed && input.FireHeld)) || V12Swords.FireLatched) return;
+        if (V12Swords.Ready==0) { V12Swords.FireLatched=true; _v12TapWindow=0; }
+        else if (V12SwordApply(ActionSlot.Light,_v12TapWindow>0 ? _v12TapPoint : input.AimWorld,input.Move,false,false))
+        { _v12TapWindow=0; if(V12Swords.Ready==0) V12Swords.FireLatched=true; }
     }
     private Vector2 V12SwordAim(Vector2 target)
     {
@@ -258,18 +294,22 @@ public sealed partial class CombatSimulation
     {
         var h=World.Hero; var face=-b.Dir; if(face.LengthSquared()<.001f) face=h.AimDir;
         // The hand catches on the approached side. The catch arc and its damage use the same geometry.
-        float radius=86f*Math.Clamp(h.RangeMult,.7f,1.8f);
-        const float span=2.18f;
-        World.Slashes.Add(new SlashArcVfx{Pos=h.Pos,CenterAngle=face.Angle(),ArcSpan=span,Radius=radius,
-            School=SwordSchool.ReturnEdge,Thickness=13,Duration=.14f,SwingSign=h.LastSwingSign});
-        V12SwordPose(.14f,0,face); World.Hero.ActiveSwing=World.Slashes[^1];
+        const float timing=.14f;
+        V12SwordPose(timing,0,face);
+        var arc=new SlashArcVfx {Pos=h.Pos,CenterAngle=face.Angle(),ArcSpan=2.18f,
+            Radius=86f*Math.Clamp(h.RangeMult,.7f,1.8f),School=SwordSchool.ReturnEdge,Thickness=13,
+            Duration=timing,SwingSign=h.LastSwingSign,IsSwordCatch=true};
+        World.Slashes.Add(arc);
+        h.ActiveSwing=arc;
+        float radiusSquared=arc.Radius*arc.Radius,threshold=Mathf.Cos(arc.ArcSpan*.5f);
         if(!World.Victory && !World.GameOver)
         {
             foreach(var e in World.Enemies)
             {
                 if(e.Dead || e.Hp<=0) continue;
-                var delta=e.Pos-h.Pos;
-                if(delta.LengthSquared()<=radius*radius && (delta.LengthSquared()<.01f || face.Dot(delta.Normalized())>=Mathf.Cos(span*.5f)))
+                var delta=e.Pos-arc.Pos;
+                float distanceSquared=delta.LengthSquared();
+                if(distanceSquared<=radiusSquared && (distanceSquared<.01f || face.Dot(delta.Normalized())>=threshold))
                     V12SwordContact(b,e,e.Pos,32f,face);
                 if(World.Victory||World.GameOver) break;
             }

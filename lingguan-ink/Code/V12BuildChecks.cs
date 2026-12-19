@@ -17,6 +17,127 @@ public static class V12BuildChecks
     private static EnemyState Mob(int id, float x, float hp = 240)
         => new() { Id = id, Kind = EnemyKind.Wisp, Pos = new Vector2(x, 0), Hp = hp, MaxHp = 240, Radius = 14 };
 
+    private static V12Run PhysicalRun(bool low)
+    {
+        var run=V12Run.BeginPractice(new(),97,SwordSchool.ReturnEdge);
+        var w=run.Sim.World;
+        w.Enemies.Clear(); w.Hero.Pos=Vector2.Zero; w.Hero.CritChance=0;
+        w.LowVfx=low;
+        return run;
+    }
+
+    private static string CheckOrderedCrossSlot()
+    {
+        static (string hint,int first,int second,float damage) Cast(bool reverse, bool low)
+        {
+            var r=PhysicalRun(low);var sim=r.Sim;var w=sim.World;
+            V12BuildBook.Acquire(w.Manual,3);V12BuildBook.Acquire(w.Manual,4);
+            var e=Mob(1,98,10000);e.MaxHp=e.Hp;w.Enemies.Add(e);
+            if(reverse)
+            {
+                sim.V12Swords.SetCapacity(2);
+                var p=new Vector2(180,0);
+                sim.V12Swords.Blades[0].Leg(V12BladePhase.Hover,p,p,ActionSlot.Light,false,0);
+            }
+            int first=0;
+            for(int i=0;i<40;i++)
+            {
+                w.ElapsedTime=1+i/60f;
+                var command=i==(reverse?15:0)? new V12SwordInput(new(180,0),FirePressed:true)
+                    :i==(reverse?0:15)? new V12SwordInput(new(50,0),SteerPressed:true):default;
+                sim.V12SwordTick(1f/60,command);
+                if(i==14)first=r.Facts.ChainHits;
+            }
+            Assert(r.Facts.PaidHits==2 && sim.Meter.Damage[(int)HitSource.Light]==42f &&
+                sim.Meter.Damage[(int)HitSource.Flying]==45f,"cross-page fixture has two genuine inputs and contacts");
+            return(V12BuildBook.Preview(w.Manual,4).Link,first,r.Facts.ChainHits-first,e.MaxHp-e.Hp);
+        }
+        var first=Cast(false,false);
+        var reverse=Cast(true,false);
+        Assert(first.first==1 && first.second==0 && Math.Abs(first.damage-159.02f)<.03f &&
+            reverse.first==0 && reverse.second==2 && Math.Abs(reverse.damage-170.04f)<.03f,
+            "measured ordered cross-page combat payoff changed");
+        Assert(first==Cast(false,true) && reverse==Cast(true,true),"low FX does not change ordered links");
+        Assert(first.hint.Contains("御剑 → 发剑") && !first.hint.Contains("发剑 → 御剑") &&
+            first.hint.Contains("追霆") && first.hint.Contains("折影"),
+            "preview advertised the wrong predecessor; not the first foreign card but the last live damage element: "+first.hint);
+        return $"order {first.damage:F2}/{reverse.damage:F2}, follow-ups {first.second}/{reverse.second}";
+    }
+
+    private static string CheckUnpaidContact()
+    {
+        static (int contacts,float echo,float a,float b) Sweep(bool low,bool firstAlive)
+        {
+            var r=PhysicalRun(low);var sim=r.Sim;var w=sim.World;
+            var first=Mob(1,85,firstAlive?240:1);
+            var next=Mob(2,302);var last=Mob(3,540);
+            w.Enemies.AddRange([first,next,last]);
+            sim.V12SwordTick(1f/60,new(new(610,0),FirePressed:true));
+            for(int i=0;i<35;i++)sim.V12SwordTick(1f/60,new());
+            return(r.Facts.PaidHits,sim.Meter.Damage[(int)HitSource.Echo],next.Hp,last.Hp);
+        }
+        var dead=Sweep(false,false);
+        var live=Sweep(false,true);
+        Assert(dead.contacts==3 && live.contacts==3 && live.echo==19 && live.a==198 && live.b==198,
+            "a genuinely paid opening contact must still use one proc for the entire command");
+        Assert(dead==Sweep(true,false) && live==Sweep(true,true),"low FX does not change late socket payment");
+        Assert(dead.echo==19 && dead.a==179 && dead.b==198,
+            $"lethal first contact without a reachable card target must leave the one proc for the next hit (echo/B/C {dead.echo}/{dead.a}/{dead.b})");
+        return $"lethal opener: one {dead.echo:F0} echo on second of {dead.contacts} contacts";
+    }
+
+    private static string CheckBloodPact()
+    {
+        var r=PhysicalRun(false);var s=r.Sim;var w=s.World;var m=w.Manual;
+        foreach(int id in new[]{0,0,1,2,1,12}) Assert(V12BuildBook.Acquire(m,id),"blood pact earned after evolution");
+        w.Hero.Hp=5;
+        var e=Mob(2,110,10000);w.Enemies.Add(e);
+        // Use the real V12 driver, not an artificial HP cost or cast.
+        for(int i=0;i<140;i++)r.Step(1d/60,default);
+        Assert(s.BuildAutoReady && s.Meter.AutoDamage[(int)HitSource.Echo]>0 && w.Hero.Hp==1,
+            "blood pact is paid by hands-free runtime down to one HP");
+        string hint=V12BuildBook.Preview(m,12).Action;
+        Assert(hint.Contains("自动") && hint.Contains("1"),"blood pact must warn about automation and the HP floor: "+hint);
+        return "no-input blood pact reaches 1 HP and warns before purchase";
+    }
+
+    private static string CheckPhysicalBoundaries()
+    {
+        static (int links,int contacts) Link(int gap)
+        {
+            var r=PhysicalRun(false);var s=r.Sim;var w=s.World;var m=w.Manual;
+            V12BuildBook.Acquire(m,3);V12BuildBook.Acquire(m,4);
+            w.Enemies.Add(Mob(1,50));
+            w.ElapsedTime=0;
+            s.V12SwordTick(1f/60,new(new(140,0),FirePressed:true));
+            for(int i=0;i<14;i++)s.V12SwordTick(1f/60,new());
+            int before=r.Facts.ChainHits;
+            // Same contacts, with just the duration changed across the boundary.
+            w.ElapsedTime=gap/60f;
+            w.Enemies.Clear();w.Enemies.Add(Mob(2,125));
+            m.MoveCard(3,null);m.MoveCard(4,null);m.MoveCard(0,ActionSlot.Flying);
+            s.V12SwordTick(1f/60,new(new(95,0),SteerPressed:true));
+            for(int i=0;i<15;i++)s.V12SwordTick(1f/60,new());
+            return(r.Facts.ChainHits-before,r.Facts.PaidHits);
+        }
+        static (int contacts,float main,float extra) Burst(int count,bool low)
+        {
+            var r=PhysicalRun(low);var s=r.Sim;var w=s.World;var m=w.Manual;
+            V12BuildBook.Acquire(m,3);m.MoveCard(3,ActionSlot.Ultimate);
+            w.Enemies.Add(Mob(1,150,10000));w.Hero.Intent=69;
+            s.V12Swords.SetCapacity(count);
+            var p=new Vector2(75,0);
+            foreach(var blade in s.V12Swords.Blades)blade.Leg(V12BladePhase.Hover,p,p,ActionSlot.Light,false,0);
+            s.V12SwordTick(1f/60,new(new(210,0),BurstPressed:true));
+            for(int i=0;i<24;i++)s.V12SwordTick(1f/60,new());
+            return(r.Facts.PaidHits,s.Meter.Damage[(int)HitSource.Ult],s.Meter.Damage[(int)HitSource.Chain]);
+        }
+        Assert(Link(72)==(1,2) && Link(73)==(0,2),"1.2-second cross-page edge is inclusive, next beat is not");
+        Assert(Burst(1,false)==(1,115f,34f) && Burst(4,false)==(4,460f,34f) &&
+            Burst(4,true)==(4,460f,34f),"one or four real blades share exactly one paid socket per burst");
+        return "72/73 beats 1/0 links, Q1/Q4 base 115/460 with one 34 socket each";
+    }
+
     public static string Run()
     {
         foreach (var school in Enum.GetValues<SwordSchool>())
@@ -189,6 +310,7 @@ public static class V12BuildChecks
         var crossSlot=V12BuildBook.Preview(reserveBook,7);
         Assert(crossSlot.Link.Contains("1.2 秒") && !crossSlot.Link.Contains("同槽"),
             "cross-slot preview is conditional on recent nearby real sword hits");
-        return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical";
+        string r8=string.Join("; ",CheckOrderedCrossSlot(),CheckUnpaidContact(),CheckBloodPact(),CheckPhysicalBoundaries());
+        return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical; {r8}";
     }
 }

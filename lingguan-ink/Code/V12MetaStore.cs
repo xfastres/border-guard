@@ -19,6 +19,8 @@ public sealed partial class V12MetaStore
     private Func<V12MetaCheckpoint,bool>? validateCheckpoint;
     private V12MetaArchive data=new();
     public V12MetaProfile Profile => data.Profile;
+    public long QuoteGeneration => data.Generation;
+    public bool HasQuoteConflict { get; private set; }
     public V12MetaCheckpoint? Active => data.Active;
     public string LastError { get; private set; }="";
     public string LastWarning { get; private set; }="";
@@ -40,6 +42,7 @@ public sealed partial class V12MetaStore
     /// </summary>
     public bool Reload(Func<V12MetaCheckpoint,bool>? validate = null)
     {
+        HasQuoteConflict=false;
         if(validate!=null)validateCheckpoint=validate;
         try { data=Read(); LastError=""; return Readable=true; }
         catch(Exception ex) when(StorageFault(ex)) { Readable=false; return Reject("不能读取候选存档："+ex.Message); }
@@ -135,8 +138,9 @@ public sealed partial class V12MetaStore
     }
 
     // Lock covers reading the latest edition and atomic renaming, never the gameplay loop.
-    private bool Edit(Func<V12MetaArchive,bool> change)
+    private bool Edit(Func<V12MetaArchive,bool> change,long? expectedGeneration=null)
     {
+        HasQuoteConflict=false;
         string? tmp=null;
         try {
             Directory.CreateDirectory(directory);
@@ -144,6 +148,13 @@ public sealed partial class V12MetaStore
             var current=Read();
             // Never expose a partly mutated, uncommitted state on failure.
             data=current; Readable=true; LastError="";
+            // The click refers to the price/target actually shown in that window.
+            // A stale quote refreshes the view but consumes nothing and never auto-retries.
+            if(expectedGeneration.HasValue && expectedGeneration.Value!=current.Generation)
+            {
+                HasQuoteConflict=true;
+                return Reject("洞府已在另一处更新；本次未扣除资源，请核对新报价后重新确认。");
+            }
             // A valid sibling may be used to inspect or continue from safety. No transaction may
             // replace bytes whose meaning could not be verified, even if the other copy was valid.
             if(WriteProtected)return Reject(LastWarning);
@@ -198,8 +209,11 @@ public sealed partial class V12MetaStore
            !Ids(p.Discoveries,512)||!Ids(p.LearnedVerses,512)||!Ids(p.Studied,512) ||
            p.Studied.Except(p.Discoveries).Any() || p.NamedArts==null || p.NamedArts.Count>128 ||
            p.NamedArts.Any(x=>!p.Discoveries.Contains(x.Key) || !Token(x.Value,24)) ||
-           p.ArtPages==null || p.ArtPages.Count!=p.NamedArts.Count ||
-           p.ArtPages.Any(x=>!p.NamedArts.ContainsKey(x.Key)||x.Value==null||x.Value.SourceRun==Guid.Empty||x.Value.Rule!=x.Key||!BoundText(x.Value.Build,4096)) ||
+           p.ArtPages==null || p.ArtPages.Count>p.NamedArts.Count ||
+           p.ArtPages.Any(x=>!p.NamedArts.ContainsKey(x.Key)||!ValidArtPage(x.Key,x.Value)) ||
+           p.ArtSources==null || p.ArtSources.Count>MaxArtSources ||
+           p.ArtSources.Values.Count(x=>x?.Exact==true)>MaxExactArtSources ||
+           p.ArtSources.Any(x=>!p.Discoveries.Contains(x.Key)||!ValidArtPage(x.Key,x.Value)||string.IsNullOrWhiteSpace(x.Value.Build)) ||
            (p.PreparedArt!=null && !p.NamedArts.ContainsKey(p.PreparedArt)) ||
            p.History==null || p.History.Count>20 || p.History.Count>p.Runs ||
            p.History.Any(h=>h==null || h.Id==Guid.Empty || (h.Starter.HasValue && !Enum.IsDefined(h.Starter.Value)) || h.Waves is <0 or >256 ||
@@ -226,7 +240,8 @@ public sealed partial class V12MetaStore
         id=ok?proposed:Guid.Empty;return ok;
     }
 
-    public bool SaveSafe(Guid id,int completedWave,int expectedRevision,string stateJson,V12MetaEvidence facts)
+    public bool SaveSafe(Guid id,int completedWave,int expectedRevision,string stateJson,V12MetaEvidence facts,
+        IReadOnlyDictionary<string,string>? discoveryBuilds=null)
     {
         return Edit(a=>{
             var w=a.Active;
@@ -240,8 +255,9 @@ public sealed partial class V12MetaStore
                 bank=bank.Plus(credit);
                 a.Profile.BankedWaves=checked(a.Profile.BankedWaves+1);
             }
-            var newThisWave=Discover(facts).Except(a.Profile.Discoveries,StringComparer.Ordinal).ToArray();
+            var newThisWave=QualifiedDiscoveries(facts).Except(a.Profile.Discoveries,StringComparer.Ordinal).ToArray();
             MergeEvidence(a.Profile,w.Facts,facts);
+            RetainExactSources(a.Profile,w,facts,discoveryBuilds);
             a.Active=w with{BankedGain=bank,NewDiscoveries=Union(w.NewDiscoveries,newThisWave),Wave=completedWave,Revision=checked(w.Revision+1),StateJson=stateJson,Facts=facts};
             return true;
         });
@@ -249,7 +265,7 @@ public sealed partial class V12MetaStore
 
     private static string[] Union(IEnumerable<string> a,IEnumerable<string> b) =>
         a.Concat(b).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-    private static IEnumerable<string> Discover(V12MetaEvidence f)
+    internal static IEnumerable<string> QualifiedDiscoveries(V12MetaEvidence f)
     {
         if(f.ReturnHits>=3)yield return "return-thread";
         if(f.SteerHits>=2)yield return "steer-weave";
@@ -261,14 +277,14 @@ public sealed partial class V12MetaStore
     {
         p.CoreHits=checked(p.CoreHits+now.PaidHits-old.PaidHits);
         p.CoreKills=checked(p.CoreKills+now.PaidSwordKills-old.PaidSwordKills);
-        var discoveries=Union(p.Discoveries,Discover(now));
+        var discoveries=Union(p.Discoveries,QualifiedDiscoveries(now));
         p.Insight=checked(p.Insight+discoveries.Length-p.Discoveries.Length);
         p.Discoveries=discoveries;
         p.LearnedVerses=Union(p.LearnedVerses,now.Learned);
     }
 
     public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution,
-        int? expectedRevision=null,int? completedWaves=null)
+        int? expectedRevision=null,int? completedWaves=null,IReadOnlyDictionary<string,string>? discoveryBuilds=null)
     {
         int observedRevision=expectedRevision??Active?.Revision??-1;
         return Edit(a=>{
@@ -280,8 +296,9 @@ public sealed partial class V12MetaStore
                 return Reject("缺少真实结算依据");
             var p=a.Profile;
             // A discovery banked at wave-end is not "new again" on the recap.
-            var newAtFinish=Discover(facts).Except(p.Discoveries,StringComparer.Ordinal).Distinct().ToArray();
+            var newAtFinish=QualifiedDiscoveries(facts).Except(p.Discoveries,StringComparer.Ordinal).ToArray();
             MergeEvidence(p,w.Facts,facts);
+            RetainExactSources(p,w,facts,discoveryBuilds);
             var bank=w.BankedGain??PriorWaveGain(w.Wave);
             if(won) {
                 p.Wins=checked(p.Wins+1);
@@ -291,7 +308,11 @@ public sealed partial class V12MetaStore
             p.Runs=checked(p.Runs+1);
             p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,completedWaves??w.Wave,facts,buildSummary,pendingEvolution,
                 Union(w.NewDiscoveries,newAtFinish),DateTimeOffset.UtcNow){RetainedGain=bank});
-            if(p.History.Count>20)p.History.RemoveAt(20);
+            if(p.History.Count>20)
+            {
+                RetainEvictedSummary(p,p.History[20]);
+                p.History.RemoveAt(20);
+            }
             a.Active=null; return true;
         });
     }

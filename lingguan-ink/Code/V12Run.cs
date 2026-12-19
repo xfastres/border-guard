@@ -27,6 +27,8 @@ internal sealed class V12Run
     private double _restFraction;
     private readonly HashSet<string> _learned = new(StringComparer.Ordinal);
     private readonly HashSet<string> _rules = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _seenWitnesses = new(StringComparer.Ordinal);
+    private readonly Dictionary<string,string> _witnessBuilds = new(StringComparer.Ordinal);
     internal V12SessionClock Clock { get; }
     internal V12GrowthRun Growth { get; }
     internal CombatSimulation Sim { get; }
@@ -104,6 +106,7 @@ internal sealed class V12Run
             _hits = evidence.PaidHits; _returns = evidence.ReturnHits; _steers = evidence.SteerHits;
             _chains = evidence.ChainHits; _bosses = evidence.BossKills; _swordKills = evidence.PaidSwordKills;
             _learned.UnionWith(evidence.Learned); _rules.UnionWith(evidence.Rules);
+            _seenWitnesses.UnionWith(V12MetaStore.QualifiedDiscoveries(evidence));
         }
 
         sim.V12Configure(Clock, seed);
@@ -158,7 +161,7 @@ internal sealed class V12Run
     {
         var sim = Sim;
         bool manual = frame.LightPressed || frame.LightHeld || frame.HeavyPressed || frame.RecallHeld ||
-                      frame.FlyingPressed || frame.DashPressed || frame.UltPressed;
+                      frame.FlyingPressed || frame.DashPressed || frame.UltPressed || frame.SwordCommands is { Count: >0 };
         var rack = sim.V12Swords;
         var suggestion = sim.V12BuildSuggest(Clock.CombatTicks, manual, rack.Ready, rack.Roaming, rack.Anchored,
             sim.World.Hero.Intent >= sim.World.Hero.MaxIntent, requestedMove: frame.Move);
@@ -168,7 +171,8 @@ internal sealed class V12Run
             frame.FlyingPressed, frame.DashPressed, frame.UltPressed,
             FireAim: frame.FireAim, RecallAim: frame.RecallAim, SteerAim: frame.SteerAim,
             DashAim: frame.DashAim, BurstAim: frame.BurstAim,
-            RecallHeldDuringHitstop: frame.RecallHeldDuringHitstop, DashMove: frame.DashMove), auto);
+            RecallHeldDuringHitstop: frame.RecallHeldDuringHitstop, DashMove: frame.DashMove,
+            Commands: frame.SwordCommands, RecallHeldSeconds: frame.SwordRecallHeldSeconds), auto);
     }
 
     private void Accepted(ActionSlot slot, Vector2 aim, bool automatic, long id)
@@ -238,6 +242,7 @@ internal sealed class V12Run
         {
             Sim.V12CollectRemainingXp();
             Sim.V12CanonicalSafeMotion();
+            CaptureWitnessBuilds();
             Growth.SetSafe(true);
             Sim.V12Swords.SetCapacity(Capacity());
             var prep = _store?.Preparation();
@@ -276,7 +281,7 @@ internal sealed class V12Run
             Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied);
         // The revision belongs to this simulation, not the mutable store view. A rejected
         // write can refresh that view but can never grant ownership to this stale run.
-        bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts);
+        bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts, _witnessBuilds);
         if (ok) _saveRevision++;
         Error = ok ? "" : _store.LastError;
         if (!ok && Error.Length == 0) Error = "没有可保存的历练";
@@ -289,10 +294,25 @@ internal sealed class V12Run
         if (Clock.Phase is not (V12Phase.Victory or V12Phase.Defeat)) return false;
         ObserveBook();
         if (_store == null) { _terminalWritten = true; return true; }
+        CaptureWitnessBuilds();
         _terminalWritten = _store.FinishRun(_id, Clock.Phase == V12Phase.Victory, Facts,
-            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision, completedWaves: Clock.CompletedWaves);
+            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision, completedWaves: Clock.CompletedWaves, discoveryBuilds: _witnessBuilds);
         Error = _terminalWritten ? "" : _store.LastError;
         return _terminalWritten;
+    }
+
+    private void CaptureWitnessBuilds()
+    {
+        if (_store == null) return;
+        // Players can change their book only after the wave. Capture before opening that
+        // edit window, and never relabel a resumed older discovery with a later book.
+        string? book=null;
+        foreach (string id in V12MetaStore.QualifiedDiscoveries(Facts))
+        {
+            if (!_seenWitnesses.Add(id)) continue;
+            book ??= DescribeBook();
+            _witnessBuilds.TryAdd(id,book.Length==0?"未装剑诀":book);
+        }
     }
 
     private void ObserveBook()
