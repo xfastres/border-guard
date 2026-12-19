@@ -11,11 +11,13 @@ internal static class InkPressureChecks
     {
         foreach (SwordSchool school in Enum.GetValues<SwordSchool>())
         foreach (int seed in new[] { 20261217, 20261218 })
-        foreach (bool move in new[] { false, true })
+        foreach (string route in new[] { "idle", "orbit", "assist", "mobile", "cast" })
         {
             var sim = new CombatSimulation();
             sim.BeginGrowthRun(seed);
             if (!sim.ChooseGrowthStarter(school)) throw new InvalidOperationException("pressure starter");
+            bool move = route is "orbit" or "mobile" or "cast";
+            if (route is "assist" or "mobile") sim.Assist = sim.AutoUltimate = sim.AutoDash = true;
             var w = sim.World;
             var h = w.Hero;
             var j = sim.Journey!;
@@ -30,11 +32,30 @@ internal static class InkPressureChecks
                 }
                 // A small orbit keeps us fighting near the opening pack.
                 var direction = move ? Vector2.FromAngle(frame * .025f) : Vector2.Zero;
-                sim.Step(1.0 / 60, new InputFrame { Move = direction, AimDir = Vector2.Right });
+                Vector2 aim = Vector2.Right;
+                int near = 0;
+                float best = 520 * 520;
+                if (route == "cast")
+                {
+                    foreach (var e in w.Enemies)
+                    {
+                        if (e.Dead) continue;
+                        var offset = e.Pos - h.Pos;
+                        float d = offset.LengthSquared();
+                        if (d < 300 * 300) near++;
+                        if (d < best) { best = d; aim = offset.Normalized(); }
+                    }
+                }
+                sim.Step(1.0 / 60, new InputFrame {
+                    Move = direction, AimDir = aim,
+                    HeavyPressed = near >= 3 && h.HeavyCooldown <= 0,
+                    FlyingPressed = near >= 2 && h.FlyingCooldown <= 0,
+                    UltPressed = near >= 7 && h.Intent >= h.MaxIntent
+                });
                 if (first < 0 && sim.Meter.Taken > 0) first = j.Seconds;
                 w.AudioEvents.Clear();
             }
-            GD.Print($"INK PRESSURE {school} {seed} move={move} seconds={j.Seconds} dead={w.GameOver} first={first} taken={sim.Meter.Taken:F0} hp={h.Hp:F0} lanes={sim.JourneyLaneHits} kills={w.KillCount} level={h.Level}");
+            GD.Print($"INK PRESSURE {school} {seed} {route} seconds={j.Seconds} dead={w.GameOver} first={first} taken={sim.Meter.Taken:F0} hp={h.Hp:F0} lanes={sim.JourneyLaneHits} kills={w.KillCount} level={h.Level}");
         }
     }
 }
