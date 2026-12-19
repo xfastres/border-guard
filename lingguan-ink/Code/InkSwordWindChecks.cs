@@ -120,18 +120,33 @@ internal static class InkSwordWindChecks
     {
         Need(Natural(false) == Natural(true), "low effects changed actual paid-pair ticks");
         var tail = Room();
+        Need(InkHud.HeavySlotStatus(tail) == "就绪", "idle K mislabeled as wind");
         Light(tail, Vector2.Right, pay:true);
+        Need(InkHud.HeavySlotStatus(tail) == "就绪", "one paid J mislabeled as wind");
         Light(tail, Vector2.Right, pay:true, cooling:.10f);
         Need(tail.World.Hero.HeavyCooldown > 0f, "second J did not actually land while K was cooling");
+        Need(InkHud.HeavySlotStatus(tail).EndsWith("s", StringComparison.Ordinal), "cooling pair hid cooldown");
         SpendOnce(tail, Vector2.Left, wind:true);
+        Need(InkHud.HeavySlotStatus(tail).EndsWith("s", StringComparison.Ordinal), "spent K retained wind cue");
 
         var whiff = Room();
         Light(whiff, Vector2.Right, pay:true);
         Light(whiff, Vector2.Right, pay:true);
+        Need(InkHud.HeavySlotStatus(whiff) == "风卷", "real paid pair was not shown on K");
         Light(whiff, Vector2.Left, pay:false);
+        Need(InkHud.HeavySlotStatus(whiff) == "就绪", "whiff retained wind cue");
         SpendOnce(whiff, Vector2.Left, wind:false);
 
         var lease = Room();
+        Light(lease, Vector2.Right, pay:true);
+        Light(lease, Vector2.Right, pay:true);
+        Need(InkHud.HeavySlotStatus(lease) == "风卷", "lease fixture did not initially show wind");
+        lease.AutoHeavy = false;
+        float waitUntil = lease.World.ElapsedTime + 1f;
+        for (int i = 0; i < 125 && lease.World.ElapsedTime < waitUntil; i++) lease.Step(Dt, default);
+        Need(lease.World.ElapsedTime >= waitUntil && InkHud.HeavySlotStatus(lease) == "就绪", "unspent expiry retained wind cue");
+        // A fresh fixture keeps the existing once-only auto-ownership check independent.
+        lease = Room();
         Light(lease, Vector2.Right, pay:true);
         Light(lease, Vector2.Right, pay:true);
         lease.AutoHeavy = true;

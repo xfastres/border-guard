@@ -257,6 +257,7 @@ public partial class InkHud : CanvasLayer
 
             var sLbl = MakeLabel(i < 4 ? "回锋" : "积满释放", 14, new Color(0.75f, 0.95f, 0.95f));
             sLbl.Position = new Vector2(52, 26);
+            if (i == 1) sLbl.Name = "HeavySlotState";
             card.AddChild(sLbl);
             _slotSchoolLabels[i] = sLbl;
         }
@@ -472,6 +473,14 @@ public partial class InkHud : CanvasLayer
         BuildJournal(content);
     }
 
+    // The label reports the same charge used by the real K action, never a second resource.
+    internal static string HeavySlotStatus(CombatSimulation sim)
+    {
+        float cooldown = sim.World.Hero.HeavyCooldown;
+        if (cooldown > 0f) return $"{cooldown:F1}s";
+        return sim.SwordWindReady ? "风卷" : "就绪";
+    }
+
     public void Refresh()
     {
         if (_sim == null) return;
@@ -574,13 +583,16 @@ public partial class InkHud : CanvasLayer
                 : (ultReady ? new Color(1f, 0.84f, 0.32f) : new Color(0.50f, 0.56f, 0.68f));
             _slotAccents[i].Color = col;
             _slotCdOverlays[i].Size = new Vector2(112f, 50f * cdRatios[i]);
-            _slotSchoolLabels[i].AddThemeColorOverride("font_color", col);
+            // Keep the accent in its equipped school's color. Only the qualified K text changes.
+            _slotSchoolLabels[i].AddThemeColorOverride("font_color",
+                i == 1 && _sim.SwordWindReady ? new Color(0.94f, 0.91f, 0.78f) : col);
             _slotSchoolLabels[i].Text = i switch
             {
                 0 => w.Manual.FormatSlotSchools(ActionSlot.Light),
+                1 => HeavySlotStatus(_sim),
                 4 => ultReady ? "就绪" : $"{intentShown}%",
                 _ when cdRatios[i] <= 0f => "就绪",
-                _ => $"{(i == 1 ? h.HeavyCooldown : i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
+                _ => $"{(i == 2 ? h.DashCooldown : h.FlyingCooldown):F1}s"
             };
         }
 
