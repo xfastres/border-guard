@@ -114,9 +114,24 @@ public sealed class V12GrowthRun
         if (!CanBanish(id)) return false;
         var offer=_offer!;
         _excluded.Add(id);
-        var choices=Eligible(candidates).Where(x=>!x.Surprise && !offer.Rows.Contains(x.Id)).Select(x=>x.Id).ToList();
-        if (choices.Count==0) choices.AddRange(Reserves().Where(x=>!offer.Rows.Contains(x)));
-        int index=Array.IndexOf(offer.Rows,id); offer.Rows[index]=choices[Next(choices.Count)];
+        int index=Array.IndexOf(offer.Rows,id);
+        var choices=Eligible(candidates).Where(x=>!x.Surprise && !offer.Rows.Contains(x.Id)).ToList();
+        if(choices.Count>0)
+        {
+            // Exclusion only replaces the clicked row. The guide row stays guided;
+            // elsewhere the replacement keeps the original unbiased ordinary pool.
+            if(index==0)
+            {
+                int best=choices.Max(x=>x.Priority);
+                choices.RemoveAll(x=>x.Priority!=best);
+            }
+            offer.Rows[index]=choices[Next(choices.Count)].Id;
+        }
+        else
+        {
+            var fallback=Reserves().Where(x=>!offer.Rows.Contains(x)).ToArray();
+            offer.Rows[index]=fallback[Next(fallback.Length)];
+        }
         return true;
     }
     public bool Choose(int id,Func<int,bool> grant)

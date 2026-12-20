@@ -10,7 +10,8 @@ internal sealed record V12HeroSave(float X, float Y, float AimX, float AimY, flo
     int Level, float Xp, float Damage, float Range, float Recovery, float Speed);
 
 internal sealed record V12SafeSave(int Version, int CombatTicks, int RestTicks, float WorldSeconds,
-    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide, bool? InscriptionApplied = null, V12LanternSave? Lantern = null);
+    V12HeroSave Hero, V12BuildSnapshot Book, V12GrowthState Growth, V12TideSnapshot Tide, bool? InscriptionApplied = null, V12LanternSave? Lantern = null,
+    bool? ManualReturnProved = null, bool? ManualSteerProved = null);
 
 /// <summary>The one interactive run authority. UI and review drivers use the same transitions.</summary>
 internal sealed class V12Run
@@ -82,6 +83,8 @@ internal sealed class V12Run
                 saved.Tide.Seed != at.Seed || saved.Tide.ClearedWave != at.Wave ||
                 saved.Hero.Level != saved.Growth.LevelsGained + 1 || saved.Tide.TotalKills != at.Facts.Kills ||
                 !ValidHero(saved.Hero) || saved.Lantern?.ValidAt(saved.WorldSeconds) == false ||
+                (saved.ManualReturnProved == true && at.Facts.ReturnHits == 0) ||
+                (saved.ManualSteerProved == true && at.Facts.SteerHits == 0) ||
                 saved.Growth.VigilAccess!=(at.RunUnlocks?.VigilReward??false)) return false;
             _ = V12SessionClock.Restore(at.Wave, saved.CombatTicks, saved.RestTicks);
             var growth = V12GrowthRun.Restore(saved.Growth);
@@ -153,6 +156,9 @@ internal sealed class V12Run
         else
         {
             RestoreHero(saved.Hero);
+            // Earlier receipts counted manual and automatic contacts together. An
+            // absent tutorial flag cannot be inferred from those lifetime totals.
+            sim.V12RestoreManualProof(saved.ManualReturnProved == true,saved.ManualSteerProved == true);
             // Old checkpoints did not log this effect: do not grant a duplicate on a later safe point.
             _inscriptionApplied = saved.InscriptionApplied ?? (Clock.CompletedWaves >= 2 ||
                 store?.Profile.Facilities["forge"] >= 2);
@@ -320,7 +326,8 @@ internal sealed class V12Run
         ObserveBook();
         if (_store == null) { Sim.V12Swords.SetCapacity(Capacity()); Error = ""; return true; }
         var checkpoint = new V12SafeSave(1, Clock.CombatTicks, Clock.RestTicks, Sim.World.ElapsedTime, SaveHero(),
-            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied, Sim.V12CaptureLanternSustain());
+            Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied, Sim.V12CaptureLanternSustain(),
+            Sim.V12ManualReturnProved,Sim.V12ManualSteerProved);
         // The revision belongs to this simulation, not the mutable store view. A rejected
         // write can refresh that view but can never grant ownership to this stale run.
         bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts, _witnessBuilds, practiceBooks:_witnessBooks);

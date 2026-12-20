@@ -313,6 +313,7 @@ public static class V12BuildChecks
         if(OS.GetCmdlineUserArgs().Contains("--ink-v12-build-stress"))V12BuildMatrixChecks.Stress();
         if(OS.GetCmdlineUserArgs().Contains("--ink-v12-build-matrix"))V12BuildMatrixChecks.Run();
         string tactics=V12BuildTacticsChecks.Run();
+        V12GrowthBanishChecks.Run();
         string r8=string.Join("; ",CheckOrderedCrossSlot(),CheckUnpaidContact(),CheckBloodPact(),CheckPhysicalBoundaries());
         return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical; {r8}; {tactics}";
     }

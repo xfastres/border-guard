@@ -14,6 +14,7 @@ internal static class V12MetaR13Checks
         foreach(var school in Enum.GetValues<SwordSchool>())PaidRoute(Path.Combine(dir,"support-"+school),school);
         Supports(); Archives(Path.Combine(dir,"rehearse")); Economy(Path.Combine(dir,"economy"));
         V12MetaFinaleChecks.Run(dir);
+        V12MetaProofChecks.Run(dir);
         Godot.GD.Print("R13 META PASS | three bounded support identities, immutable exact practice inventory, receipts and next-goal copy");
     }
 

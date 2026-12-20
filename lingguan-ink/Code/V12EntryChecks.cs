@@ -18,6 +18,7 @@ public partial class InkGame
             Need(_v12Home.Active && _v12Store!.Profile.Runs == 0, "normal entry is clean courtyard");
             Need(!_ground.IsVisibleInTree() && !_actors.IsVisibleInTree() && !_danger.IsVisibleInTree(),
                 "courtyard still rendering covered combat layers");
+            await V12CheckStarterKeyboard(Path.Combine(path,"starter-keyboard"));
             Directory.CreateDirectory(path);
             using (var writeLock = File.Open(_v12Store!.SavePath + ".lock", FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, FileShare.None))
             {
@@ -207,6 +208,13 @@ public partial class InkGame
             await V12NextProcessFrame();
             Need(_v12Select && _v12MenuBody.FindChild("VoltStarter",true,false) is Button { Disabled:false },
                 "normal selector did not expose the durable unlock");
+            for(int i=0;i<3;i++)
+            {
+                V12PushKey(Key.Tab);
+                await V12NextProcessFrame();
+            }
+            Need(GetViewport().GuiGetFocusOwner()?.Name=="VoltStarter",
+                "earned fourth starter was not reachable from the keyboard");
             V12PushKey(Key.Key4);
             await V12NextProcessFrame();
             Need(_v12 is {VoltStarter:true} && Sim.World.Manual.EquippedCards(ActionSlot.Light) is [InkMetaContent.VoltCard] &&

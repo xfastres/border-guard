@@ -40,6 +40,13 @@ public sealed partial class CombatSimulation
         V12ManualReturnProved=V12ManualSteerProved=false;
         _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=_v12CatchAccentLock=0;
     }
+    // A verified safety checkpoint preserves the tutorial, not blade state or combat credit.
+    internal void V12RestoreManualProof(bool returnProved,bool steerProved)
+    {
+        V12ManualReturnProved=returnProved;
+        V12ManualSteerProved=steerProved;
+    }
+
     // A safe boundary repacks surviving blades but never reuses serials within this run.
     public void V12SwordSafePoint()
     {

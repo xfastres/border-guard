@@ -318,6 +318,7 @@ internal static class V12SwordChecks
     {
         V12SwordFootworkChecks.Run();
         V12SwordReceiptChecks.Run();
+        V12SwordCounterCueChecks.Run();
         OrderedAndContour();
         SwordFeedbackMatchesState();PinUsesFirstBodyEntry();DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
         Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);

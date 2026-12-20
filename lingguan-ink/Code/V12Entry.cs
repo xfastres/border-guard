@@ -55,6 +55,7 @@ public partial class InkGame
         _v12Note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _v12Note.Hide();
         _v12Note.HorizontalAlignment = HorizontalAlignment.Center;
+        V12CreatePracticeExit();
 
         var actions = _v12RestActions = new HBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
         actions.AddThemeConstantOverride("separation", 8);
@@ -121,6 +122,7 @@ public partial class InkGame
         if (_v12Store == null) return;
         _v12?.ClearInput();
         _v12 = null; _v12SuspendedAtRest = null; _v12Rehearsal=null;
+        V12ShowPracticeExit(null);
         _v12Select = _v12RecapShown = _v12EntryError = false;
         _v12Menu.Hide(); _v12GrowthHud.Hide(); _hud.Hide(); _v12BladeArt.Hide(); _v12BladeArt.Sim = null;
         _v12Home.Enter(_v12Store,_v12Store.Active!=null,V12HomeLayer.NoticeFor(_v12Store));
@@ -153,18 +155,21 @@ public partial class InkGame
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("下山 · 选初始剑式", 27));
         _v12MenuBody.AddChild(V12MakeLabel("只决定第一诀。其他操作开局可用，途中也能换路。", 16));
-        V12Button(_v12MenuBody, "1 · 回锋｜横移收剑，穿过整列", () => V12Start(SwordSchool.ReturnEdge)).Name="ReturnStarter";
+        var initialStarter=V12Button(_v12MenuBody, "1 · 回锋｜横移收剑，穿过整列", () => V12Start(SwordSchool.ReturnEdge));
+        initialStarter.Name="ReturnStarter";
         V12Button(_v12MenuBody, "2 · 鸣雷｜先打扎堆的敌人，让雷接着跳", () => V12Start(SwordSchool.Thunder)).Name="ThunderStarter";
         V12Button(_v12MenuBody, "3 · 燃灯｜引敌走进火区", () => V12Start(SwordSchool.Lantern)).Name="LanternStarter";
         bool volt=_v12Store.Unlocks.VoltStarter;
         var variant=V12Button(_v12MenuBody,volt?"4 · 伏雷剑式：近敌种雷":"4 · 伏雷剑式（未解锁）",
             ()=>V12Start(SwordSchool.Thunder,true));
         variant.Name="VoltStarter";variant.Disabled=!volt;
+        variant.FocusMode=volt?Control.FocusModeEnum.All:Control.FocusModeEnum.None;
         var condition=V12MakeLabel(volt?"伏雷代替引雷装入发剑，其他流派仍可修习。":InkMetaContent.UnlockHint,14);
         condition.AutowrapMode=TextServer.AutowrapMode.WordSmart;
         _v12MenuBody.AddChild(condition);
-        V12Button(_v12MenuBody, "回洞府", () => V12EnterHome());
+        V12Button(_v12MenuBody, "回洞府", () => V12EnterHome()).Name="BackToCourtyard";
         V12ShieldControls();
+        initialStarter.GrabFocus();
     }
 
     private void V12Start(SwordSchool school,bool voltStarter=false)
@@ -257,6 +262,7 @@ public partial class InkGame
             : run.Error.Length > 0 ? run.Error
             : !run.Practice && _v12Store?.WriteProtected == true ? _v12Store.LastWarning : "";
         _v12GrowthHud.Bind(run.Growth, run.Sim, () => { }, V12ShieldControls, commit:run.CommitGrowth);
+        V12ShowPracticeExit(run);
         V12ShieldControls();
     }
 
@@ -309,6 +315,8 @@ public partial class InkGame
     {
         V12ObserveAction(e);
         if (_v12Home.Active) return;
+        // Space is still a combat dash when the new exit control has keyboard focus.
+        if (V12PracticeExitConsumesSpace(e)) { GetViewport().SetInputAsHandled(); return; }
         if (V12FocusedEnter(e)) return;
         if (e is InputEventKey { Pressed: true, Echo: false } key && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed)
         {
@@ -432,6 +440,8 @@ public partial class InkGame
         {
             action=m.ButtonIndex switch { MouseButton.Left=>V12InputKey.LeftMouse, MouseButton.Right=>V12InputKey.RightMouse, _=>V12InputKey.None };
             pressed=m.Pressed;
+            // Keep tracking both physical edges but don't cast a sword on GUI mouse-down.
+            modifiers=pressed && action==V12InputKey.LeftMouse && V12PracticeExitHit(m.Position);
         }
         else return;
         if (action==0) return;
@@ -467,7 +477,7 @@ public partial class InkGame
             SwordCommands=commands, SwordRecallHeldSeconds=_v12Input.RecallSeconds(now)
         });
 
-        if (before!=run.Clock.Phase) V12ShieldControls();
+        if (before!=run.Clock.Phase) { V12ShieldControls(); V12ShowPracticeExit(run); }
 
         while (Sim.World.AudioEvents.Count > 0) _audio.Play(Sim.World.AudioEvents.Dequeue());
         _camera.GlobalPosition = Sim.World.CameraPos + Sim.World.ShakeOffset;

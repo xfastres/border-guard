@@ -82,7 +82,10 @@ public sealed partial class CombatSimulation
         c.ReadyUntil = World.ElapsedTime + CounterTrace.Opportunity;
         c.Earned++;
         World.EmitAudio("chime");
-        AddCallout(World.Hero.Pos + Vector2.Up * 72f, "看破 · 普攻反击", new Color(.81f,.99f,.88f), .72f);
+        // A perfect dodge earns the same window even with every blade out, but
+        // the V1.2 launch still needs a real sword in the rack.
+        string cue=V12Enabled && V12Swords.Ready==0 ? "看破 · 空匣，留一剑反击" : "看破 · 普攻反击";
+        AddCallout(World.Hero.Pos + Vector2.Up * 72f, cue, new Color(.81f,.99f,.88f), .72f);
         World.Callouts[^1].Duration = .32f;
     }
 
