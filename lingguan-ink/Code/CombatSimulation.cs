@@ -642,7 +642,7 @@ public sealed partial class CombatSimulation
         }
         else
         {
-            float baseSpeed = (V12Enabled ? V12WalkSpeed : 385f) * h.MoveSpeedMult;
+            float baseSpeed = (V12Enabled ? V12WalkSpeed : 385f) * h.MoveSpeedMult * (V13ProofArena?.WalkScale ?? 1f);
             // Subtle speed trim during active swing so footwork feels grounded, not skating
             if (h.AttackAnimTimer > 0.04f) baseSpeed *= 0.62f;
 
@@ -1457,7 +1457,7 @@ public sealed partial class CombatSimulation
         // Drop magnetized Spirit XP Orbs!
         int orbCount = e.Kind == EnemyKind.Boss ? 14 : (e.Kind == EnemyKind.Brute ? 5 : (e.Kind == EnemyKind.Charger ? 2 : 1));
         float orbVal = e.Kind == EnemyKind.Brute ? 4.8f : 2.6f;
-        for (int o = 0; o < orbCount; o++)
+        for (int o = 0; V13ProofArena == null && o < orbCount; o++)
         {
             if (World.XpOrbs.Count > 150)
             {
@@ -2406,6 +2406,7 @@ public sealed partial class CombatSimulation
         if (h.InvulnTimer > 0f) { EarnCounter(); return; }
 
         if (Lab && Invincible) return;
+        if (V13ProofArena?.TryBlock(hazard,push,amount)==true) return;
         World.Counter.ReadyUntil = -1;
         float actual = Mathf.Min(h.Hp, amount);
         Meter.Taken += actual;
