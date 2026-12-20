@@ -154,20 +154,16 @@ internal sealed partial class V13Minglei(V13Arena arena) : V13Form(arena)
         // One primary hit per target for this release even if several wires
         // overlap. A lone peg can burst locally; empty air cannot burst.
         LastConsumedStakes = StakeCount; LastConsumedLinks = LinkCount;
-        int paidLinks=0;foreach(var w in _wires)if(w.Charged)paidLinks++;
-        float power=LinkCount==0?26f:47f+17f*System.Math.Min(2,paidLinks);
         for (int i = A.World.Enemies.Count - 1; i >= 0; i--)
         {
             var e = A.World.Enemies[i];
             if (e.Dead) continue;
-            bool inNet = false;
-            foreach (var s in _stakes) if (InCircle(e, s.Pos, BurstRadius)) { inNet = true; break; }
-            if (!inNet)
-            {
-                float r = e.Radius + BurstWidth;
-                foreach (var w in _wires) if (w.DistanceSquared(e.Pos) <= r*r) { inNet = true; break; }
-            }
-            if (inNet && A.Hit(e, power, dir, ActionSlot.Heavy)) BurstHits++;
+            float power=0;
+            foreach(var s in _stakes)if(InCircle(e,s.Pos,BurstRadius)){power=26;break;}
+            float r=e.Radius+BurstWidth;
+            foreach(var w in _wires)
+                if(w.DistanceSquared(e.Pos)<=r*r)power=System.Math.Max(power,w.Charged?64:47);
+            if (power>0 && A.Hit(e, power, dir, ActionSlot.Heavy)) BurstHits++;
         }
         bool bridged = false;
         foreach (var w in _wires)

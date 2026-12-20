@@ -120,13 +120,23 @@ internal static class V13ProbePressure
                     V13Replay.Check(d.PreviewForm(ActionSlot.Heavy,V13School.Minglei)&&d.Confirm()&&d.Cards[0].Contains("雷火交点"),
                         "restore response without overwriting fire dash");
                 }
+                if(s==V13School.Huifeng&&wave==2)
+                {
+                    V13Replay.Check(d.Cards[0].Contains("右键和 Q")&&d.Preview(0)&&
+                       !d.PreviewText.Contains("应对不变")&&d.PreviewText.Contains("通用爆发"),"reward and detailed fallback disagree");
+                    d.Cancel();
+                }
                 bool declineFire=s==V13School.Minglei&&wave==2&&!learnFire;
                 if(!declineFire)V13Replay.Check(d.Form(ActionSlot.Light)==before&&d.Preview(selected)&&d.Confirm()&&!d.Confirm(),"real tide rollback/confirmation");
                 if(s==V13School.Huifeng&&wave==2)
                 {
                     V13Replay.Check(d.Form(ActionSlot.Heavy)==V13School.Common&&d.Form(ActionSlot.Ultimate)==V13School.Common&&
                         d.Rank(ActionSlot.Ultimate,V13School.Huifeng)==1,"last blade source must fall back in both slots");
-                    V13Replay.Check(d.PreviewForm(ActionSlot.Light,V13School.Huifeng)&&d.Confirm()&&d.Form(ActionSlot.Ultimate)==V13School.Common&&
+                    V13Replay.Check(d.PreviewForm(ActionSlot.Light,V13School.Huifeng),"earned form preview after already claiming the reward");
+                    string kept=d.PreviewText;
+                    V13Replay.Check(!d.Preview(1)&&d.HasPreview&&d.PreviewText==kept&&!d.Advance(),
+                        "irrelevant digit must not cancel equipment confirmation or silently advance");
+                    V13Replay.Check(d.Confirm()&&d.Form(ActionSlot.Ultimate)==V13School.Common&&
                         d.PreviewForm(ActionSlot.Ultimate,V13School.Huifeng)&&d.Confirm()&&d.Form(ActionSlot.Heavy)==V13School.Common&&
                         d.PreviewForm(ActionSlot.Light,V13School.Duanyue)&&d.Confirm()&&d.Form(ActionSlot.Ultimate)==V13School.Common,"re-equip learned Q without changing unrelated response");
                 }

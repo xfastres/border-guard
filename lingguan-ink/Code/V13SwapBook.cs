@@ -45,6 +45,15 @@ internal sealed class V13SwapBook
             _=>true
         };
     }
+    internal string ChangeImpact(ActionSlot slot,V13School form)
+    {
+        var proposed=(V13School[])_active.Clone();proposed[(int)slot]=form;
+        bool rightFalls=!Supplies(proposed[(int)ActionSlot.Heavy],proposed);
+        bool qFalls=proposed[(int)ActionSlot.Ultimate]==V13School.Huifeng&&!Supplies(V13School.Huifeng,proposed);
+        if(rightFalls&&qFalls)return "；右键和 Q 将回退到通用动作";
+        if(rightFalls)return "；右键将回退到通用重斩";
+        return qFalls?"；Q 将回退到通用爆发":"";
+    }
     internal bool Stage(bool safe,bool teaching, params (ActionSlot Slot,V13School School)[] changes)
     {
         Cancel(); if(!safe||changes.Length==0)return false;

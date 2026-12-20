@@ -101,6 +101,28 @@ internal static class V13MingleiChecks
                   learned?"Minglei/D-two-crossing-trails-consume-extend-only-one":"Minglei/D-no-free-unlearned-extension");
         }
 
+        float DetachedPower(bool oldCharged)
+        {
+            var arena=Make(); var wire=School(arena);
+            arena.Hero.Pos=Vector2.Zero;
+            wire.Act(l,V13Gesture.Press,east);Wait(arena,l);
+            arena.Hero.Pos=Vector2.Down*120;
+            wire.Act(l,V13Gesture.Press,east);
+            var crossing=Foe(arena,new Vector2(120,56));
+            wire.Tick(dt);
+            if(oldCharged){crossing.Pos+=east*60;wire.Tick(dt);check(wire.CrossHits==1,"Minglei/local-initial-wire-actually-charged");}
+            Wait(arena,l);
+            arena.Hero.Pos=new Vector2(990,0);
+            wire.Act(l,V13Gesture.Press,east);
+            var detached=Foe(arena,wire.LastStakePosition);
+            var inActualOldCable=Foe(arena,new Vector2(150,56));
+            float hp=detached.Hp, earlier=inActualOldCable.Hp;
+            wire.Act(r,V13Gesture.Press,east);
+            check(earlier-inActualOldCable.Hp==(oldCharged?64:47),"Minglei/local wire pays own charge");
+            return hp-detached.Hp;
+        }
+        check(DetachedPower(false)==26&&DetachedPower(true)==26,"Minglei/900px separated orphan never borrows old wire charge");
+
         // Endpoint continuation and same-side tangencies are not crossings,
         // even when the target paused on the wire for many simulation ticks.
         var line=new V13MingleiWire(new(1,Vector2.Zero,l),new(2,east*100,l));

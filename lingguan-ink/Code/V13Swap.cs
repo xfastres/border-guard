@@ -20,6 +20,7 @@ internal sealed class V13Swap
     internal bool Claimed=>_claimed;
     internal int Choices {get;private set;}
     internal string PreviewText=>_text;
+    internal bool HasPreview=>_selection>=0;
     internal V13School Form(ActionSlot slot)=>_book.Form(slot);
     internal int Rank(ActionSlot slot,V13School school)=>_book.Rank(slot,school);
     internal IEnumerable<V13School> Known(ActionSlot slot)=>_book.Known(slot);
@@ -45,15 +46,15 @@ internal sealed class V13Swap
         get {
             if(!Safe||_claimed)return Array.Empty<string>();
             if(Wave==1)
-                return new[]{FirstFire ? "换形 · 火痕身法｜留下火路，放弃身法产桩。"
-                       : $"换形 · {V13SwapBook.Name(Alt)}左键｜更换常攻，不换原右键。",
+                return new[]{FirstFire ? "换形 · 火痕身法｜留下火路，放弃身法产桩"+_book.ChangeImpact(ActionSlot.Dash,V13School.Randeng)+"。"
+                       : $"换形 · {V13SwapBook.Name(Alt)}左键｜更换常攻"+_book.ChangeImpact(ActionSlot.Light,Alt)+"。",
                     "强化 · 研刃｜出手不变，所有命中伤害提高 15%。",
                     "强化 · 调息｜即时恢复 25 气血、15 剑势；不换招。"};
             return new[]{FireRoute
                        ? "联动 · 雷火交点｜爆网消耗一条相交火痕换沿痕打击，失去该段控场。"
                        : _starter==V13School.Duanyue
-                         ? "联动 · 引敌穿阵｜E 换三角网，截住侧袭；放弃原回锋扇扫。"
-                         : "换形 · 异派剑技｜E 换另一派主动剑技，常攻与应对不变。",
+                         ? "联动 · 引敌穿阵｜E 换三角网，截住侧袭"+_book.ChangeImpact(ActionSlot.Flying,V13School.Minglei)+"。"
+                         : $"换形 · 异派剑技｜E 改为{V13SwapBook.Name(Alt)}"+_book.ChangeImpact(ActionSlot.Flying,Alt)+"。",
                     "强化 · 再研刃｜出手不变，所有命中伤害提高 15%。",
                     "强化 · 调息｜即时恢复 25 气血、15 剑势；不换招。"};
         }
@@ -67,7 +68,8 @@ internal sealed class V13Swap
     }
     internal bool Preview(int index)
     {
-        Cancel(); if(!Safe||_claimed||index<0||index>2)return false;
+        if(!Safe||_claimed||index<0||index>2)return false;
+        Cancel();
         string text=Cards[index];
         if(index==0){
             if(Wave==1){

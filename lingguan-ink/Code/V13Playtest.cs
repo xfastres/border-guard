@@ -233,15 +233,18 @@ public partial class V13Playtest : Node2D
             case Key.Enter:
                 if(_swap?.Safe==true)
                 {
-                    if(_rewardOpen&&_swap.PreviewText.Length>0){_swap.Confirm();_rewardOpen=false;}
-                    else {_swap.Advance();_rewardOpen=false;}
+                    if(_rewardOpen||_swap.HasPreview)
+                    {
+                        if(_rewardOpen&&_swap.HasPreview&&_swap.Confirm())_rewardOpen=false;
+                    }
+                    else _swap.Advance();
                     Boundary();Refresh();return true;
                 }
                 if(_finished||_arena.World.GameOver){Restart();return true;} return false;
         }
         int number=key switch {Key.Key1=>0,Key.Key2=>1,Key.Key3=>2,Key.Key4=>3,_=>-1};
         if(number<0)return false;
-        if(_swap?.Safe==true&&number<3){Preview(number);return true;}
+        if(_swap?.Safe==true&&number<3){if(!_rewardOpen&&!_swap.HasPreview)Preview(number);return true;}
         if(!_arena.Mono)Select(number);
         return true;
     }
@@ -345,7 +348,7 @@ public partial class V13Playtest : Node2D
             if(_rewardOpen)
             {
                 LabelTo(_rewards,18).Text=_swap!.PreviewText;
-                ButtonTo(_rewards,"确认换形",()=>{_swap.Confirm();_rewardOpen=false;Boundary();Refresh();});
+                ButtonTo(_rewards,"确认换形",()=>{if(_swap.Confirm())_rewardOpen=false;Boundary();Refresh();});
                 ButtonTo(_rewards,"撤销预览",()=>{_swap.Cancel();_rewardOpen=false;Refresh();});
             }
             else
