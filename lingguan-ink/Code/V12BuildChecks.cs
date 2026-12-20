@@ -310,7 +310,10 @@ public static class V12BuildChecks
         var crossSlot=V12BuildBook.Preview(reserveBook,7);
         Assert(crossSlot.Link.Contains("1.2 秒") && !crossSlot.Link.Contains("同槽"),
             "cross-slot preview is conditional on recent nearby real sword hits");
+        if(OS.GetCmdlineUserArgs().Contains("--ink-v12-build-stress"))V12BuildMatrixChecks.Stress();
+        if(OS.GetCmdlineUserArgs().Contains("--ink-v12-build-matrix"))V12BuildMatrixChecks.Run();
+        string tactics=V12BuildTacticsChecks.Run();
         string r8=string.Join("; ",CheckOrderedCrossSlot(),CheckUnpaidContact(),CheckBloodPact(),CheckPhysicalBoundaries());
-        return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical; {r8}";
+        return $"V12 BUILD PASS: three earned recipes; shared manual reservation; safe snapshot; order A→B={x.a:F1}/{x.b:F1}/{x.c:F1} vs B→A={y.a:F1}/{y.b:F1}/{y.c:F1}; repeat=0; low FX identical; {r8}; {tactics}";
     }
 }

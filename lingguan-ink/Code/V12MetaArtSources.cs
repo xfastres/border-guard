@@ -13,7 +13,11 @@ public sealed partial class V12MetaStore
     private static bool ValidArtPage(string id,V12MetaArtPage? page) =>
         page!=null && page.SourceRun!=Guid.Empty && page.Rule==id &&
         BoundText(page.Build,page.Exact?ExactBuildLength:4096) &&
-        (!page.Exact || (page.Seed.HasValue && !string.IsNullOrWhiteSpace(page.Build)));
+        (!page.Exact || (page.Seed.HasValue && !string.IsNullOrWhiteSpace(page.Build))) &&
+        (page.PracticeBook==null ? page.PracticeSourceRun==null && page.PracticeSeed==null :
+            page.Exact && page.PracticeSourceRun is {} origin && origin!=Guid.Empty && page.PracticeSeed.HasValue &&
+            page.PracticeBook.LastSchool==-1 && page.PracticeBook.Bursts==0 &&
+            SwordManual.V12IsValidBuild(page.PracticeBook) && Array.TrueForAll(page.PracticeBook.UsedLinks,n=>n==0));
 
     public V12MetaArtPage? GetArtSource(string id) => FindArtSource(Profile,id);
 
@@ -31,21 +35,34 @@ public sealed partial class V12MetaStore
     }
 
     private static void RetainExactSources(V12MetaProfile profile,V12MetaCheckpoint run,V12MetaEvidence facts,
-        IReadOnlyDictionary<string,string>? discoveryBuilds)
+        IReadOnlyDictionary<string,string>? discoveryBuilds,IReadOnlyDictionary<string,V12BuildSnapshot>? practiceBooks)
     {
         if(discoveryBuilds==null || discoveryBuilds.Count==0)return;
         int exact=profile.ArtSources.Values.Count(page=>page.Exact);
         foreach(var id in QualifiedDiscoveries(facts).Distinct(StringComparer.Ordinal))
         {
-            if(exact>=MaxExactArtSources || !discoveryBuilds.TryGetValue(id,out string? build) ||
-                !BoundText(build,ExactBuildLength) || string.IsNullOrWhiteSpace(build))continue;
-            if(profile.ArtSources.TryGetValue(id,out var prior))
+            if(!discoveryBuilds.TryGetValue(id,out string? build) || !BoundText(build,ExactBuildLength) ||
+                string.IsNullOrWhiteSpace(build))continue;
+            profile.ArtSources.TryGetValue(id,out var prior);
+            if(prior is {Exact:true} && (prior.PracticeBook!=null || prior.Build!=build))continue;
+            if(prior is not {Exact:true} && (exact>=MaxExactArtSources ||
+                prior==null && profile.ArtSources.Count>=MaxArtSources))continue;
+            var page=prior is {Exact:true}?prior:new V12MetaArtPage(run.Id,run.Seed,id,build,true);
+            if(practiceBooks!=null && practiceBooks.TryGetValue(id,out var book) && SwordManual.V12IsValidBuild(book))
             {
-                if(prior.Exact)continue; // Retain the first real witness, not the latest pretty recap.
+                // A rehearsal copies learned rules and the slot layout, NOT hit history, trigger
+                // counts or a primed inter-school combo. Always own the arrays, including reserves.
+                page=page with {PracticeBook=new(book.Version,(int[])book.Ranks.Clone(),
+                    Array.ConvertAll(book.Slots,row=>(int[])row.Clone()),-1,new int[3],0),
+                    PracticeSourceRun=run.Id,PracticeSeed=run.Seed};
             }
-            else if(profile.ArtSources.Count>=MaxArtSources)continue;
-            profile.ArtSources[id]=new(run.Id,run.Seed,id,build,true);
-            exact++;
+            if(prior is not {Exact:true})exact++;
+            profile.ArtSources[id]=page;
+            // Same visible layout re-observed after upgrading? Keep the original first witness,
+            // and carry the independent practice origin instead of inventing the old reserve.
+            if(page.PracticeBook!=null && profile.ArtPages.TryGetValue(id,out var named) &&
+                named.PracticeBook==null && named.Build==build && named.Exact)
+                profile.ArtPages[id]=page;
         }
     }
 

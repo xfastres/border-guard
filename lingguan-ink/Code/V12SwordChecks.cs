@@ -316,6 +316,8 @@ internal static class V12SwordChecks
 
     public static string Run()
     {
+        V12SwordFootworkChecks.Run();
+        V12SwordReceiptChecks.Run();
         OrderedAndContour();
         SwordFeedbackMatchesState();PinUsesFirstBodyEntry();DistinctBufferedCommands();RecallThroughHitstop();DashUsesActualRay();
         Latch();FastTap();Pins();ShortRecallAndBoundary();BurstAndPriority();Dodge();var straight=ReturnCut(false,false);var cross=ReturnCut(true,false);

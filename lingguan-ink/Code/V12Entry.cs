@@ -10,6 +10,7 @@ public partial class InkGame
     private BaseButton? _v12EnterTarget;
     private V12Run? _v12;
     private V12Run? _v12SuspendedAtRest;
+    private V12HomeRehearsal? _v12Rehearsal;
     private V12MetaStore? _v12Store;
     private V12HomeLayer _v12Home = null!;
     private V12SwordLayer _v12BladeArt = null!;
@@ -29,6 +30,7 @@ public partial class InkGame
     private void InitV12Entry(string? isolatedSave = null)
     {
         _v12Entry = true;
+        _ = V12MetaStore.V12WarmCheckpointCodecsAsync();
         _v12ContactLayer = GetNode<InkBossContactRelief>("ContactRelief");
         // Dedicated candidate directory: no reads or migration from the original run journal.
         _v12Store = new V12MetaStore(isolatedSave ?? ProjectSettings.GlobalizePath("user://v12-candidate/"));
@@ -89,6 +91,7 @@ public partial class InkGame
         AddChild(_v12Home);
         _v12Home.DepartRequested += V12Depart;
         _v12Home.TrialRequested += V12StartTrial;
+        _v12Home.RehearsalRequested += V12StartRehearsal;
         _v12Home.ResumeRequested += V12Resume;
         _v12Home.RecheckStorageRequested += V12RecheckStorage;
         V12EnterHome();
@@ -117,7 +120,7 @@ public partial class InkGame
     {
         if (_v12Store == null) return;
         _v12?.ClearInput();
-        _v12 = null; _v12SuspendedAtRest = null;
+        _v12 = null; _v12SuspendedAtRest = null; _v12Rehearsal=null;
         _v12Select = _v12RecapShown = _v12EntryError = false;
         _v12Menu.Hide(); _v12GrowthHud.Hide(); _hud.Hide(); _v12BladeArt.Hide(); _v12BladeArt.Sim = null;
         _v12Home.Enter(_v12Store,_v12Store.Active!=null,V12HomeLayer.NoticeFor(_v12Store));
@@ -149,10 +152,10 @@ public partial class InkGame
         _v12Select = true; _v12EntryError = false; _v12Menu.Show();
         V12ClearMenu();
         _v12MenuBody.AddChild(V12MakeLabel("下山 · 选初始剑式", 27));
-        _v12MenuBody.AddChild(V12MakeLabel("初诀只装发剑，收剑、改向、身法和爆发均可施展。", 17));
-        V12Button(_v12MenuBody, "1 · 回锋：剑影追斩", () => V12Start(SwordSchool.ReturnEdge));
-        V12Button(_v12MenuBody, "2 · 鸣雷：引雷传导", () => V12Start(SwordSchool.Thunder));
-        V12Button(_v12MenuBody, "3 · 燃灯：火种灼烧", () => V12Start(SwordSchool.Lantern));
+        _v12MenuBody.AddChild(V12MakeLabel("只决定第一诀。其他操作开局可用，途中也能换路。", 16));
+        V12Button(_v12MenuBody, "1 · 回锋｜横移收剑，穿过整列", () => V12Start(SwordSchool.ReturnEdge)).Name="ReturnStarter";
+        V12Button(_v12MenuBody, "2 · 鸣雷｜先打扎堆的敌人，让雷接着跳", () => V12Start(SwordSchool.Thunder)).Name="ThunderStarter";
+        V12Button(_v12MenuBody, "3 · 燃灯｜引敌走进火区", () => V12Start(SwordSchool.Lantern)).Name="LanternStarter";
         bool volt=_v12Store.Unlocks.VoltStarter;
         var variant=V12Button(_v12MenuBody,volt?"4 · 伏雷剑式：近敌种雷":"4 · 伏雷剑式（未解锁）",
             ()=>V12Start(SwordSchool.Thunder,true));
@@ -198,6 +201,15 @@ public partial class InkGame
         V12BindRun(V12Run.BeginPractice(_lab, GrowthRunSeed(), _v12Store?.Profile.LastStarter ?? SwordSchool.ReturnEdge));
     }
 
+    private void V12StartRehearsal(V12HomeRehearsal request)
+    {
+        if (!_v12Home.Active || _v12Store?.Active!=null) return;
+        var trial=V12Run.BeginPractice(_lab,V12HomeRehearsal.PracticeSeed,SwordSchool.ReturnEdge);
+        if (!request.Apply(trial)) return;
+        _v12Rehearsal=request;
+        V12BindRun(trial);
+    }
+
     private void V12StartRestTrial()
     {
         if (_v12 is not { } run || !run.Clock.CanSave || run.Growth.Paused || !run.Save()) return;
@@ -219,8 +231,10 @@ public partial class InkGame
             return;
         }
         var evidence = trial.TrialResult;
+        var rehearsal = _v12Rehearsal;
         V12EnterHome();
-        _v12Home.ReturnFromTrial(evidence);
+        if (rehearsal!=null) _v12Home.ReturnFromRehearsal(rehearsal.Name,evidence);
+        else _v12Home.ReturnFromTrial(evidence);
     }
 
     private void V12BindRun(V12Run run)
@@ -465,10 +479,25 @@ public partial class InkGame
         _v12RestActions.Visible = buttons;
         _v12ReloadButton.Visible = buttons && run.HasSaveConflict;
         _v12NextButton!.Visible = _v12SaveButton!.Visible = _v12TrialButton!.Visible = buttons && !run.HasSaveConflict;
-        _v12ChallengeButton!.Visible = buttons && !run.HasSaveConflict && Sim.V12TideCanChallenge;
+        bool canChallenge=buttons && !run.HasSaveConflict && Sim.V12TideCanChallenge;
+        if (_v12ChallengeButton!.Visible!=canChallenge)
+        {
+            _v12ChallengeButton.Visible=canChallenge;
+            if (canChallenge && _v12Store!=null)
+            {
+                var quote=_v12Store.FinaleQuote(early:true);
+                var full=_v12Store.FinaleQuote(early:false);
+                string early=quote.Materials==0 && quote.Cultivation==0
+                    ? "提前决战 · 已入账收益保留；本次不另发首胜赏。"
+                    : $"提前决战 · 已入账收益保留，首胜另得 {quote.Materials} 灵材、{quote.Cultivation} 修为。";
+                _v12ChallengeButton.TooltipText=early+
+                    $"\n完整十五潮的决战另得 {full.Materials} 灵材、{full.Cultivation} 修为。";
+            }
+        }
         string note = run.Growth.Paused || run.Clock.Phase is V12Phase.Defeat or V12Phase.Victory ? "" :
-            run.Practice ? V12HomeLayer.TrialProgress(run.TrialResult, _v12SuspendedAtRest != null,
-                _v12Store?.Profile.TrialSeal == 1) :
+            run.Practice ? (_v12Rehearsal?.Progress(run.TrialResult) ??
+                V12HomeLayer.TrialProgress(run.TrialResult, _v12SuspendedAtRest != null,
+                    _v12Store?.Profile.TrialSeal == 1)) :
             _v12Store?.WriteProtected == true ? _v12Store.LastWarning :
             run.Clock.CanSave ? (run.Error.Length > 0 ? "安全点尚未保存：" + run.Error :
                 $"休整 {(run.Clock.RestTicks + 59) / 60}s" +
@@ -485,6 +514,16 @@ public partial class InkGame
         if (run.Finish()) V12EnterHome();
         else V12ShowRecap(run);
     }
+
+    private static string V12DefeatAdvice(V12Hazard hazard)=>hazard switch
+    {
+        V12Hazard.CrowdContact=>"最后一击：近身妖物。试着从稀疏侧脱围，再斜收穿过敌列。",
+        V12Hazard.Charge=>"最后一击：冲锋。看到红色长道时，往侧面闪开。",
+        V12Hazard.GroundSlam=>"最后一击：砸地。先离开预警范围，再等回剑穿入。",
+        V12Hazard.Volley=>"最后一击：首领剑雨。找扇面缺口，不要直线后退。",
+        V12Hazard.Archer=>"最后一击：远程射击。横移躲开，或先用飞剑打断敌人。",
+        _=>""
+    };
 
     private void V12ShowRecap(V12Run run)
     {
@@ -509,6 +548,7 @@ public partial class InkGame
         }
         else
         {
+            if (run.Clock.Phase==V12Phase.Defeat) Wrapped(V12DefeatAdvice(run.Sim.V12DefeatHazard),16);
             if (run.MetaRecapCopy is { } recap)
             {
                 Wrapped(recap.Progress,19);

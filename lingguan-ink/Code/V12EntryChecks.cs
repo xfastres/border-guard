@@ -31,6 +31,10 @@ public partial class InkGame
             V12PushKey(Key.R);
             await V12NextProcessFrame();
             Need(_v12Select && !_v12Home.Active && _v12Menu.Visible, "home -> starter via normal R");
+            Need(_v12MenuBody.FindChild("ReturnStarter",true,false) is Button { Text: var returning } && returning.Contains("横移") &&
+                _v12MenuBody.FindChild("ThunderStarter",true,false) is Button { Text: var thunder } && thunder.Contains("扎堆") &&
+                _v12MenuBody.FindChild("LanternStarter",true,false) is Button { Text: var lantern } && lantern.Contains("火区"),
+                "each beginner style needs a distinct next action before choosing");
             Need(!_v12NextButton!.IsVisibleInTree() && !_v12SaveButton!.IsVisibleInTree() && !_v12TrialButton!.IsVisibleInTree(),
                 "rest commands leaked visibly onto the starter screen");
             Need(_v12MenuBody.FindChild("VoltStarter",true,false) is Button { Disabled:true },
@@ -180,6 +184,8 @@ public partial class InkGame
             GD.Print("V12 FIRST-PLAY UI PASS | pending cue during battle → single rest cue → recap names actual saved rewards");
             static bool HasCopy(VBoxContainer body,string token) =>
                 System.Linq.Enumerable.Any(body.GetChildren(),n=>n is Label l && l.Text.Contains(token,StringComparison.Ordinal));
+            Need(HasCopy(_v12MenuBody,"最后一击") && latest.Sim.V12DefeatHazard!=V12Hazard.Unclassified,
+                "defeat recap did not tell the player what actually hit them");
             Need(HasCopy(_v12MenuBody,"下局可试") && HasCopy(_v12MenuBody,"未完成进化"),
                 "actual first-tide defeat recap hid a real evolution option");
             V12EnterHome();
@@ -213,6 +219,7 @@ public partial class InkGame
             GD.Print("V12 STARTER UNLOCK ENTRY PASS | locked new profile → actual win/net → key 4 → reload same Volt ticket");
             V12EnterHome();
             await V12VerifyVigilBanish(Path.Combine(path,"p2-fire"));
+            await V12ReleaseJourney(Path.Combine(path,"whole-r16"));
             V12EnterHome();
             _v12Home.Leave();
             GD.Print("V12 ENTRY PASS | normal scene home → R → 2 → real J → same-ticket resume, isolated candidate store");

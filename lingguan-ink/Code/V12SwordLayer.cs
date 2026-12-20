@@ -12,6 +12,7 @@ public partial class V12SwordLayer : Node2D
     {
         if(Sim is not {} sim || !Visible) return;
         var w=sim.World; var rack=sim.V12Swords;
+        if(V12SwordLane.TryRead(sim,out var lane)) DrawRecallLane(lane,w.LowVfx);
         int ready=0;
         foreach(var b in rack.Blades)
         {
@@ -53,5 +54,33 @@ public partial class V12SwordLayer : Node2D
         }
         if(rack.LongRecallProgress>0 && rack.Anchored>0)
             DrawArc(w.Hero.Pos,22,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*rack.LongRecallProgress,20,Gold,2,true);
+    }
+    private void DrawRecallLane(V12SwordLane lane,bool reduced)
+    {
+        Vector2 outwards=lane.Hand.DirectionTo(lane.Tip), side=outwards.Orthogonal();
+        bool coming=lane.Phase==V12BladePhase.Returning;
+        Color ink=lane.Phase==V12BladePhase.Anchored ? Gold :
+            coming ? new Color(.69f,.83f,1f) : Jade;
+        float alpha=coming?.88f:.64f;
+        // Only short brush marks at the hand and the real blade; no screen-wide line
+        // through telegraphs. At long distance three feathers shorten to one as it returns.
+        int feathers=coming?Mathf.Clamp(Mathf.CeilToInt(lane.Remaining/185f),1,3):1;
+        for(int i=0;i<feathers;i++)
+        {
+            var dot=lane.Hand+outwards*(38+i*8);
+            var back=dot+outwards*5;
+            DrawLine(back-side*3,dot,new Color(ink,alpha),1.7f,true);
+            DrawLine(dot,back+side*3,new Color(ink,alpha),1.7f,true);
+        }
+        if(!reduced && lane.Remaining>120)
+            DrawLine(lane.Tip-outwards*17,lane.Tip-outwards*29,new Color(ink,.45f),1.5f,true);
+        if(lane.Crossing<0)return;
+        // Two small brackets flank the first body the current straight recall could touch.
+        // A hollow sight rather than a paid-hit flash: a moving target can leave the lane.
+        for(int sign=-1;sign<=1;sign+=2)
+        {
+            var tip=lane.CrossingPoint+side*(sign*7);
+            DrawLine(tip,tip+side*(sign*5),new Color(ink,.83f),2,true);
+        }
     }
 }

@@ -293,8 +293,11 @@ public sealed class EnemyState
     public bool StandOff;
 }
 
+internal enum V12Hazard { Unclassified, CrowdContact, Charge, GroundSlam, Volley, Archer }
+
 public sealed class EnemyWaveShot
 {
+    internal V12Hazard Hazard;
     public Vector2 Pos;
     public Vector2 Dir;
     public float Speed;

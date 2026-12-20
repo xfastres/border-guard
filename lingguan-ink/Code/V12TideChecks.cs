@@ -7,6 +7,7 @@ namespace LingguanInk;
 // Test seam only: exercises the same damage/kill accounting as a landed sword.
 public sealed partial class CombatSimulation
 {
+    internal void V12TideWitnessShots()=>UpdateEnemyShots(1f/60f);
     internal void V12TideWitnessHit(EnemyState e, float power) =>
         DamageEnemy(e, power, Vector2.Zero, 0, Array.Empty<SwordSchool>(), false, false, HitSource.Light);
 }
@@ -86,6 +87,12 @@ internal static class V12TideChecks
         special.V12TideWitnessHit(leader,999999); special.V12TideAfterStep();
         Require(special.V12TideSafe && special.World.EnemyShots.Count==0 && special.V12TidePending==0,"objective or projectile quarantine");
         Require(special.V12TideAdvance(true) && special.V12TideWave==CombatSimulation.V12TideWaves,"qualified challenge did not begin");
+        Frame(special);
+        var earlyGeneral=special.V12TideMarch.Single(m=>m.General);
+        var earlyEscort=special.V12TideMarch.Single(m=>m.Escort);
+        Require(earlyGeneral.Gate.DistanceTo(earlyEscort.Gate)>120 &&
+            earlyGeneral.Due-earlyGeneral.Start>=90 && earlyEscort.Due-earlyEscort.Start>=90,
+            "early challenge did not warn both retinue fronts before either can deal damage");
         while(special.World.ActiveBoss==null && --limit>0)Frame(special);
         Require(special.World.ActiveBoss is not null && special.World.Enemies.Any(e=>!e.Dead && e.Kind!=EnemyKind.Boss),"boss arrived without a retinue");
         var b=special.World.ActiveBoss!;
@@ -94,6 +101,11 @@ internal static class V12TideChecks
         special.V12TideWitnessHit(b,b.MaxHp+1000); special.World.Victory=false; // root exclusively owns terminal promotion
         Require(special.V12TideAfterStep(),"terminal depends on pre-set global victory"); Frame(special);
         Require(special.V12TideSafe && special.World.ActiveBoss==null && special.V12TidePending==0 && special.World.EnemyShots.Count==0,"lethal opener left live danger");
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(),"--ink-tide-profile")>=0) V12TideR11Checks.Diagnostics();
+        V12TideR11Checks.CheckFairRange();
+        V12TideR11Checks.CheckGuard();
+        V12TideR11Checks.CheckPass();
+        V12TideR11Checks.CheckReentry();
         VerifyCrestRelay();
         VerifyTideTransitions();
         VerifyObjectiveLandmark();

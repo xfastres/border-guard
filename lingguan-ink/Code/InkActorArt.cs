@@ -363,7 +363,7 @@ internal sealed class InkActorArt : IActorArt
     public void DrawHero(in HeroPose h, ReadOnlySpan<Vector2> hair, ReadOnlySpan<Vector2> ribbonA, ReadOnlySpan<Vector2> ribbonB)
     {
         bool swinging = h.Swing >= 0, heavy = h.Swing == 4, finisher = h.Swing == 3, hurtFlash = h.Hurt;
-        float facing = h.Facing, faceX = Mathf.Cos(facing) >= 0 ? 1f : -1f;
+        float facing = h.Facing;
         float plant = h.Plant, blade = h.Blade, stride = h.Stride, bodyRot = h.Torque * .44f;
         int sign = h.Sign;
         Vector2 hip = h.Hip, shoulder = h.Shoulder, head = h.Head, aim = Vector2.FromAngle(facing);
@@ -384,7 +384,7 @@ internal sealed class InkActorArt : IActorArt
             Vector2 boot = leg < 0 ? h.LeftFoot : h.RightFoot;
             _canvas.DrawLine(hip, knee, lining, 7f, true);
             _canvas.DrawLine(knee, boot, ink, 5f, true);
-            _canvas.DrawLine(boot, boot + new Vector2(faceX*4f, 1f), lining, 4f, true);
+            _canvas.DrawLine(boot, boot + new Vector2(aim.X*4f, 1f+aim.Y*2.3f), lining, 4f, true);
         }
 
         Vector2 tie = head + new Vector2(-aim.X*5f, -6f);

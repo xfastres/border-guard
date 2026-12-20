@@ -11,6 +11,7 @@ public partial class InkDangerLayer : Node2D
     {
         DrawJourneyDanger();
         bool v12 = JourneySim?.V12Enabled == true;
+        if (v12 && JourneySim is {} tide) DrawV12ArcherWarnings(tide);
         var marker = World.Hero.Pos + Vector2.Up * 83;
         DrawPolyline(new[] { marker + new Vector2(-7, -5), marker, marker + new Vector2(7, -5) },
             new Color(1f, .91f, .64f, .96f), 2.6f, true);

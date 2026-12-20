@@ -12,7 +12,7 @@ public readonly record struct V12SwordFeedback(
     public string GuideText => Hint switch
     {
         V12SwordHint.FirstShot => "瞄准敌人，左键 / J 发剑",
-        V12SwordHint.SteerOrRecall => "指向目标按 E 改向；轻点右键 / K 收剑",
+        V12SwordHint.SteerOrRecall => "E 改向 · 横移对线，轻点右键 / K 收剑",
         V12SwordHint.ReturningCatch => "剑回手时，会向来剑一侧斩击近敌",
         V12SwordHint.Anchored => "已有驻剑；长按右键 / K 收回全部剑",
         V12SwordHint.EmptyHeld => "剑匣已空 · 轻点右键 / K 收剑；回匣后松开发剑键再按",

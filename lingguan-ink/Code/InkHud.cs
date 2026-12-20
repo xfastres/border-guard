@@ -69,6 +69,7 @@ public partial class InkHud : CanvasLayer
     public void Bind(CombatSimulation sim)
     {
         _sim = sim;
+        V12ResetPresentation();
         _shownSwordFeedback = null;
         _shownIntent = _shownLevel = int.MinValue;
         string[] names = sim.V12Enabled ? ["发剑", "收剑", "身法", "御剑", "爆发"] : ["连斩", "重击", "闪避", "飞剑", "绝技"];
@@ -592,9 +593,8 @@ public partial class InkHud : CanvasLayer
         if (_sim.V12Enabled)
         {
             statsText = _sim.Lab ? "演武场 · F4 返回" : _sim.V12TideStatus;
-            hintText = swordFeedback.GuideText;
-            nextText = _sim.Lab ? "" : _sim.BuildAutoReady ? "周天已成 · 出招可接管"
-                : w.Manual.EquippedCardCount > 1 ? _sim.BuildAutoHint : "";
+            V12FitObjective();
+            (hintText,nextText) = V12BattleCopy(_sim,swordFeedback);
         }
         else
         {
@@ -614,6 +614,7 @@ public partial class InkHud : CanvasLayer
         }
         if (statsText != _shownStats) { _shownStats = statsText; _statsLabel.Text = statsText; }
         if (hintText != _shownHint) { _shownHint = hintText; _hint.Text = hintText; }
+        _hint.Visible = !v12 || hintText.Length != 0;
         _hint.Modulate = _sim.Insight > 0 && !_sim.Lab ? new Color(1.45f, 1.22f, .66f) : Colors.White;
         _next.Visible = (v12 ? nextText.Length != 0 : _sim.Next != null) && !w.ManualOpen;
         if (nextText != _shownNext)
@@ -634,9 +635,10 @@ public partial class InkHud : CanvasLayer
         // Boss HP bar
         if (w.ActiveBoss != null && !w.ActiveBoss.Dead)
         {
+            V12FitBossPanel(v12);
             _bossBarPanel.Visible = true;
             float bp = Mathf.Clamp(w.ActiveBoss.Hp / w.ActiveBoss.MaxHp, 0f, 1f);
-            _bossHpFill.Size = new Vector2(496f * bp, 10f);
+            _bossHpFill.Size = new Vector2((_v12CompactBoss==true?288f:496f) * bp, _v12CompactBoss==true?4f:10f);
             string phase = bp < 0.5f ? "【狂怒二阶】" : "";
             _bossHpLabel.Text = $"关底首领 · 墨渊镇关将 {phase}  ({Mathf.CeilToInt(w.ActiveBoss.Hp)} / {Mathf.CeilToInt(w.ActiveBoss.MaxHp)})";
         }

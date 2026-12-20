@@ -20,10 +20,11 @@ internal sealed class V12HomeWalk
         new("arena","演武场","在实战规则的演武场练习回剑、改向与联动",new(832,414),new("c8ad83")),
         new("gate","山门","携带有限的出发配置，下山历练",new(510,576),new("d8bd7c"))
     ];
-    public Vector2 Feet { get; private set; } = new(510,500);
+    // The first physical interaction is departure, not opening the locked auxiliary pool.
+    public Vector2 Feet { get; private set; } = new(510,514);
     public Vector2 Velocity { get; private set; }
     public float WalkPhase { get; private set; }
-    public float Facing { get; private set; } = -Mathf.Pi / 2f;
+    public float Facing { get; private set; } = Mathf.Pi / 2f;
     public bool Walking => Velocity.LengthSquared() > 36;
     public V12HomeSite? Near()
     {
@@ -52,11 +53,13 @@ internal sealed class V12HomeWalk
     public void Advance(Vector2 input,float dt)
     {
         if(!float.IsFinite(dt) || !input.IsFinite() || dt<=0) return;
+        if(input==Vector2.Zero && Velocity==Vector2.Zero)return; // At rest there is no segment to sweep.
         dt=Mathf.Min(dt,.15f); // UI/OS returning from suspension cannot tunnel through a structure.
         int steps=Math.Max(1,Mathf.CeilToInt(dt*60)); float slice=dt/steps;
+        var intent=input.LimitLength();
         for(int i=0;i<steps;i++)
         {
-            var intent=input.LimitLength(); var delta=Velocity.MoveToward(intent*245f,(intent.LengthSquared()>.01f?1200f:1550f)*slice)*slice;
+            var delta=Velocity.MoveToward(intent*245f,(intent.LengthSquared()>.01f?1200f:1550f)*slice)*slice;
             var before=Feet;
             if(Walkable(Feet+new Vector2(delta.X,0))) Feet+=new Vector2(delta.X,0);
             if(Walkable(Feet+new Vector2(0,delta.Y))) Feet+=new Vector2(0,delta.Y);

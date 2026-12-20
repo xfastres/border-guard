@@ -14,13 +14,19 @@ public sealed partial class CombatSimulation
         V12Swords.Roaming+V12Swords.Anchored,V12Swords.Returning,V12Swords.Ready)==V12BurstStatus.Ready;
     public Action<ActionSlot,Vector2,bool,long>? V12SwordAccepted { get; set; }
     public Action<long,ActionSlot,EnemyState,Vector2,bool>? V12SwordPaid { get; set; }
+    // The final flag distinguishes the hand-catch cut from the real returning swept leg.
+    // Both pay the base sword and the same book action; only the returning leg teaches its route.
+    internal Action<long,ActionSlot,EnemyState,Vector2,bool,bool>? V12SwordPaidDetailed { get; set; }
+    internal bool V12ManualReturnProved { get; private set; }
+    internal bool V12ManualSteerProved { get; private set; }
     public Func<ActionSlot,bool>? V12SwordWantsAnchor { get; set; }
     internal const ulong V12FullRecallMicros=280_000;
-    private const float FullRecall=V12FullRecallMicros/1_000_000f, Cadence=.135f, ManualPriority=.45f, BladeRadius=10;
+    private const float FullRecall=V12FullRecallMicros/1_000_000f, Cadence=.135f, ManualPriority=.45f;
+    internal const float V12BladeRadius=10;
     private float _v12NextFire, _v12SteerLock, _v12RecallAge, _v12ManualLease, _v12BurstLock;
     private bool _v12FireArmed, _v12RecallArmed, _v12ContactSound, _v12FeedbackFireHeld;
     private Vector2 _v12RecallPoint, _v12TapPoint;
-    private float _v12TapWindow;
+    private float _v12TapWindow, _v12CatchAccentLock;
     private readonly List<(float t,int id,EnemyState enemy)> _v12SwordCrossings = new(64);
 
     public void V12SwordClearInput()
@@ -31,18 +37,20 @@ public sealed partial class CombatSimulation
     public void V12SwordReset(int capacity=1)
     {
         V12Swords.Reset(capacity,World.Hero.Pos,true); V12SwordClearInput();
-        _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=0;
+        V12ManualReturnProved=V12ManualSteerProved=false;
+        _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=_v12CatchAccentLock=0;
     }
     // A safe boundary repacks surviving blades but never reuses serials within this run.
     public void V12SwordSafePoint()
     {
         V12Swords.Reset(V12Swords.Capacity,World.Hero.Pos,false); V12SwordClearInput();
-        _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=0;
+        _v12NextFire=_v12ManualLease=_v12SteerLock=_v12BurstLock=_v12CatchAccentLock=0;
     }
     public void V12SwordTick(float dt,V12SwordInput input,V12SwordIntent? auto=null)
     {
         if (!(dt>0) || dt>.1f || World.ManualOpen || World.GameOver || World.Victory) return;
         _v12ContactSound=false; _v12FeedbackFireHeld=input.FireHeld;
+        _v12CatchAccentLock=Math.Max(0,_v12CatchAccentLock-dt);
         _v12NextFire=Math.Max(0,_v12NextFire-dt);
         _v12SteerLock=Math.Max(0,_v12SteerLock-dt);
         _v12BurstLock=Math.Max(0,_v12BurstLock-dt);
@@ -185,10 +193,12 @@ public sealed partial class CombatSimulation
             Meter.Cast(HitSource.Flying,automatic); World.EmitAudio("slash_edge"); break;
         case ActionSlot.Heavy:
             if(V12Swords.Roaming==0 && !(all && V12Swords.Anchored>0)) return false;
+            var gathering=automatic ? null : V12SwordLane.Nearest(V12Swords,h.Pos,all);
+            Vector2 gatherFace=gathering==null ? h.AimDir : h.Pos.DirectionTo(gathering.Pos);
             foreach(var b in V12Swords.Blades)
                 if(b.Phase is V12BladePhase.Outgoing or V12BladePhase.Hover || all && b.Phase==V12BladePhase.Anchored)
                     b.Leg(V12BladePhase.Returning,b.Pos,h.Pos,slot,automatic,serial);
-            V12SwordPose(.12f,2,h.AimDir); Meter.Cast(HitSource.Heavy,automatic); World.EmitAudio("slash_edge");break;
+            V12SwordPose(.12f,2,gatherFace); Meter.Cast(HitSource.Heavy,automatic); World.EmitAudio("slash_edge");break;
         case ActionSlot.Dash:
             if(h.DashCooldown>0 || h.DashTimer>0) return false;
             // Arm before granting i-frames: an evaded real volume, not the button, earns the counter.
@@ -235,7 +245,7 @@ public sealed partial class CombatSimulation
             _v12SwordCrossings.Clear();
             float minX=Math.Min(a.X,z.X),maxX=Math.Max(a.X,z.X);
             float minY=Math.Min(a.Y,z.Y),maxY=Math.Max(a.Y,z.Y);
-            float bladeRadius=b.Slot==ActionSlot.Ultimate?20f:BladeRadius;
+            float bladeRadius=b.Slot==ActionSlot.Ultimate?20f:V12BladeRadius;
             foreach(var enemy in World.Enemies)
             {
                 if(enemy.Dead || enemy.Hp<=0) continue;
@@ -244,20 +254,7 @@ public sealed partial class CombatSimulation
                 // Expanded AABB is only a reject. First circle entry below determines real contact.
                 if(p.X<minX-rad || p.X>maxX+rad || p.Y<minY-rad || p.Y>maxY+rad || b.Paid.Contains(enemy.Id))
                     continue;
-                Vector2 relative=p-a;
-                float outside=relative.LengthSquared()-rad*rad;
-                float t=0;
-                if(outside>0)
-                {
-                    float forward=relative.Dot(line);
-                    if(forward<=0) continue;
-                    float d=forward*forward-len2*outside;
-                    if(d<0) continue;
-                    // Equivalent to (forward - sqrt(d)) / len2, but avoids cancellation
-                    // when a blade starts just outside a target's expanded radius.
-                    t=outside/(forward+Mathf.Sqrt(d));
-                    if(t>1) continue;
-                }
+                if(!V12BladeEntry(a,line,len2,p,rad,out float t))continue;
                 _v12SwordCrossings.Add((t,enemy.Id,enemy));
             }
             _v12SwordCrossings.Sort(static (a,b)=>a.t!=b.t?a.t.CompareTo(b.t):a.id.CompareTo(b.id));
@@ -276,7 +273,22 @@ public sealed partial class CombatSimulation
         if(!returning) { b.Phase=V12BladePhase.Hover; return; }
         V12SwordCatch(b);
     }
-    private bool V12SwordContact(V12Blade b,EnemyState e,Vector2 contact,float basePower,Vector2 dir)
+    // Exact first entry of the blade's centre against an expanded body. Used by
+    // both the short swept tick and the optional, read-only route guide.
+    internal static bool V12BladeEntry(Vector2 start,Vector2 segment,float lengthSquared,Vector2 body,float radius,out float t)
+    {
+        t=0;
+        Vector2 relative=body-start;
+        float outside=relative.LengthSquared()-radius*radius;
+        if(outside<=0)return true;
+        float forward=relative.Dot(segment);
+        if(forward<=0)return false;
+        float discriminant=forward*forward-lengthSquared*outside;
+        if(discriminant<0)return false;
+        t=outside/(forward+Mathf.Sqrt(discriminant)); // avoids cancellation near a body's surface
+        return t<=1;
+    }
+    private bool V12SwordContact(V12Blade b,EnemyState e,Vector2 contact,float basePower,Vector2 dir,bool catchCut=false)
     {
         float before=e.Hp;
         var source=b.Slot switch {ActionSlot.Heavy=>HitSource.Heavy,ActionSlot.Flying=>HitSource.Flying,
@@ -285,6 +297,12 @@ public sealed partial class CombatSimulation
         DamageEnemy(e,basePower*World.Hero.DamageMult,dir*(source==HitSource.Heavy?180f:85f),
             dir.Angle(),Pure,grantIntent:true,triggerChain:false,source:source,automatic:b.Automatic);
         if(e.Hp>=before) return false;
+        if (!b.Automatic && !catchCut)
+        {
+            if (b.Slot==ActionSlot.Heavy) V12ManualReturnProved=true;
+            else if (b.Slot==ActionSlot.Flying) V12ManualSteerProved=true;
+        }
+        V12SwordPaidDetailed?.Invoke(b.ActionId,b.Slot,e,contact,b.Automatic,catchCut);
         V12SwordPaid?.Invoke(b.ActionId,b.Slot,e,contact,b.Automatic);
         if(!_v12ContactSound && !_presentationCrit)
         { _v12ContactSound=true; World.EmitAudio(source is HitSource.Heavy or HitSource.Ult?"hit_heavy":"hit"); }
@@ -302,6 +320,7 @@ public sealed partial class CombatSimulation
         World.Slashes.Add(arc);
         h.ActiveSwing=arc;
         float radiusSquared=arc.Radius*arc.Radius,threshold=Mathf.Cos(arc.ArcSpan*.5f);
+        bool paidCatch=false;
         if(!World.Victory && !World.GameOver)
         {
             foreach(var e in World.Enemies)
@@ -310,9 +329,17 @@ public sealed partial class CombatSimulation
                 var delta=e.Pos-arc.Pos;
                 float distanceSquared=delta.LengthSquared();
                 if(distanceSquared<=radiusSquared && (distanceSquared<.01f || face.Dot(delta.Normalized())>=threshold))
-                    V12SwordContact(b,e,e.Pos,32f,face);
+                    paidCatch |= V12SwordContact(b,e,e.Pos,32f,face,catchCut:true);
                 if(World.Victory||World.GameOver) break;
             }
+        }
+        // A close hand-catch cut has weight. Do not freeze every distant hit or every
+        // blade in a converging volley. Both manual and earned auto use the same cap.
+        if(paidCatch && _v12CatchAccentLock<=0)
+        {
+            _v12CatchAccentLock=.25f;
+            World.HitstopTimer=Mathf.Max(World.HitstopTimer,.032f);
+            AddDirectionalShake(face,.12f);
         }
         World.EmitAudio("slash_edge"); V12Swords.Catches++;
         b.Leg(V12BladePhase.Ready,h.Pos,h.Pos,ActionSlot.Light,false,0);

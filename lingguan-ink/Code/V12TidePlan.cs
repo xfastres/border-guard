@@ -6,7 +6,7 @@ namespace LingguanInk;
 internal enum V12TideKind { Hunt, Banner, General }
 internal enum V12Formation { Wedge, Pincers, Crescent, Crosswind, Spearhead }
 internal readonly record struct V12TideOrder(int Amount, int Group, V12Formation Shape, int Bearing, bool Standard, bool General);
-internal readonly record struct V12TideArrival(int Due, int Start, Vector2 Gate, Vector2 Body, EnemyKind Kind, bool Standard, bool General);
+internal readonly record struct V12TideArrival(int Due, int Start, Vector2 Gate, Vector2 Body, EnemyKind Kind, bool Standard, bool General, bool Archer=false, bool Escort=false, bool Guided=false);
 
 // Only safe-point data is serializable. Individual pending actors/strikes are never saveable.
 internal sealed record V12TideSnapshot(int Seed, int ClearedWave, int Born, int Kills, int Retreated,
@@ -26,12 +26,18 @@ internal readonly record struct V12TidePlan(int Wave,int Seed,int Region=0)
         (Wave is (8 or 11 or 13 or 14) && group%3==2) ||
         // Three extra handoffs in wave 11's crest; the between-beats, low and exit still breathe.
         (Wave==11 && group is (18 or 21 or 24));
+    // Authored fast exchange, with clear breaths at the opening/exit, not an endless DPS-scaled budget.
+    internal bool Pressing => Kind==V12TideKind.Hunt && Wave is 11 or 13 or 14;
+    internal bool HasPass => Wave is 7 or 12;
     internal int GapTicks(int nextGroup)
     {
         // A rising front, a tight paired crest, then a final wider approach.
         int phase=(nextGroup*4)/Math.Max(1,Groups);
         int gap=Kind==V12TideKind.General?330:phase switch {0=>346,1=>292,2=>238,_=>308};
-        return gap-(gap*Region*6)/100;
+        if(Pressing)gap=phase switch{0=>195,1=>147,2=>142,_=>176};
+        int scaled=gap-(gap*Region*6)/100;
+        // Even at high realm let the staggered crosswind finish landing before its next authored beat.
+        return Pressing?Math.Max(145,scaled):scaled;
     }
     internal V12TideOrder Order(int group)
     {

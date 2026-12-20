@@ -110,6 +110,8 @@ public partial class InkGame : Node2D
             });
         if (System.Array.IndexOf(userArgs, "--ink-v12-replay") >= 0)
             RunBatch(V12Replay.Run);
+        if (System.Array.IndexOf(userArgs, "--ink-v12-player-matrix") >= 0)
+            RunBatch(V12PlayerMatrix.Run);
         if (System.Array.IndexOf(userArgs, "--ink-audit") >= 0)
             RunBatch(() => { InkAudit.RunInput(); InkAudit.RunClock(); InkAudit.RunHorde(); });
         if (System.Array.IndexOf(userArgs, "--ink-feel") >= 0)

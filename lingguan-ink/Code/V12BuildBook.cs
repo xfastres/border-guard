@@ -33,7 +33,7 @@ public sealed partial class SwordManual
 
     // Validate the entire payload before touching live state. Moving a card into reserve
     // does not unlearn it. Never "helpfully" re-equip it or regenerate the player's order.
-    public bool V12RestoreBuild(V12BuildSnapshot? saved)
+    public static bool V12IsValidBuild(V12BuildSnapshot? saved)
     {
         if (saved is not { Version:1, Ranks.Length:InkCards.RewardCount, Slots.Length:InkCards.SlotCount, UsedLinks.Length:3 }
             || saved.LastSchool is < -1 or > 2 || saved.Bursts<0) return false;
@@ -53,6 +53,12 @@ public sealed partial class SwordManual
                 seen |= 1<<id;
             }
         }
+        return true;
+    }
+
+    public bool V12RestoreBuild(V12BuildSnapshot? saved)
+    {
+        if(saved==null || !V12IsValidBuild(saved))return false;
         EndCards(); CardsActive=true;
         for(int i=0;i<_ranks.Length;i++) _ranks[i]=(byte)saved.Ranks[i];
         for(int i=0;i<_equipped.Length;i++) _equipped[i].AddRange(saved.Slots[i]);
@@ -61,7 +67,8 @@ public sealed partial class SwordManual
     }
 }
 
-public sealed record V12CardPreview(ActionSlot? Slot,string Action,string Link,string Formation,bool InReserve);
+public sealed record V12CardPreview(ActionSlot? Slot,string Action,string Link,string Formation,bool InReserve,
+    bool CompletesAuto=false,bool BreaksAuto=false);
 
 public static class V12BuildBook
 {
@@ -107,6 +114,18 @@ public static class V12BuildBook
         if(!m.CanAcquire(id)) return -1;
         // Preference influences the build-support slot alone. It neither forces a trio in
         // every hand nor makes pending duplicate/surprise draws depend on combat RNG.
+        // Moving the only opener off launch is an explicit player choice. The
+        // support row can help their chosen action evolve instead of invariably
+        // advertising the auto recipe. The two blind draws stay untouched.
+        if(InkCards.IsCard(id) && !HasRole(m,ActionSlot.Light,0))
+            for(int opener=0;opener<InkCards.CardCount;opener+=3)
+            {
+                var at=m.EquippedSlot(opener);
+                if(!at.HasValue || at==ActionSlot.Light || m.IsEvolved(opener))continue;
+                int rank=m.RankOf(opener), partner=InkCards.Partner(opener);
+                int support=rank>=2 && m.RankOf(partner)==0 ? partner : opener;
+                if(id==support)return 18;
+            }
         if(InkCards.IsCard(id) && id%3!=0 && !OwnsRole(m,id%3))
             return (id%3==1 ? 13 : 12) + (m.RankOf(InkCards.Starter(InkCards.School(id)))>0 ? 2:0);
         if(InkCards.IsCard(id) && id%3==1 && m.RankOf(id)==1 && m.EquippedSlot(id)==ActionSlot.Flying
@@ -229,7 +248,20 @@ public static class V12BuildBook
                         {linkHint="同槽异派尚未相邻，可调整顺序";break;}
             }
         }
-        return new(target,RuleText(id,target),linkHint,formation,false);
+        string action=RuleText(id,target);
+        if(!candidateSlot.HasValue)
+        {
+            // Offer, not owned-card inspection: announce the change this particular
+            // pick will cause. A first partner can evolve an already mastered card.
+            if(rank==2)action+=m.RankOf(InkCards.Partner(id))>0
+                ? (target==ActionSlot.Dash?"；进化：沿身法再布一处":"；进化：追加一击优先追邻敌")
+                : (target==ActionSlot.Dash?"；三重：布阵增强":"；三重：追加一击");
+            if(rank==0)
+                for(int owner=0;owner<InkCards.CardCount;owner++)
+                    if(InkCards.Partner(owner)==id && m.RankOf(owner)==InkCards.MaxRank)
+                    {action+="；同时进化"+InkCards.Name(owner);break;}
+        }
+        return new(target,action,linkHint,formation,false,initial!=7 && projected==7,initial==7 && projected!=7);
     }
 
     // Predict the boundaries if each applicable card can pay in order. A guard
@@ -264,15 +296,15 @@ public static class V12BuildBook
         ActionSlot.Dash=>"身法",ActionSlot.Ultimate=>"爆发",_=>""};
 
     public static string Verb(int id) => id switch {
-        0=>"令剑影复斩", 1=>"追斩伤敌", 2=>"在接触点留守锋",
+        0=>"令剑影复斩", 1=>"朝你追斩回剑路线上的近敌；无旁敌则斩原敌", 2=>"在接触点留守锋",
         3=>"以雷弧传邻敌，无邻敌则击原敌", 4=>"以追雷攻击附近血量比例最低的敌人", 5=>"在接触点埋雷",
-        6=>"令敌燃烧", 7=>"把火种引向附近血量比例最低的敌人", 8=>"在接触点留下养息灯",
+        6=>"令敌燃烧", 7=>"点燃目标；若目标已燃，传火给最近未燃敌", 8=>"在接触点留下养息灯",
         9=>"令雷影相逢时再击一敌",10=>"令影火相逢时留下养息灯",
         11=>"令雷火相逢时震击近敌",12=>"余招威力提高四成；每招首次触发扣 2 气血，自动也扣，最低剩 1 气血",_=>""};
     public static string RuleText(int id,ActionSlot slot)
     {
         if (!InkCards.IsCard(id)) return Verb(id);
-        var where=slot switch {ActionSlot.Light=>"发剑命中",ActionSlot.Heavy=>"回剑或接斩命中",
+        var where=slot switch {ActionSlot.Light=>"发剑命中",ActionSlot.Heavy=>"收剑回程或接斩命中",
             ActionSlot.Flying=>"御剑改向命中",ActionSlot.Dash=>"身法起步",ActionSlot.Ultimate=>"爆发命中",_=>""};
         if(slot==ActionSlot.Dash) return where+"：于脚下"+(InkCards.School(id) switch {
             SwordSchool.ReturnEdge=>"留守锋伏击",SwordSchool.Thunder=>"布雷印拦截追兵",_=>"留下养息火灯"});
@@ -283,8 +315,10 @@ public static class V12BuildBook
     {
         if (!InkCards.IsCard(id)) return Verb(id);
         string badge=(id%3) switch {0=>"起式 → 发剑",1=>"二重追诀 → 御剑",_=>"守诀 → 收剑"};
-        return badge+"；命中槽的异派相邻可续接，前招1.2秒内近处命中也可接。命中槽三重追加一击，身法三重只强化布阵；持有"+
-            InkCards.Name(InkCards.Partner(id))+"后，命中可续击邻敌，身法会多布一处。";
+        int rank=m.RankOf(id),partner=InkCards.Partner(id);
+        string growth=m.IsEvolved(id)?"已进化":$"进化需本诀三重（现{rank}重）＋{InkCards.Name(partner)}（{(m.RankOf(partner)>0?"已得":"未得")}）";
+        return badge+"；异派相邻可续接，跨槽须在1.2秒内近处命中。"+growth+
+            "。三重追加一击，进化优先追邻敌；身法三重强化布阵，进化再布一处。";
     }
 
     internal static int LinkIndex(SwordSchool a,SwordSchool b) => a==b ? -1 :

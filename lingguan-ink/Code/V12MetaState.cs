@@ -18,7 +18,13 @@ public sealed record V12MetaEvidence(int Kills, int PaidHits, int ReturnHits, in
         !prior.Rules.Except(Rules).Any() && !prior.Learned.Except(Learned).Any();
 }
 
-public sealed record V12MetaArtPage(Guid SourceRun,int? Seed,string Rule,string Build,bool Exact=false);
+public sealed record V12MetaArtPage(Guid SourceRun,int? Seed,string Rule,string Build,bool Exact=false)
+{
+    // Optional pre-R13. Never infer inventory, slot order, or evolution partners from a summary.
+    public V12BuildSnapshot? PracticeBook { get; init; }
+    public Guid? PracticeSourceRun { get; init; }
+    public int? PracticeSeed { get; init; }
+}
 public sealed record V12MetaTrial(int Issued, int PaidReturnHits, int PaidSteerHits, int PaidChainHits, Guid Id = default);
 public sealed record V12MetaGain(int Materials,int Cultivation)
 {

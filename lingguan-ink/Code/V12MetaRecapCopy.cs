@@ -7,7 +7,14 @@ public sealed partial class V12MetaStore
 {
     // The same amounts are used by the durable transaction and its recap, never by an independent UI table.
     private static V12MetaGain WaveGain(int wave) => new(5+Math.Min(wave,6),3+Math.Min(wave,6));
-    private static V12MetaGain FinaleGain { get; }=new(8,6);
+    internal const int MinEarlyFinaleWaves=5; // Four cleared ordinary tides plus the captain.
+    private static V12MetaGain BaseFinaleGain { get; }=new(8,6);
+    private static V12MetaGain FullFinaleGain { get; }=new(48,34);
+
+    /// <summary>Extra resources for a victory; these do not include any already-banked tides.</summary>
+    public V12MetaGain FinaleQuote(bool early)=>RegionFinale(Profile,early);
+    private static V12MetaGain RegionFinale(V12MetaProfile profile,bool early)=>
+        !early ? FullFinaleGain : profile.Wins==0 ? BaseFinaleGain : V12MetaGain.Empty;
     private static void PayGain(V12MetaProfile p,V12MetaGain gain)
     {
         p.Materials=checked(p.Materials+gain.Materials);
@@ -37,7 +44,7 @@ public sealed partial class V12MetaStore
                 played.PendingEvolution=="已习剑诀无待补进化" ? "" : "未完成进化 · 下局可试：" + played.PendingEvolution;
             string unlocked=played.NewUnlocks.Length==0 ? "" :
                 "新解锁：" + string.Join("、",played.NewUnlocks.Select(UnlockName)) + "。下次历练可用。";
-            return new(progress,kept,DescribeDiscoveries(played.NewDiscoveries),NextCourtyardStep(),
+            return new(progress,kept,DescribeDiscoveries(played.NewDiscoveries),NextCourtyardStep(played.Facts),
                 DescribePaidLinks(played.Facts),evolution,unlocked);
         }
         if(Active is {} wave && wave.Id==runId)
@@ -57,7 +64,7 @@ public sealed partial class V12MetaStore
         return "已留存剑理：" + known + (ids.Length>4?$" 等 {ids.Length} 条。":"。");
     }
 
-    private string NextCourtyardStep()
+    private string NextCourtyardStep(V12MetaEvidence played)
     {
         var p=Profile;
         var sword=GetBreakthroughStatus(true);
@@ -84,8 +91,21 @@ public sealed partial class V12MetaStore
         if(p.BankedWaves==0)
         {
             var first=WaveGain(1);
-            return $"回府可去演武场练回剑。下一局过首潮会留 {first.Materials} 灵材、{first.Cultivation} 修为。";
+            string exercise=played.PaidHits==0?"先发剑穿过敌人，再按收剑":
+                played.ReturnHits==0?"发剑后横移一步，再收剑穿回敌群":
+                played.SteerHits==0?"先发剑，再把指针移到第二只敌人上按御剑":"练一次发、改、收的衔接";
+            return $"回府可去演武场：{exercise}。下一局过首潮会留 {first.Materials} 灵材、{first.Cultivation} 修为。";
         }
-        return "想升修仙就再过一潮，想进剑道就试一种没打过的剑法。";
+        if(!p.Discoveries.Contains("return-thread"))
+            return $"下局试回剑穿阵：发剑后横移，让回剑穿过敌人。本局回剑实中 {played.ReturnHits} 次，单局实中 3 次可留剑理。";
+        if(!p.Discoveries.Contains("steer-weave"))
+            return $"下局练改向：游剑离手后，指向侧面的敌人按御剑。本局改向实中 {played.SteerHits} 次，单局实中 2 次可留剑理。";
+        if(!p.Discoveries.Contains("chain-weave"))
+            return "下局换一张异派剑诀，尝试让两次联动真实命中，再回府参悟。";
+        if(p.CultivationRealm>=cultivation.MaximumRealm && p.SwordRealm>=sword.MaximumRealm)
+            return p.Facilities["pool"]>0
+                ? "本期双境界已满。可到万剑池换辅剑，下局试另一种打法。"
+                : "本期双境界已满。下局可改起手剑式，试一种不同的打法。";
+        return $"回府可在闭关室看下一次突破条件；本局已兑现 {played.ReturnHits} 次回剑、{played.SteerHits} 次御剑命中。";
     }
 }

@@ -27,6 +27,7 @@ public sealed partial class CombatSimulation
 
     internal void V12Configure(V12SessionClock clock, int seed)
     {
+        V12DefeatHazard=V12Hazard.Unclassified;
         Reset();
         V12Enabled = true;
         V12Clock = clock;

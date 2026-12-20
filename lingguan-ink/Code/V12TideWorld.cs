@@ -13,6 +13,18 @@ public sealed partial class CombatSimulation
     private bool _v12Early,_v12Rallied,_v12StandardPromised;
     internal Vector2? V12TideBeacon {get;private set;}
     private EnemyState? _v12Objective;
+    private int _v12PassGroup=-1;
+    internal Vector2 V12TidePassAxis {get;private set;}
+    internal bool V12TidePass=>_v12Plan.HasPass;
+    private bool V12TidePassWaiting=>_v12PassGroup>=0 && _v12PassGroup==_v12Group;
+    // The stone is a signal, not an emergence point. Project the prospective entrance
+    // near the signal only while actionable or waiting for director capacity.
+    internal (Vector2 Gate,Vector2 Axis)? V12TidePassGuide =>
+        V12TidePass && !V12TideSafe && !World.GameOver && !World.Victory &&
+        V12TideBeacon is Vector2 signal &&
+        (V12TidePassWaiting || V12TideSiteOpen && World.Hero.Pos.DistanceSquaredTo(signal)<=100*100)
+            ? V12TideGuidedEntrance(signal) : null;
+    internal bool V12TideSiteOpen=>V12TideBeacon.HasValue && !_v12Rallied && !_v12StandardPromised && _v12Group<_v12Plan.Groups;
     private float _v12Armor;
     private string _v12HudPrefix="",_v12HudRest="",_v12HudText="";
     private (int Amount,bool Marked,string Hint)? _v12HudKey;
@@ -50,7 +62,8 @@ public sealed partial class CombatSimulation
                 }
                 if(last!=null && best>280*280)hint=JourneyCompass(last.Pos-World.Hero.Pos);
             }
-            if(V12TideBeacon is Vector2 beacon && !_v12Rallied && !_v12StandardPromised)
+            if(V12TidePassWaiting)hint="WAIT";
+            else if(V12TideSiteOpen && V12TideBeacon is Vector2 beacon)
             {
                 var delta=beacon-World.Hero.Pos;
                 hint=delta.LengthSquared()<=100*100?"F":JourneyCompass(delta);
@@ -67,7 +80,8 @@ public sealed partial class CombatSimulation
                 V12TideKind.General=>amount>=0?$"可击穿阵衣 {amount}":"击溃墨渊镇关将",
                 _=>$"歼敌 {amount}/{V12TideBudget}"
             };
-            string suffix=hint.Length==0?"":
+            string suffix=hint.Length==0?"": hint=="WAIT"?" · 引阵已发 · 待入口警示":
+                V12TidePass && V12TideSiteOpen ? (hint=="F"?" · F 引阵 · 预看入口":" · 引阵碑 "+hint):
                 kind==V12TideKind.Hunt?" · 残敌 "+hint:hint=="F"?" · F 鸣烽诱旗":" · 烽台 "+hint;
             return _v12HudText=_v12HudPrefix+aim+suffix;
         }
@@ -98,19 +112,26 @@ public sealed partial class CombatSimulation
         _v12Group=_v12Born=_v12Retreated=V12TideWaveTicks=0;
         _v12StartKills=World.KillCount;_v12Next=1;_v12Armor=0;
         _v12Objective=null;_v12March.Clear();V12TideSafe=false;
-        _v12Rallied=_v12StandardPromised=false;
-        V12TideBeacon=_v12Plan.Kind==V12TideKind.Banner?
+        _v12Rallied=_v12StandardPromised=false;_v12PassGroup=-1;_v12Bow.Clear();
+        V12TidePassAxis=Vector2.FromAngle(Mathf.DegToRad((int)((waveKey>>9)%360)));
+        V12TideBeacon=_v12Plan.Kind==V12TideKind.Banner || V12TidePass?
             World.Hero.Pos+Vector2.FromAngle(Mathf.DegToRad((int)(waveKey%360)))*280f:null;
     }
 
-    // Optional map event: spend position and telegraph time to lure THIS wave's existing
-    // standard to a chosen seam. Never spawns an extra reward farm or changes the kill budget.
+    // Optional map signal: spend position and telegraph time to draw this wave's
+    // ordinary formation (or existing standard) into a displayed arrival lane.
+    // It cannot spawn an extra reward farm or change the kill budget.
     internal bool V12TideInteract()
     {
         if(!V12TideActive || V12TideSafe || World.Victory || World.GameOver || World.ManualOpen ||
-            _v12Rallied || _v12StandardPromised || V12TideBeacon is not Vector2 at ||
+            !V12TideSiteOpen || V12TideBeacon is not Vector2 at ||
             World.Hero.Pos.DistanceSquaredTo(at)>100*100)return false;
         _v12Rallied=true;_v12Next=V12TideWaveTicks+1;
+        if(V12TidePass){
+            _v12PassGroup=_v12Group;
+            AddCallout(at,"引阵已发 · 看入口标记",new Color(.62f,.83f,.75f),1.2f);
+            World.EmitAudio("chime");return true;
+        }
         AddCallout(at,"烽起 · 墨旗向此集结",new Color(.94f,.68f,.38f),1.2f);World.EmitAudio("chime");return true;
     }
 
@@ -162,10 +183,10 @@ public sealed partial class CombatSimulation
         if(_v12Group<_v12Plan.Groups && _v12March.Count==0)
         {
             var next=_v12Plan.Order(_v12Group);
-            next=next with { Standard=!_v12StandardPromised && (next.Standard || _v12Rallied) };
+            next=next with { Standard=_v12Plan.Kind==V12TideKind.Banner && !_v12StandardPromised && (next.Standard || _v12Rallied) };
             if(alive+next.Amount<=_v12Plan.Capacity)
             {
-                if(alive==0) _v12Next=Math.Min(_v12Next,V12TideWaveTicks+24);
+                if(alive==0) _v12Next=Math.Min(_v12Next,V12TideWaveTicks+(_v12Plan.Pressing?0:24));
                 else if(alive is 1 or 2 && _v12Next>V12TideWaveTicks &&
                     _v12Plan.CanRelay(next.Group) && V12TideTailVisible())
                     _v12Next=V12TideWaveTicks;
@@ -177,6 +198,7 @@ public sealed partial class CombatSimulation
         // clear condition. Re-entry retains health, status, id and original kill value.
         if(_v12Group==_v12Plan.Groups && alive<=5)
             foreach(var e in World.Enemies)if(!e.Dead)e.StandOff=false;
+        V12TideBowStep(_v12Plan.Kind==V12TideKind.Hunt && _v12Group==_v12Plan.Groups && _v12March.Count==0 && alive<=5);
         if((V12TideWaveTicks%15)==0)RejoinAbandoned();
         if(World.ActiveBoss is {} boss && !boss.Dead && V12TideWaveTicks%30==0)
         {
@@ -207,17 +229,52 @@ public sealed partial class CombatSimulation
         return true;
     }
 
+    private (Vector2 Gate,Vector2 Axis) V12TideGuidedEntrance(Vector2 signal)
+    {
+        var hero=World.Hero.Pos;
+        var half=VisibleHalf.X>2 && VisibleHalf.Y>2?VisibleHalf:new Vector2(640,360);
+        var camera=World.CameraPos;
+        var toward=signal+V12TidePassAxis*245f-hero;
+        var axis=toward.LengthSquared()>1?toward.Normalized():V12TidePassAxis;
+        float edge=Math.Min(half.X/Math.Max(.01f,Math.Abs(axis.X)),half.Y/Math.Max(.01f,Math.Abs(axis.Y)));
+        var inset=new Vector2(Math.Max(1,half.X-26),Math.Max(1,half.Y-26));
+        var gate=(hero+axis*Math.Min(edge*.87f,550f)).Clamp(camera-inset,camera+inset);
+        // Near an extreme camera edge, do not squeeze the lead line to the player's
+        // feet. Pick the visible inward lane from the closest tactical sector.
+        const float clear=146;
+        if(gate.DistanceSquaredTo(hero)<clear*clear)
+        {
+            var inward=(camera-hero).Normalized();
+            if(inward.IsZeroApprox())inward=half.X>=half.Y?Vector2.Right:Vector2.Down;
+            gate=(hero+inward*clear).Clamp(camera-inset,camera+inset);
+        }
+        var approach=(gate-hero).Normalized();
+        return (gate,approach.IsZeroApprox()?axis:approach);
+    }
+
     private void V12TideTell(V12TideOrder order)
     {
         var half=VisibleHalf.X>2 && VisibleHalf.Y>2?VisibleHalf:new Vector2(640,360);
         var hero=World.Hero.Pos;var axis=Vector2.FromAngle(Mathf.DegToRad(order.Bearing));
+        var baselineShape=V12TideRegion==0?order.Shape:new V12TidePlan(V12TideWave,_v12Plan.Seed).Order(order.Group).Shape;
+        // Calling the general early commits to a two-front retinue; the icon, paid population,
+        // health and death condition do not change. A prepared sword build can kill through either flank.
+        if(order.General && _v12Early)order=order with{Shape=V12Formation.Pincers};
+        (Vector2 Gate,Vector2 Axis)? guided=null;
+        if(V12TidePass && order.Group==_v12PassGroup && V12TideBeacon is Vector2 signal)
+        {
+            // Freeze the exact same projection shown by the signal. If a prior
+            // group delayed the reveal, the final cue starts only now for 45+ ticks.
+            guided=V12TideGuidedEntrance(signal);
+            axis=guided.Value.Axis;
+            order=order with{Shape=V12Formation.Spearhead};
+        }
         bool first=V12TideWave==1 && order.Group==0;
         int warn=order.General?90:first?60:45;
         int region=V12TideRegion;
         // High-realm formations close earlier and approach from new directions. Keep the
         // ordinary composition after the opening front: heavy-unit orb value is much
         // higher and turning every later squad into brutes would undo growth cadence.
-        var baselineShape=region==0?order.Shape:new V12TidePlan(V12TideWave,_v12Plan.Seed).Order(order.Group).Shape;
         Vector2? leaderGate=null;
         for(int i=0;i<order.Amount;i++)
         {
@@ -231,7 +288,7 @@ public sealed partial class CombatSimulation
             float edge=Math.Min(half.X/Math.Max(.01f,Math.Abs(dir.X)),half.Y/Math.Max(.01f,Math.Abs(dir.Y)));
             // A small viewport has no room for the usual minimum distance: cap the
             // gate by the actual visible ray even if the outer ranks march offscreen.
-            var gate=hero+dir*Math.Min(edge*.87f,550f);
+            var gate=guided?.Gate??hero+dir*Math.Min(edge*.87f,550f);
             if(order.Standard && _v12Rallied && V12TideBeacon is Vector2 beacon)gate=beacon+dir*42f;
             int rank=i/lanes;
             float lateral=((rank+1)/2)*((rank%2)==0?-1:1)*27f;
@@ -247,7 +304,9 @@ public sealed partial class CombatSimulation
             var kind=general?EnemyKind.Boss:
                 captain || screen || (V12TideWave>=3 && order.Group%5==3 && i==1) || (baselineShape==V12Formation.Spearhead && i==1 && order.Group%2==0)?EnemyKind.Brute:
                 (pursuit || (V12TideWave>=2 && (i+order.Group)%5==0))?EnemyKind.Charger:EnemyKind.Wisp;
-            _v12March.Add(new(V12TideWaveTicks+warn+(order.General?0:stagger),V12TideWaveTicks,gate,body,kind,captain,general));
+            bool bow=kind==EnemyKind.Wisp && (order.General ? i==3 :
+                !order.Standard && V12TideWave>=7 && order.Group%9==3 && i==3);
+            _v12March.Add(new(V12TideWaveTicks+warn+(order.General?0:stagger),V12TideWaveTicks,gate,body,kind,captain,general,bow,bow&&order.General,guided.HasValue));
         }
         if(leaderGate is Vector2 objectiveGate)
         {AddCallout(objectiveGate,order.General?"阵鼓三声 · 将至":"墨旗立 · 统领将至",new Color(.92f,.68f,.39f),1.1f);World.EmitAudio("boss");}
@@ -280,6 +339,7 @@ public sealed partial class CombatSimulation
             if(m.Standard){scale*=1.65f;e.Radius*=1.13f;_v12Objective=e;}
             if(region>0){scale*=1f+.10f*region;e.Speed*=1f+.06f*region;e.AttackCooldown/=1f+.08f*region;}
             e.Hp=e.MaxHp*=scale; World.Enemies.Add(e);Meter.Spawned++;
+            if(m.Archer && _v12Bow.Count<2)_v12Bow.Add(new(e,m.Escort){Next=V12TideWaveTicks+24});
         }
         _v12Born++;
     }
@@ -319,7 +379,7 @@ public sealed partial class CombatSimulation
 
     private void V12TideDisarm()
     {
-        World.EnemyShots.Clear();_delayedActions.Clear();_scheduled.Clear();
+        _v12Bow.Clear();World.EnemyShots.Clear();_delayedActions.Clear();_scheduled.Clear();
         _journeyDanger.Clear();_march.Clear();_guards.Clear();
         World.Waves.Clear();World.FlyingSwords.Clear();World.ThunderMines.Clear();World.FireRings.Clear();
         World.ShadowEchoes.Clear();World.UltDrops.Clear();World.Form=null;World.Hero.UltActiveTimer=0;

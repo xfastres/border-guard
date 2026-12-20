@@ -10,7 +10,7 @@ public partial class InkGroundRenderer
     internal void DrawV12Tide(CombatSimulation sim)
     {
         if(!sim.V12TideActive || sim.V12TideSafe || sim.World.GameOver || sim.World.Victory)return;
-        if(sim.V12TideBeacon is Vector2 beacon && sim.V12TideObjectiveId==0)
+        if(sim.V12TideSiteOpen && sim.V12TideBeacon is Vector2 beacon)
         {
             DrawSetTransform(beacon,0,new Vector2(1,.60f));DrawCircle(Vector2.Zero,23,TideInk);
             DrawArc(Vector2.Zero,24,.1f,Mathf.Tau-.16f,26,TideBronze,2,true);
@@ -18,7 +18,22 @@ public partial class InkGroundRenderer
             DrawLine(beacon+new Vector2(-11,-3),beacon+new Vector2(-7,-25),TideBronze,3,true);
             DrawLine(beacon+new Vector2(11,-3),beacon+new Vector2(7,-25),TideBronze,3,true);
             DrawLine(beacon+new Vector2(-10,-18),beacon+new Vector2(10,-18),TideBronze,3,true);
-            DrawLine(beacon+new Vector2(-5,-24),beacon+new Vector2(3,-34),new Color(.95f,.55f,.31f),4,true);
+            if(sim.V12TidePass){
+                DrawLine(beacon+new Vector2(-15,-30),beacon+new Vector2(-3,-20),new Color(.61f,.87f,.78f),3,true);
+                DrawLine(beacon+new Vector2(15,-30),beacon+new Vector2(3,-20),new Color(.61f,.87f,.78f),3,true);
+            }else DrawLine(beacon+new Vector2(-5,-24),beacon+new Vector2(3,-34),new Color(.95f,.55f,.31f),4,true);
+        }
+        if(sim.V12TidePassGuide is {} guide && sim.V12TideBeacon is Vector2 signal)
+        {
+            // Perceptibly separate the beacon (signal) from the preview beyond it.
+            // A dashed ink tail is a preview, never the bronze arrival warning.
+            var ink=new Color(.60f,.86f,.77f,.64f);
+            for(int i=1;i<9;i++)
+                DrawLine(signal.Lerp(guide.Gate,i/9f),signal.Lerp(guide.Gate,(i+.32f)/9f),ink,1.5f,true);
+            var wing=guide.Axis.Orthogonal()*6;
+            DrawLine(guide.Gate-guide.Axis*10+wing,guide.Gate,ink,2,true);
+            DrawLine(guide.Gate-guide.Axis*10-wing,guide.Gate,ink,2,true);
+            DrawArc(guide.Gate,12,.25f,Mathf.Tau-.25f,16,ink,1.5f,true);
         }
         var column=sim.V12TideMarch;Vector2 seen0=default,seen1=default;int shown=0;
         foreach(var marcher in column)
@@ -42,7 +57,7 @@ public partial class InkGroundRenderer
         }
         foreach(var m in column)
         {
-            if(m.Due-sim.V12TideWaveTicks>18)continue;
+            if(!m.Guided && m.Due-sim.V12TideWaveTicks>18)continue;
             DrawLine(m.Body+new Vector2(-5,2),m.Body+new Vector2(4,2),new Color(TideBronze,.65f),1.7f,true);
         }
         if(sim.V12TideObjectiveId==0 || sim.World.ActiveBoss!=null)return;
@@ -54,6 +69,25 @@ public partial class InkGroundRenderer
             var cloth=top+new Vector2(16,-3);
             DrawLine(top,cloth,TideBronze,4,true);DrawLine(cloth,top+new Vector2(0,10),TideBronze,3,true);
             break;
+        }
+    }
+}
+
+public partial class InkDangerLayer
+{
+    // Both VFX modes show the same swept space as the damaging projectile, above sword effects.
+    internal void DrawV12ArcherWarnings(CombatSimulation sim)
+    {
+        var archers=sim.V12TideArchers;
+        for(int i=0;i<archers.Count;i++){
+            var a=archers[i];
+            if(a.Body.Dead)continue;
+            var eye=a.Body.Pos+Vector2.Up*(a.Body.Radius+16);
+            DrawLine(eye+new Vector2(-6,0),eye+new Vector2(0,-5),new Color(.96f,.75f,.52f),2,true);
+            DrawLine(eye+new Vector2(0,-5),eye+new Vector2(6,0),new Color(.96f,.75f,.52f),2,true);
+            if(a.Wind>0)DrawV12ChargeLane(a.Origin+a.Direction*V12TideArcher.Offset,a.Direction,
+                V12TideArcher.Speed*V12TideArcher.Life,V12TideArcher.Radius+V12TideArcher.HeroRadius,
+                1-a.Wind/(float)V12TideArcher.Preparation);
         }
     }
 }

@@ -95,12 +95,36 @@ internal sealed partial class V12HomeLandmark : V12HomeBrush
             case "arena":Arena(ink);break;case "dao":Daotai(ink);break;
             case "retreat":Hut(true,ink);break;default:Hut(false,ink);break;
         }
-        if(Rank>=2){Lantern(-59,-6,ink);Lantern(59,-6,ink);}
+        if(Rank>=2){Annex(key,ink);}
         if(Near)Ring(0,key=="gate"?-10:33,24,7,new Color(ink.R,ink.G,ink.B,.90f),1.8f);
         string label=Site.Title+(Rank==0&&key!="gate"?" · 遗址":"");
         int w=(int)InkUiTheme.BodyFont().GetStringSize(label,HorizontalAlignment.Left,-1,16).X;
         DrawRect(new(-w*.5f-8,19,w+16,21),new Color(.05f,.09f,.10f,.91f));
         Text(-w*.5f,35,label,16,Near?C("fff3c4"):C("e1dfc9"));
+    }
+    // Upgrades reveal a functional silhouette (not the same lantern pair in six places).
+    void Annex(string key,Color c)
+    {
+        var dark=C("293f40");var brass=C("bda277");
+        switch(key){
+            case "library":
+                Shape(dark,new(43,-13),new(61,-19),new(75,-12),new(58,-4));
+                for(int i=0;i<3;i++){Line(49+i*5,-13-i,52+i*5,-26-i,c,3);Line(51+i*5,-14-i,54+i*5,-22-i,brass,1);}
+                break;
+            case "retreat":
+                for(int i=0;i<3;i++)Ring(54,-6-i*5,15-i*3,4-i*.5f,c.Darkened(.15f+i*.12f),1.4f);
+                Line(54,-12,54,-27,brass,2);break;
+            case "forge":
+                Shape(dark,new(40,-10),new(64,-15),new(76,-9),new(61,-4),new(59,2),new(48,1));
+                Line(49,-9,66,-12,brass,2);Line(56,-9,68,-25,c,3);Line(64,-27,73,-22,brass,4);break;
+            case "arena":
+                Line(47,0,50,-40,brass,3);Shape(c.Darkened(.2f),new(50,-38),new(72,-30),new(51,-22));
+                Ring(51,1,15,4,c,1);break;
+            case "pool":
+                Ring(54,-4,15,5,c,2);Line(49,-4,47,-28,brass,2);Line(51,-4,62,-29,c,2);break;
+            case "dao":
+                Ring(55,-6,14,4,c,2);Shape(brass,new(51,-12),new(54,-29),new(60,-18),new(58,-10));break;
+        }
     }
     void Ruin(string key,Color ink)
     {

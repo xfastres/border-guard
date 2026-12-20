@@ -20,6 +20,7 @@ internal static class V12GrowthHudChecks
             using var release=new InputEventKey{Keycode=k,PhysicalKeycode=k,Pressed=false,CtrlPressed=ctrl,ShiftPressed=shift};
             root.PushInput(press,true);root.PushInput(release,true);
         }
+        await V12ClarityChecks.Run(stage);
         var sim=new CombatSimulation();sim.World.Manual.BeginCards(SwordSchool.ReturnEdge);
         var g=new V12GrowthRun(71);var h=new V12GrowthHud();stage.AddChild(h);
         int persisted=0, pageMoves=0;h.Bind(g,sim,()=>persisted++,()=>pageMoves++);await Frame();
@@ -81,6 +82,14 @@ internal static class V12GrowthHudChecks
         var firstTitle=h.FindChildren("*","Label",true,false).OfType<Label>()
             .First(l=>l.Text==InkCards.Name(g.Offer!.Rows[0]));
         Need(scroll!.GetGlobalRect().Encloses(firstTitle.GetGlobalRect()),"opening reward hid the first card title");
+        int DraftCopy() => h.FindChild("Reward0",true,false)!.FindChildren("*","Label",true,false)
+            .OfType<Label>().Where(l=>l.IsVisibleInTree()).Sum(l=>l.Text.Length);
+        int summaryChars=DraftCopy();
+        var row0=g.Offer!.Rows[0];var cardPreview=V12BuildBook.Preview(sim.World.Manual,row0);
+        bool AnyRewardLine(string value) => h.FindChild("Reward0",true,false)!.FindChildren("*","Label",true,false)
+            .OfType<Label>().Any(l=>l.IsVisibleInTree() && l.Text==value);
+        Need(!AnyRewardLine(cardPreview.Formation) && AnyRewardLine(cardPreview.Action),
+            $"basic reward card repeats a full automatic build recipe; overview text chars={summaryChars}");
         KeyPress(Key.Space);await Frame();
         Need(g.Pending==2 && g.Paused && g.Resolved==0,"Space dash activated focused reward");
         KeyPress(Key.Key1,ctrl:true);await Frame();
@@ -93,6 +102,10 @@ internal static class V12GrowthHudChecks
         KeyPress(Key.Enter);await Frame();
         Need(g.Paused && Button("Details").Text=="收起规则" && root.GuiGetFocusOwner()?.Name=="Details",
             "Enter activation or focus after rebuild failed");
+        int expandedChars=DraftCopy();
+        Need(AnyRewardLine(cardPreview.Formation) && expandedChars>summaryChars && AnyRewardLine(cardPreview.Action),
+            "Details does not recover the full, true rule projection");
+        GD.Print($"V12 DRAFT CLARITY overviewChars={summaryChars} detailChars={expandedChars} slotActionAlwaysVisible=true");
         var headerAfter=h.FindChildren("*","Label",true,false).OfType<Label>()
             .First(l=>l.IsVisibleInTree() && l.Text.Contains("休整已停表",StringComparison.Ordinal));
         Need(headerAfter.GetGlobalRect().Position==headerBefore &&
@@ -115,7 +128,26 @@ internal static class V12GrowthHudChecks
         KeyPress(Key.G);await Frame();Need(g.Offer!.Rows.SequenceEqual(rows),"reopening re-rolled");
         KeyPress(Key.Key2);await Frame();Need(g.Pending==0 && !g.Paused,"keyboard choice failed");
         KeyPress(Key.Tab);await Frame();Need(g.Page==V12GrowthPage.Book,"book opening");
-        int priorRank=sim.World.Manual.RankOf(0);await Click("Card0");await Click("DestDash");await Click("Equip");
+        var readingCopy=Button("CloseBook");
+        KeyPress(Key.Escape);await Frame();KeyPress(Key.Tab);await Frame();
+        Need(ReferenceEquals(readingCopy,Button("CloseBook")) && root.GuiGetFocusOwner()==readingCopy,
+            "unchanged sword book rebuilt every Control on repeated Tab / Esc or lost keyboard focus");
+        int priorRank=sim.World.Manual.RankOf(0),priorEdit=persisted;
+        var priorSlot=sim.World.Manual.EquippedSlot(0);
+        var firstPreview=h.FindChild("PreviewAction",true,false);
+        var destination=Button("DestDash");
+        await Click("Card0");await Click("DestDash");
+        Need(ReferenceEquals(readingCopy,Button("CloseBook")) &&
+             ReferenceEquals(firstPreview,h.FindChild("PreviewAction",true,false)) &&
+             ReferenceEquals(destination,Button("DestDash")) &&
+             root.GuiGetFocusOwner()==destination && destination.Text.StartsWith("●",StringComparison.Ordinal),
+             "reading a card or inspecting a new slot rebuilt modal nodes or broke focus");
+        Need(sim.World.Manual.EquippedSlot(0)==priorSlot && persisted==priorEdit &&
+             !Button("Equip").Disabled &&
+             h.FindChild("PreviewAction",true,false) is Label dashAction &&
+                 dashAction.Text==V12BuildBook.Preview(sim.World.Manual,0,ActionSlot.Dash).Action,
+             "trial slot preview secretly edited setup or showed an old slot action");
+        await Click("Equip");
         Need(sim.World.Manual.EquippedSlot(0)==ActionSlot.Dash,"preview/equip did not change real loadout");
         await Click("Unequip");Need(sim.World.Manual.RankOf(0)==priorRank && sim.World.Manual.EquippedSlot(0)==null,"put into reserve");
         // Arrange a guard already acquired into its normal recall slot, then test only the
@@ -133,6 +165,24 @@ internal static class V12GrowthHudChecks
         KeyPress(Key.Tab);await Frame();
         Need(g.Page==V12GrowthPage.Book && root.GuiGetFocusOwner()!=focus,"Tab closed book rather than navigating");
         await Click("CloseBook");Need(!g.Paused,"fixed close button did not close the book");
+        var restModel=new V12GrowthRun(19);
+        for(int lv=2;lv<=6;lv++)restModel.RecordLevel(lv);
+        restModel.SetSafe(true);
+        while(restModel.Pending>0)
+        {
+            Need(restModel.OpenRewards(V12GrowthService.Catalog(sim.World.Manual,restModel)) && restModel.Skip(),
+                "earn test shards through the normal three skip operations");
+        }
+        var hero=sim.World.Hero;hero.Hp=hero.MaxHp;hero.Intent=hero.MaxIntent;
+        h.Bind(restModel,sim,()=>{});KeyPress(Key.Tab);await Frame();
+        Need(restModel.Shards==3 && Button("Breathe").Disabled && Button("Breathe").Text.Contains("已满"),
+            "full resources falsely offer a spendable heal");
+        KeyPress(Key.Escape);hero.Hp-=20;KeyPress(Key.Tab);await Frame();
+        Need(!Button("Breathe").Disabled,"injured player with three shards cannot breathe");
+        await Click("Breathe");
+        Need(restModel.Shards==0 && hero.Hp==hero.MaxHp && Button("Breathe").Disabled,
+            "actual treatment does not update resource, payout and available action together");
+        KeyPress(Key.Escape);await Frame();
         // Purposefully a screenshot-free HUD fixture: the wave director validates a
         // structurally legal boundary from the real plan. This doesn't claim wave combat was played here.
         var lastSim=new CombatSimulation();lastSim.World.Manual.BeginCards(SwordSchool.Thunder);

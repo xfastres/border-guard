@@ -66,7 +66,6 @@ internal static class ActorPoses
         float bob = Mathf.Sin(h.WalkPhase * 2f) * (h.Vel.Length() > 25f ? 2.2f : 0f)
                   + Mathf.Sin(h.BreathPhase) * 0.8f;
         bool hurtFlash = h.HurtFlashTimer > 0f;
-        float faceX = Mathf.Cos(facing) >= 0f ? 1f : -1f;
         float plant = swinging && p < split ? (1f - p / split) : 0f;
         Vector2 aim = Vector2.FromAngle(facing);
         Vector2 travel = h.Vel.Normalized();
@@ -80,7 +79,10 @@ internal static class ActorPoses
         Vector2 head = shoulder + new Vector2(aim.X*2f, -10f);
         Vector2 hemLag = (-h.Vel * 0.036f - aim * plant * 11f).LimitLength(17f);
         hemLag.Y *= 0.4f;
-        var freeHand = shoulder + new Vector2(-faceX * (14f + plant*9f), 12f - plant*8f)
+        // Rotate the off-hand in the same projected body space as the blade. A binary
+        // left/right flip used to throw this hand 28px when crossing a vertical heading.
+        float reach = 14f + plant*9f;
+        var freeHand = shoulder + new Vector2((-aim.X+aim.Y*.52f)*reach, 12f-plant*8f-aim.Y*reach*.26f)
             - travel * (stride * 8f);
         Vector2 hem = hip + new Vector2(-torque*10f, 14f) + hemLag;
 

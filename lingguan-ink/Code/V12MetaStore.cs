@@ -252,7 +252,7 @@ public sealed partial class V12MetaStore
     }
 
     public bool SaveSafe(Guid id,int completedWave,int expectedRevision,string stateJson,V12MetaEvidence facts,
-        IReadOnlyDictionary<string,string>? discoveryBuilds=null)
+        IReadOnlyDictionary<string,string>? discoveryBuilds=null,IReadOnlyDictionary<string,V12BuildSnapshot>? practiceBooks=null)
     {
         return Edit(a=>{
             var w=a.Active;
@@ -268,7 +268,7 @@ public sealed partial class V12MetaStore
             }
             var newThisWave=QualifiedDiscoveries(facts).Except(a.Profile.Discoveries,StringComparer.Ordinal).ToArray();
             MergeEvidence(a.Profile,w.Facts,facts);
-            RetainExactSources(a.Profile,w,facts,discoveryBuilds);
+            RetainExactSources(a.Profile,w,facts,discoveryBuilds,practiceBooks);
             a.Active=w with{BankedGain=bank,NewDiscoveries=Union(w.NewDiscoveries,newThisWave),Wave=completedWave,Revision=checked(w.Revision+1),StateJson=stateJson,Facts=facts};
             return true;
         });
@@ -295,7 +295,7 @@ public sealed partial class V12MetaStore
     }
 
     public bool FinishRun(Guid id,bool won,V12MetaEvidence facts,string buildSummary,string pendingEvolution,
-        int? expectedRevision=null,int? completedWaves=null,IReadOnlyDictionary<string,string>? discoveryBuilds=null)
+        int? expectedRevision=null,int? completedWaves=null,IReadOnlyDictionary<string,string>? discoveryBuilds=null,IReadOnlyDictionary<string,V12BuildSnapshot>? practiceBooks=null)
     {
         int observedRevision=expectedRevision??Active?.Revision??-1;
         return Edit(a=>{
@@ -305,17 +305,24 @@ public sealed partial class V12MetaStore
                !BoundText(buildSummary,4096) || !BoundText(pendingEvolution,1024) ||
                (completedWaves.HasValue && (completedWaves is <0 or >256 || completedWaves.Value!=w.Wave+(won?1:0))))
                 return Reject("缺少真实结算依据");
+            if(won && completedWaves is int shownWaves &&
+                (shownWaves is <MinEarlyFinaleWaves or >CombatSimulation.V12TideWaves || facts.BossKills<=w.Facts.BossKills))
+                return Reject("首领未在有效决战中被斩落");
             var p=a.Profile;
             var earlier=w.RunUnlocks??AvailableUnlocks(p,w.NewDiscoveries);
             // A discovery banked at wave-end is not "new again" on the recap.
             var newAtFinish=QualifiedDiscoveries(facts).Except(p.Discoveries,StringComparer.Ordinal).ToArray();
             MergeEvidence(p,w.Facts,facts);
-            RetainExactSources(p,w,facts,discoveryBuilds);
+            RetainExactSources(p,w,facts,discoveryBuilds,practiceBooks);
             var bank=w.BankedGain??PriorWaveGain(w.Wave);
             if(won) {
+                // Quote again inside the write lock. History never changes, and clients that
+                // omit the actual counted final tide cannot claim the new full-route grant.
+                var finale=completedWaves is int total
+                    ? RegionFinale(p,total<CombatSimulation.V12TideWaves) : BaseFinaleGain;
                 p.Wins=checked(p.Wins+1);
-                PayGain(p,FinaleGain);
-                bank=bank.Plus(FinaleGain);
+                PayGain(p,finale);
+                bank=bank.Plus(finale);
             }
             p.Runs=checked(p.Runs+1);
             p.History.Insert(0,new(w.Id,w.Seed,w.Starter,won,completedWaves??w.Wave,facts,buildSummary,pendingEvolution,

@@ -91,6 +91,7 @@ internal static class V12MetaChecks
         RejectStaleCourtyardQuotes(dir);
         PersistSettledUnlocksAndRecap(dir);
         PreserveDiscoverySources(dir);
+        V12MetaR13Checks.Run(dir);
     }
     private static void PersistSettledUnlocksAndRecap(string directory)
     {
@@ -122,9 +123,12 @@ internal static class V12MetaChecks
             s.Unlocks is {VigilReward:true,VoltStarter:false} &&
             s.Profile.History[0].NewUnlocks.SequenceEqual([V12MetaStore.VigilUnlockId]) &&
             s.RecapCopy(first).Unlocked.Contains("引渡火灯"),"settled loss unlocks only the earned reward pool");
-        Need(s.BeginRun(44,SwordSchool.ReturnEdge,out var won) && s.Unlocks.VigilReward &&
-            s.FinishRun(won,true,V12MetaEvidence.Empty with{Kills=1,BossKills=1},"","",
-                expectedRevision:0,completedWaves:1) &&
+        Need(s.BeginRun(44,SwordSchool.ReturnEdge,out var won) && s.Unlocks.VigilReward,
+            "earned finale with Vigil available");
+        for(int wave=1;wave<=4;wave++)
+            Need(s.SaveSafe(won,wave,wave-1,"{}",V12MetaEvidence.Empty),"made it to the earliest finale");
+        Need(s.FinishRun(won,true,V12MetaEvidence.Empty with{Kills=1,BossKills=1},"","",
+                expectedRevision:4,completedWaves:5) &&
             s.Profile.History[0].NewUnlocks.SequenceEqual([V12MetaStore.VoltUnlockId]),
             "an independent later victory did not complete the witnessed Volt condition");
         Need(!s.BeginRun(46,SwordSchool.Lantern,out _,voltStarter:true),"the alternative opening must remain exclusive to Thunder");
@@ -417,14 +421,18 @@ internal static class V12MetaChecks
             !store.FinishRun(id,true,boss,"","",expectedRevision:1,completedWaves:3) &&
             !store.FinishRun(id,true,boss,"","",expectedRevision:0,completedWaves:2),
             "an omitted final wave, non-earned extra wave, or stale revision was accepted");
-        Need(store.FinishRun(id,true,boss,"","",expectedRevision:1,completedWaves:2) &&
-            store.Profile.History[0].Waves==2 && store.Profile.BankedWaves==1 && store.Profile.Wins==1,
+        Need(!store.FinishRun(id,true,boss,"","",expectedRevision:1,completedWaves:2),
+            "a count-matching but impossible premature boss run was accepted");
+        for(int wave=2;wave<=4;wave++)
+            Need(store.SaveSafe(id,wave,wave-1,"{}",noHits),"earned ordinary prerequisite wave");
+        Need(store.FinishRun(id,true,boss,"","",expectedRevision:4,completedWaves:5) &&
+            store.Profile.History[0].Waves==5 && store.Profile.BankedWaves==4 && store.Profile.Wins==1,
             "finale result not included in completion history or paid a second ordinary wave");
         Need(store.BeginRun(64,SwordSchool.ReturnEdge,out id) &&
             !store.FinishRun(id,false,noHits,"","",expectedRevision:0,completedWaves:1) &&
             store.FinishRun(id,false,noHits,"","",expectedRevision:0,completedWaves:0),
             "loss could add a wave to the terminal entry");
-        Need(store.Profile.History[0].Waves==0 && store.Profile.BankedWaves==1,"loss changed earned accounting");
+        Need(store.Profile.History[0].Waves==0 && store.Profile.BankedWaves==4,"loss changed earned accounting");
     }
 
     private static void FirstLossCopy(string path)
@@ -463,11 +471,12 @@ internal static class V12MetaChecks
         var next=after.RecapCopy(banked);
         Need(next.Next.Contains("闭关室"),"earned actual breakthrough missing from suggested next action");
         Need(after.BeginRun(98,SwordSchool.ReturnEdge,out var early),"early finale fixture");
-        Need(after.SaveSafe(early,1,0,"{}",no)&&after.SaveSafe(early,2,1,"{}",no),"saved before early challenge");
+        for(int wave=1;wave<=4;wave++)
+            Need(after.SaveSafe(early,wave,wave-1,"{}",no),"saved before early challenge");
         var final=no with {Kills=1,BossKills=1};
-        Need(after.FinishRun(early,true,final,"回锋","",expectedRevision:2,completedWaves:3),"early win fixture");
+        Need(after.FinishRun(early,true,final,"回锋","",expectedRevision:4,completedWaves:5),"early win fixture");
         var won=after.RecapCopy(early);
-        Need(won.Progress.Contains("已完成 3 潮")&&won.Retained.Contains("21 灵材")&&won.Retained.Contains("15 修为")
+        Need(won.Progress.Contains("已完成 5 潮")&&won.Retained.Contains("38 灵材")&&won.Retained.Contains("28 修为")
              &&won.Discoveries.Contains("一剑破关"),"early finale included unplayed waves or omitted actual boss credit");
     }
 

@@ -29,6 +29,8 @@ internal sealed class V12Run
     private readonly HashSet<string> _rules = new(StringComparer.Ordinal);
     private readonly HashSet<string> _seenWitnesses = new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> _witnessBuilds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string,V12BuildSnapshot> _witnessBooks = new(StringComparer.Ordinal);
+    private readonly V12MetaSupportPulse _supportPulse = new();
     internal V12SessionClock Clock { get; }
     internal V12GrowthRun Growth { get; }
     internal CombatSimulation Sim { get; }
@@ -128,7 +130,7 @@ internal sealed class V12Run
         if (store?.Preparation() is { } prep)
             sim.World.Hero.DamageMult *= 1 + Math.Min(4, prep.RevisitBonus) * .20f;
         sim.V12SwordAccepted = Accepted;
-        sim.V12SwordPaid = Paid;
+        sim.V12SwordPaidDetailed = Paid;
         sim.V12BuildWitness = Witness;
         sim.V12SwordWantsAnchor = sim.V12BuildWantsAnchor;
         sim.V12DispatchActions = Dispatch;
@@ -189,12 +191,15 @@ internal sealed class V12Run
         Sim.V12BuildOnCommand(id, slot, aim, automatic);
     }
 
-    private void Paid(long id, ActionSlot slot, EnemyState enemy, Vector2 contact, bool automatic)
+    private void Paid(long id, ActionSlot slot, EnemyState enemy, Vector2 contact, bool automatic, bool catchCut)
     {
         _hits++;
-        if (slot == ActionSlot.Heavy) { _returns++; Growth.Witness("return-thread"); }
+        if (slot == ActionSlot.Heavy && !catchCut) { _returns++; Growth.Witness("return-thread"); }
         if (slot == ActionSlot.Flying) { _steers++; Growth.Witness("steer-weave"); }
         if (enemy.Dead) _swordKills++;
+        if (!catchCut && _store?.Profile.Support is {} support &&
+            _supportPulse.TryApply(support,Clock.CompletedWaves,Sim.V12TideWave,slot,Sim.World.Hero,enemy,contact))
+            Sim.V12SupportCue(support,contact);
         Sim.V12BuildOnHit(id, slot, enemy, contact, automatic);
     }
 
@@ -318,7 +323,7 @@ internal sealed class V12Run
             Sim.World.Manual.V12CaptureBuild(), Growth.Capture(), Sim.V12TideCapture(), _inscriptionApplied, Sim.V12CaptureLanternSustain());
         // The revision belongs to this simulation, not the mutable store view. A rejected
         // write can refresh that view but can never grant ownership to this stale run.
-        bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts, _witnessBuilds);
+        bool ok = _store.SaveSafe(_id, Clock.CompletedWaves, _saveRevision, JsonSerializer.Serialize(checkpoint), Facts, _witnessBuilds, practiceBooks:_witnessBooks);
         if (ok)
         {
             _saveRevision++;
@@ -337,7 +342,7 @@ internal sealed class V12Run
         if (_store == null) { _terminalWritten = true; return true; }
         CaptureWitnessBuilds();
         _terminalWritten = _store.FinishRun(_id, Clock.Phase == V12Phase.Victory, Facts,
-            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision, completedWaves: Clock.CompletedWaves, discoveryBuilds: _witnessBuilds);
+            DescribeBook(), EvolutionHint(), expectedRevision: _saveRevision, completedWaves: Clock.CompletedWaves, discoveryBuilds: _witnessBuilds, practiceBooks:_witnessBooks);
         Error = _terminalWritten ? "" : _store.LastError;
         return _terminalWritten;
     }
@@ -348,11 +353,14 @@ internal sealed class V12Run
         // Players can change their book only after the wave. Capture before opening that
         // edit window, and never relabel a resumed older discovery with a later book.
         string? book=null;
+        V12BuildSnapshot? layout=null;
         foreach (string id in V12MetaStore.QualifiedDiscoveries(Facts))
         {
             if (!_seenWitnesses.Add(id)) continue;
             book ??= DescribeBook();
             _witnessBuilds.TryAdd(id,book.Length==0?"未装剑诀":book);
+            layout ??= Sim.World.Manual.V12CaptureBuild();
+            _witnessBooks.TryAdd(id,layout);
         }
     }
 

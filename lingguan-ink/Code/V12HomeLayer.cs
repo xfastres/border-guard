@@ -269,10 +269,22 @@ internal sealed partial class V12HomeLayer : CanvasLayer
         e.AddThemeFontOverride("font",InkUiTheme.BodyFont());e.AddThemeFontSizeOverride("font_size",17);
         _items.AddChild(e);return e;
     }
-    private OptionButton List(string[] names,int pick=0)
+    private OptionButton List(string[] names,int pick=0,bool allowLongTitles=false)
     {
         var n=new OptionButton(); n.AddThemeFontOverride("font",InkUiTheme.BodyFont());n.AddThemeFontSizeOverride("font_size",17);n.GetPopup().AddThemeFontOverride("font",InkUiTheme.BodyFont());
-        foreach(var nm in names)n.AddItem(nm); if(names.Length>0)n.Select(Math.Clamp(pick,0,names.Length-1));_items.AddChild(n);return n;
+        foreach(var nm in names)n.AddItem(nm);
+        if(names.Length>0)n.Select(Math.Clamp(pick,0,names.Length-1));
+        if(allowLongTitles)
+        {
+            // Editable titles may exceed a narrow window; they do not set the
+            // modal's minimum width. Keep the original text searchable/readable.
+            n.FitToLongestItem=false;
+            n.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
+            for(int i=0;i<names.Length;i++)n.SetItemTooltip(i,names[i]);
+            void Hint(int i)=>n.TooltipText=i>=0?names[i]:"";
+            n.ItemSelected+=i=>Hint((int)i);Hint(n.Selected);
+        }
+        _items.AddChild(n);return n;
     }
     private void Apply(Func<bool> run,string success,int? supportSelection=null)
     {
@@ -379,13 +391,15 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                 var inscription=List(SchoolNames,p.Inscription.HasValue?(int)p.Inscription.Value:0);
                 AddButton("铸入所选铭刻",()=>Apply(()=>_store.Forge(sword.Text,(SwordSchool)inscription.Selected),"本命铭刻已保存。"));break;
             case "pool":
-                AddCopy("三派辅剑目前效果相同：过第二潮后多唤醒一把剑。更换不带回上局剑谱。");
+                AddCopy("过两潮后，辅剑多唤醒一把剑；不同剑性改变每潮的一次操作。");
+                var supportInfo=LabelOf("",16,Jade,true);_items.AddChild(supportInfo);
                 AddCopy("现有辅剑："+(p.Support is {} support?SchoolNames[(int)support]:"未装配")+"　｜　剑藏："+(p.Vault.Length==0?"无":string.Join("、",p.Vault.Select(v=>SchoolNames[(int)v])))+"。换已藏辅剑免费。");
                 var choice=List(SchoolNames,supportSelection??(p.Support.HasValue?(int)p.Support.Value:0));
                 var prices=SchoolNames.Select((_,i)=>_store.SupportCost((SwordSchool)i)).ToArray();
                 var equip=AddButton("",()=>Apply(()=>_store.EquipSupport((SwordSchool)choice.Selected,quote),"下次出关的辅剑已换。",choice.Selected),"EquipSupport");
                 void UpdateEquip(int i)
                 {
+                    supportInfo.Text=V12MetaSupportPulse.Description((SwordSchool)i);
                     equip.Text="将所选辅剑入匣"+(prices[i]>0?$"　{prices[i]} 材料":"　免费");
                     equip.Disabled=p.Support==(SwordSchool)i;
                 }
@@ -396,8 +410,10 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                 AddCopy($"藏谱 {p.NamedArts.Count} 卷　·　历练 {p.Runs} 次 / 通关 {p.Wins} 次。命名留存的是发现，不是上局战力。");
                 if(ids.Length>0)
                 {
-                    var scroll=List(ids.Select(id=>V12MetaStore.DiscoveryName(id)+(p.NamedArts.TryGetValue(id,out var own)?" · "+own:"")).ToArray());
+                    var scroll=List(ids.Select(id=>V12MetaStore.DiscoveryName(id)+(p.NamedArts.TryGetValue(id,out var own)?" · "+own:"")).ToArray(),allowLongTitles:true);
+                    scroll.Name="LibraryBook";
                     var source=LabelOf("",16,Jade,true);_items.AddChild(source);
+                    var rehearse=AddButton("在演武场复练此谱",()=>RequestRehearsal(ids[scroll.Selected],quote),"StudyRehearsal");
                     void SelectPage(int index)
                     {
                         var id=ids[index];
@@ -405,14 +421,16 @@ internal sealed partial class V12HomeLayer : CanvasLayer
                         source.Text=page==null?"旧履历未记录当时剑谱；可以题名，不会补造出处。":
                             page.Exact?$"实证出处　种子 {page.Seed?.ToString()??"未记录"}　·　发现时剑谱：{page.Build}":
                             $"旧履历摘要　种子 {page.Seed?.ToString()??"未记录"}　·　结算时剑谱（非发现时）：{page.Build}";
+                        var request=V12HomeRehearsal.Read(_store,id,out var reason);
+                        rehearse.Disabled=request==null;source.Text+="\n"+reason;
                     }
-                    scroll.ItemSelected+=i=>SelectPage((int)i);SelectPage(scroll.Selected);
+                    scroll.ItemSelected+=i=>{SelectPage((int)i);SetSiteTabOrder();};SelectPage(scroll.Selected);
                     var name=NameField("","为选中的实战剑法题名");
                     AddButton("题名并存谱",()=>Apply(()=>_store.Research(ids[scroll.Selected],name.Text),"已存为个人剑谱。"));
                 }else AddCopy("尚无可题名的实战发现；演武练习不计历练战绩。");break;
             case "arena":
                 AddCopy($"左键 / J 发剑 {TrialLaunches} 次。右键 / K 收剑，使回程命中 {TrialReturns} 次；用 E 改向或触发剑诀联动，命中 {TrialFollowups} 次。达成后 Esc / F4 归府领印，不计历练击杀。");
-                AddButton("入场试剑",RequestTrial);break;
+                AddButton("入场试剑",RequestTrial);AddArenaRehearsals(p,quote);break;
             case "retreat":
                 AddCopy($"持有试印：{p.TrialSeal}/1。试印只会按所选突破路线消耗。",Jade);
                 AddRetreatTrack(false,quote);

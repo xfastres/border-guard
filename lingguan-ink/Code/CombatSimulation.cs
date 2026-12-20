@@ -2191,13 +2191,13 @@ public sealed partial class CombatSimulation
                     e.Vel = traveled / dt;
                     e.KnockbackVel = Vector2.Zero;
                     if (V12CounterableCapsule(e.Pos, e.Pos + traveled, e.Radius + 22f))
-                        DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f);
+                        DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f, V12Hazard.Charge);
                 }
                 else
                 {
                     e.Vel = e.ChargeDir * spd;
                     if (CounterableCircle(e.Pos, e.Radius + 22f))
-                        DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f);
+                        DamageHero(e.Kind == EnemyKind.Boss ? 30f : 24f, e.ChargeDir * 300f, V12Hazard.Charge);
                 }
             }
             else if (e.StaggerTimer <= 0f && e.StandOff)
@@ -2213,7 +2213,7 @@ public sealed partial class CombatSimulation
                         Radius = 16f,
                         Age = 0f,
                         Duration = 1.35f,
-                        Damage = 9f
+                        Damage = 9f, Hazard=V12Hazard.Archer
                     });
                 }
                 e.Vel = dist < 280f ? -dir * e.Speed : (dist > 640f ? dir * (e.Speed * 0.45f) : Vector2.Zero);
@@ -2235,7 +2235,7 @@ public sealed partial class CombatSimulation
                     e.TelegraphTimer = e.TelegraphDuration;
                     e.TelegraphTarget = pat == 1 ? e.Pos : hero.Pos + dir * 100f;
                 }
-                else if (e.Kind == EnemyKind.Charger && e.AttackCooldown <= 0f && dist < 340f && dist > 110f)
+                else if (e.Kind == EnemyKind.Charger && e.AttackCooldown <= 0f && dist < (V12TideActive ? V12TideChargeReach(e) : 340f) && dist > 110f)
                 {
                     e.TelegraphDuration = 0.52f;
                     e.TelegraphTimer = e.TelegraphDuration;
@@ -2268,12 +2268,13 @@ public sealed partial class CombatSimulation
                     }
 
                     e.Vel = dir * e.Speed + sep;
+                    if (V12TideActive) e.Vel = V12TideApproach(e, dir, dist, sep);
                     e.WalkPhase += dt * (e.Kind == EnemyKind.Brute || e.Kind == EnemyKind.Boss ? 5.2f : 9.5f);
 
                     if (e.Kind == EnemyKind.Wisp && dist <= e.Radius + 18f && e.AttackCooldown <= 0f)
                     {
                         e.AttackCooldown = 0.78f;
-                        DamageHero(13f, dir * 180f);
+                        DamageHero(13f, dir * 180f, V12Hazard.CrowdContact);
                     }
                 }
             }
@@ -2317,7 +2318,7 @@ public sealed partial class CombatSimulation
                 Width = 6f
             });
             if (CounterableCircle(e.Pos, 128f))
-                DamageHero(34f, (hero.Pos - e.Pos).Normalized() * 340f);
+                DamageHero(34f, (hero.Pos - e.Pos).Normalized() * 340f, V12Hazard.GroundSlam);
         }
         else if (e.Kind == EnemyKind.Boss)
         {
@@ -2348,7 +2349,7 @@ public sealed partial class CombatSimulation
                     Width = 8f
                 });
                 if (CounterableCircle(e.Pos, 195f))
-                    DamageHero(34f, (hero.Pos - e.Pos).Normalized() * 420f);
+                    DamageHero(34f, (hero.Pos - e.Pos).Normalized() * 420f, V12Hazard.GroundSlam);
             }
             else
             {
@@ -2366,7 +2367,7 @@ public sealed partial class CombatSimulation
                         Radius = 26f,
                         Age = 0f,
                         Duration = 1.6f,
-                        Damage = 16f
+                        Damage = 16f, Hazard=V12Hazard.Volley
                     });
                 }
                 World.EmitAudio("slash_heavy");
@@ -2387,7 +2388,7 @@ public sealed partial class CombatSimulation
             if (V12Enabled ? V12CounterableCapsule(from, s.Pos, s.Radius + 16f)
                 : CounterableCircle(s.Pos, s.Radius + 16f))
             {
-                DamageHero(s.Damage, s.Dir * 240f);
+                DamageHero(s.Damage, s.Dir * 240f, s.Hazard);
                 World.EnemyShots.RemoveAt(i);
                 continue;
             }
@@ -2395,7 +2396,10 @@ public sealed partial class CombatSimulation
         }
     }
 
-    private void DamageHero(float amount, Vector2 push)
+    internal Action<V12Hazard,float>? V12DamageSample;
+    internal V12Hazard V12DefeatHazard {get; private set;}
+
+    private void DamageHero(float amount, Vector2 push, V12Hazard hazard=V12Hazard.Unclassified)
     {
         var h = World.Hero;
         if (World.GameOver || World.Victory) return;
@@ -2403,7 +2407,9 @@ public sealed partial class CombatSimulation
 
         if (Lab && Invincible) return;
         World.Counter.ReadyUntil = -1;
-        Meter.Taken += Mathf.Min(h.Hp, amount);
+        float actual = Mathf.Min(h.Hp, amount);
+        Meter.Taken += actual;
+        if (actual>0) V12DamageSample?.Invoke(hazard,actual);
         h.Hp = Mathf.Max(0f, h.Hp - amount);
         h.InvulnTimer = 0.40f;
         h.HurtFlashTimer = 0.20f;
@@ -2414,6 +2420,7 @@ public sealed partial class CombatSimulation
 
         if (h.Hp <= 0f)
         {
+            if (V12Enabled) V12DefeatHazard=hazard;
             World.GameOver = true;
             AddCallout(h.Pos + new Vector2(0, -60), V12Enabled ? "剑断身陨 · 结算后归府" : "剑断身陨 · 按 R 重战", new Color(1f, 0.35f, 0.35f), 1.4f);
         }

@@ -142,7 +142,7 @@ public sealed partial class CombatSimulation
             // School determines the path, verse decides if it chases, stamps the ground
             // or follows the current target. The next card starts where this one ended.
             EnemyState? next;
-            if(verse==1) next=V12Wounded(point,215f) ?? V12Live(current);
+            if(verse==1) next=V12Pursuit(school,current,point);
             else if(school==SwordSchool.Thunder && verse==0)
                 next=AdjacentCardTarget(point,current?.Id??-1,198f) ?? V12Live(current);
             else next=V12Live(current) ?? AdjacentCardTarget(point,-1,126f);
@@ -178,6 +178,43 @@ public sealed partial class CombatSimulation
     }
 
     static EnemyState? V12Live(EnemyState? e) => e is { Dead:false, Hp:>0 } ? e : null;
+
+    // A pursuit spends the same one-contact budget in each school. No secondary hit
+    // dispatches another command: stance, wounds and burning alter *who* is struck.
+    private EnemyState? V12Pursuit(SwordSchool school,EnemyState? contact,Vector2 point)
+    {
+        const float reach=215f;
+        if(school==SwordSchool.Thunder) return V12Wounded(point,reach) ?? V12Live(contact);
+        var live=V12Live(contact);
+        var origin=contact?.Pos??point;
+        // Seed an unlit contact first. Once lit, pass only to an unlit recipient;
+        // refreshing the last survivor remains useful without a recursive bloom.
+        if(school==SwordSchool.Lantern && live is { BurnTimer:<=0 })return live;
+        var toHand=World.Hero.Pos-origin;
+        float handDistance=toHand.Length();
+        var axis=handDistance>.001f?toHand/handDistance:Vector2.Zero;
+        float bestDistance=float.PositiveInfinity; EnemyState? best=null;
+        foreach(var e in World.Enemies)
+        {
+            if(e.Dead || e.Hp<=0 || e.Id==contact?.Id)continue;
+            var v=e.Pos-origin; float ds=v.LengthSquared();
+            if(ds>reach*reach)continue;
+            if(school==SwordSchool.Lantern)
+            {
+                if(e.BurnTimer>0)continue;
+            }
+            else
+            {
+                // The echo travels *towards the current hand*. A sideways step chooses
+                // another row. Do not strike behind the contact or beyond the player.
+                float along=v.Dot(axis);
+                if(along<=0 || along>handDistance || Mathf.Abs(v.Cross(axis))>e.Radius+14f)continue;
+            }
+            if(ds<bestDistance || ds==bestDistance && (best==null || e.Id<best.Id))
+            {best=e;bestDistance=ds;}
+        }
+        return best??live;
+    }
 
     private EnemyState? V12Wounded(Vector2 point,float range)
     {
