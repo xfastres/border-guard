@@ -1,0 +1,32 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/FirePoolNode.cs" id="1"]
+[ext_resource type="Texture2D" path="res://assets/vfx/fire_ring.png" id="2"]
+[ext_resource type="Shader" path="res://shaders/vfx_glow.gdshader" id="3"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fire"]
+shader = ExtResource("3")
+shader_parameter/glow_tint = Color(1, 0.72, 0.36, 1)
+shader_parameter/intensity = 1.45
+
+[node name="FirePool" type="Node2D"]
+script = ExtResource("1")
+
+[node name="LotusSprite" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_fire")
+texture = ExtResource("2")
+
+[node name="EmberParticles" type="CPUParticles2D" parent="."]
+emitting = false
+amount = 14
+lifetime = 0.65
+emission_shape = 1
+emission_sphere_radius = 52.0
+direction = Vector2(0, -1)
+spread = 35.0
+gravity = Vector2(0, -35)
+initial_velocity_min = 25.0
+initial_velocity_max = 75.0
+scale_amount_min = 2.5
+scale_amount_max = 6.0
+color = Color(1, 0.64, 0.24, 0.86)

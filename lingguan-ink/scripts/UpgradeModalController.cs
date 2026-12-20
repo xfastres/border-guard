@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace LingguanInk.NodeGame;
+
+public partial class UpgradeModalController : Control
+{
+    public event Action<int>? OptionPicked;
+    public event Action? RestartRequested;
+
+    private Label _header = null!, _sub = null!, _tagsLabel = null!, _summaryText = null!;
+    private Control _cardsRow = null!, _summaryPanel = null!;
+    private Button _restartBtn = null!;
+    private readonly Button[] _cards = new Button[5];
+    private readonly ColorRect[] _accents = new ColorRect[5];
+    private readonly TextureRect[] _emblems = new TextureRect[5];
+    private readonly Label[] _badges = new Label[5];
+    private readonly Label[] _titles = new Label[5];
+    private readonly Label[] _descs = new Label[5];
+    private readonly Label[] _synergies = new Label[5];
+    private readonly Label[] _hints = new Label[5];
+    private readonly Texture2D[] _styleIcons = new Texture2D[6];
+    private readonly Dictionary<string, Texture2D> _cardIconCache = new();
+    private StyleBoxTexture _triggerBox = null!, _engineBox = null!, _keystoneBox = null!;
+    private int _shownCount;
+
+    public bool IsSummaryMode => Visible && _summaryPanel.Visible;
+    public int ShownCount => _shownCount;
+
+    public override void _Ready()
+    {
+        _styleIcons[0] = GD.Load<Texture2D>("res://assets/ui/icon_torrent.png");
+        _styleIcons[1] = GD.Load<Texture2D>("res://assets/ui/icon_thunder.png");
+        _styleIcons[2] = GD.Load<Texture2D>("res://assets/ui/icon_inferno.png");
+        _styleIcons[3] = GD.Load<Texture2D>("res://assets/ui/icon_frost.png");
+        _styleIcons[4] = GD.Load<Texture2D>("res://assets/ui/icon_cleaver.png");
+        _styleIcons[5] = GD.Load<Texture2D>("res://assets/ui/icon_fusion.png");
+
+        _triggerBox = MakeNineSlice("res://assets/ui/card_trigger_frame.png");
+        _engineBox = MakeNineSlice("res://assets/ui/card_ink_frame.png");
+        _keystoneBox = MakeNineSlice("res://assets/ui/card_keystone_frame.png");
+
+        _header = GetNode<Label>("DimBg/Center/MainFrame/RootBox/HeaderLabel");
+        _sub = GetNode<Label>("DimBg/Center/MainFrame/RootBox/SubLabel");
+        _tagsLabel = GetNode<Label>("DimBg/Center/MainFrame/RootBox/TagsLabel");
+        _cardsRow = GetNode<Control>("DimBg/Center/MainFrame/RootBox/CardsRow");
+        _summaryPanel = GetNode<Control>("DimBg/Center/MainFrame/RootBox/SummaryPanel");
+        _summaryText = GetNode<Label>("DimBg/Center/MainFrame/RootBox/SummaryPanel/SummaryText");
+        _restartBtn = GetNode<Button>("DimBg/Center/MainFrame/RootBox/SummaryPanel/RestartBtn");
+        _restartBtn.Pressed += () => RestartRequested?.Invoke();
+
+        for (int i = 0; i < 5; i++)
+        {
+            int idx = i;
+            string p = $"DimBg/Center/MainFrame/RootBox/CardsRow/Card{i}";
+            _cards[i] = GetNode<Button>(p);
+            _accents[i] = GetNode<ColorRect>($"{p}/VBox/Accent");
+            _emblems[i] = GetNode<TextureRect>($"{p}/VBox/Pad/Box/TopRow/Emblem");
+            _badges[i] = GetNode<Label>($"{p}/VBox/Pad/Box/TopRow/Badge");
+            _titles[i] = GetNode<Label>($"{p}/VBox/Pad/Box/Title");
+            _descs[i] = GetNode<Label>($"{p}/VBox/Pad/Box/Desc");
+            _synergies[i] = GetNode<Label>($"{p}/VBox/Pad/Box/Synergy");
+            _hints[i] = GetNode<Label>($"{p}/VBox/Pad/Box/Hint");
+            _cards[i].Pressed += () => OptionPicked?.Invoke(idx);
+        }
+        Visible = false;
+    }
+
+    private static StyleBoxTexture MakeNineSlice(string path)
+    {
+        var sb = new StyleBoxTexture
+        {
+            Texture = GD.Load<Texture2D>(path),
+            TextureMarginLeft = 18f,
+            TextureMarginTop = 18f,
+            TextureMarginRight = 18f,
+            TextureMarginBottom = 18f
+        };
+        return sb;
+    }
+
+    public void ShowOptions(string header, string sub, IReadOnlyList<UpgradeOption> options, string? ownedTagsSummary = null)
+    {
+        Visible = true;
+        _cardsRow.Visible = true;
+        _summaryPanel.Visible = false;
+        _header.Text = header;
+        _sub.Text = sub;
+        _tagsLabel.Visible = !string.IsNullOrEmpty(ownedTagsSummary);
+        _tagsLabel.Text = ownedTagsSummary ?? "";
+        _shownCount = Math.Min(5, options.Count);
+
+        float cardWidth = _shownCount <= 3 ? 326f : 212f;
+        for (int i = 0; i < 5; i++)
+        {
+            bool show = i < _shownCount;
+            _cards[i].Visible = show;
+            if (!show) continue;
+            var opt = options[i];
+            _cards[i].CustomMinimumSize = new Vector2(cardWidth, 336f);
+            // 3-tier frame cohesion: Bronze Trigger / Dark-Ink Engine / Crimson-Gold Keystone!
+            var normalStyle = opt.Tier switch
+            {
+                CardTier.Trigger => _triggerBox,
+                CardTier.Keystone => _keystoneBox,
+                _ => _engineBox
+            };
+            _cards[i].AddThemeStyleboxOverride("normal", normalStyle);
+            _accents[i].Color = opt.Accent.Lerp(new Color(.12f, .13f, .16f), 0.15f);
+            _emblems[i].Texture = ResolveIcon(opt);
+            _badges[i].Text = opt.StartStyle is { } st ? $"{RunCatalog.Spec(st).ShortName}派 · 起手剑" : opt.Badge;
+            _badges[i].Modulate = opt.Accent.Lerp(Colors.White, 0.25f);
+            _titles[i].Text = opt.Title;
+            _descs[i].Text = opt.Desc;
+
+            string note = !string.IsNullOrEmpty(opt.Tradeoff)
+                ? opt.Tradeoff!
+                : (opt.ResonanceHint ?? "");
+            _synergies[i].Visible = !string.IsNullOrEmpty(note);
+            _synergies[i].Text = note;
+            _synergies[i].Modulate = !string.IsNullOrEmpty(opt.Tradeoff)
+                ? new Color(.94f, .46f, .38f)
+                : new Color(.62f, .88f, .82f);
+            _hints[i].Text = $"按 {i + 1} 或点击立刻生效";
+        }
+    }
+
+    private Texture2D ResolveIcon(UpgradeOption opt)
+    {
+        if (opt.StartStyle is { } s) return _styleIcons[(int)s];
+        if (_cardIconCache.TryGetValue(opt.Id, out var cached)) return cached;
+        string path = RunCatalog.CardIconPath(opt.Id);
+        var tex = GD.Load<Texture2D>(path) ?? _styleIcons[5];
+        _cardIconCache[opt.Id] = tex;
+        return tex;
+    }
+
+    public void ShowSummary(bool victory, string body)
+    {
+        Visible = true;
+        _cardsRow.Visible = false;
+        _tagsLabel.Visible = false;
+        _summaryPanel.Visible = true;
+        _shownCount = 0;
+        _header.Text = victory ? "★ 斩杀墨王 · 大捷出关 ★" : "力竭归关 · 剑心未灭";
+        _sub.Text = victory ? "3 分钟从弱到神完整试炼通关！" : "再战一局，换一套共鸣基石把墨王轰碎！";
+        _summaryText.Text = body;
+    }
+
+    public void HideModal()
+    {
+        Visible = false;
+        _shownCount = 0;
+    }
+}

@@ -1,0 +1,687 @@
+[gd_resource type="SpriteFrames" load_steps=100 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_finisher.png" id="1_fx_finisher"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_graze.png" id="2_fx_graze"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_detonate.png" id="3_fx_detonate"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_execute.png" id="4_fx_execute"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_vortex.png" id="5_fx_vortex"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_sword_bloom.png" id="6_fx_sword_bloom"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_thunder_pillar.png" id="7_fx_thunder_pillar"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_fire_burst.png" id="8_fx_fire_burst"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_frost_burst.png" id="9_fx_frost_burst"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_cleave_slam.png" id="10_fx_cleave_slam"]
+[ext_resource type="Texture2D" path="res://assets/vfx/sheets/fx_steam_lotus.png" id="11_fx_steam_lotus"]
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_0"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_1"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_2"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_3"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_4"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_5"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_6"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_finisher_7"]
+atlas = ExtResource("1_fx_finisher")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_0"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_1"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_2"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_3"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_4"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_5"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_6"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_graze_7"]
+atlas = ExtResource("2_fx_graze")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_0"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_1"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_2"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_3"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_4"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_5"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_6"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_detonate_7"]
+atlas = ExtResource("3_fx_detonate")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_0"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_1"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_2"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_3"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_4"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_5"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_6"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_execute_7"]
+atlas = ExtResource("4_fx_execute")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_0"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_1"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_2"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_3"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_4"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_5"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_6"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_vortex_7"]
+atlas = ExtResource("5_fx_vortex")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_0"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_1"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_2"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_3"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_4"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_5"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_6"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_sword_bloom_7"]
+atlas = ExtResource("6_fx_sword_bloom")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_0"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_1"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_2"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_3"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_4"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_5"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_6"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_thunder_pillar_7"]
+atlas = ExtResource("7_fx_thunder_pillar")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_0"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_1"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_2"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_3"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_4"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_5"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_6"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_fire_burst_7"]
+atlas = ExtResource("8_fx_fire_burst")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_0"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_1"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_2"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_3"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_4"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_5"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_6"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_frost_burst_7"]
+atlas = ExtResource("9_fx_frost_burst")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_0"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_1"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_2"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_3"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_4"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_5"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_6"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_cleave_slam_7"]
+atlas = ExtResource("10_fx_cleave_slam")
+region = Rect2(1344, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_0"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(0, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_1"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(192, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_2"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(384, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_3"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(576, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_4"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(768, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_5"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(960, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_6"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(1152, 0, 192, 192)
+
+[sub_resource type="AtlasTexture" id="at_fx_steam_lotus_7"]
+atlas = ExtResource("11_fx_steam_lotus")
+region = Rect2(1344, 0, 192, 192)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_finisher_7")
+}],
+"loop": false,
+"name": &"fx_finisher",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_graze_7")
+}],
+"loop": false,
+"name": &"fx_graze",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_detonate_7")
+}],
+"loop": false,
+"name": &"fx_detonate",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_execute_7")
+}],
+"loop": false,
+"name": &"fx_execute",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_vortex_7")
+}],
+"loop": false,
+"name": &"fx_vortex",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_sword_bloom_7")
+}],
+"loop": false,
+"name": &"fx_sword_bloom",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_thunder_pillar_7")
+}],
+"loop": false,
+"name": &"fx_thunder_pillar",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_fire_burst_7")
+}],
+"loop": false,
+"name": &"fx_fire_burst",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_frost_burst_7")
+}],
+"loop": false,
+"name": &"fx_frost_burst",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_cleave_slam_7")
+}],
+"loop": false,
+"name": &"fx_cleave_slam",
+"speed": 22.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("at_fx_steam_lotus_7")
+}],
+"loop": false,
+"name": &"fx_steam_lotus",
+"speed": 22.0
+}]

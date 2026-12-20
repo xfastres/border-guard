@@ -1,0 +1,228 @@
+[gd_resource type="SpriteFrames" load_steps=32 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/blade_walk_0.png" id="1_bw0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/blade_walk_1.png" id="2_bw1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/blade_walk_2.png" id="3_bw2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/blade_walk_3.png" id="4_bw3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/blade_atk_0.png" id="5_ba0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/blade_atk_1.png" id="6_ba1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/mage_walk_0.png" id="7_mw0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/mage_walk_1.png" id="8_mw1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/mage_walk_2.png" id="9_mw2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/mage_walk_3.png" id="10_mw3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/mage_atk_0.png" id="11_ma0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/mage_atk_1.png" id="12_ma1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/charger_walk_0.png" id="13_cw0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/charger_walk_1.png" id="14_cw1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/charger_walk_2.png" id="15_cw2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/charger_walk_3.png" id="16_cw3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/charger_atk_0.png" id="17_ca0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/charger_atk_1.png" id="18_ca1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/bomber_walk_0.png" id="19_lw0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/bomber_walk_1.png" id="20_lw1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/bomber_walk_2.png" id="21_lw2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/bomber_walk_3.png" id="22_lw3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/bomber_atk_0.png" id="23_la0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/bomber_atk_1.png" id="24_la1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/elite_walk_0.png" id="25_ew0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/elite_walk_1.png" id="26_ew1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/elite_walk_2.png" id="27_ew2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/elite_walk_3.png" id="28_ew3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/elite_atk_0.png" id="29_ea0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/elite_atk_1.png" id="30_ea1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemy_boss.png" id="31_boss"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_bw0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_bw1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_bw2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_bw3")
+}],
+"loop": true,
+"name": &"blade_walk",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_ba0")
+}],
+"loop": false,
+"name": &"blade_windup",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_ba1")
+}],
+"loop": false,
+"name": &"blade_atk",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7_mw0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_mw1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_mw2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_mw3")
+}],
+"loop": true,
+"name": &"mage_walk",
+"speed": 7.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("11_ma0")
+}],
+"loop": false,
+"name": &"mage_windup",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("12_ma1")
+}],
+"loop": false,
+"name": &"mage_atk",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("13_cw0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14_cw1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("15_cw2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_cw3")
+}],
+"loop": true,
+"name": &"charger_walk",
+"speed": 9.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("17_ca0")
+}],
+"loop": false,
+"name": &"charger_windup",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("18_ca1")
+}],
+"loop": false,
+"name": &"charger_atk",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("19_lw0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("20_lw1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("21_lw2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("22_lw3")
+}],
+"loop": true,
+"name": &"bomber_walk",
+"speed": 9.5
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("23_la0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("24_la1")
+}],
+"loop": true,
+"name": &"bomber_windup",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("24_la1")
+}],
+"loop": false,
+"name": &"bomber_atk",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("25_ew0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("26_ew1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("27_ew2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_ew3")
+}],
+"loop": true,
+"name": &"elite_walk",
+"speed": 7.5
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("29_ea0")
+}],
+"loop": false,
+"name": &"elite_windup",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("30_ea1")
+}],
+"loop": false,
+"name": &"elite_atk",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("31_boss")
+}],
+"loop": true,
+"name": &"boss_walk",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("31_boss")
+}],
+"loop": false,
+"name": &"boss_windup",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("31_boss")
+}],
+"loop": false,
+"name": &"boss_atk",
+"speed": 8.0
+}]

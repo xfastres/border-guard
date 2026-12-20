@@ -1,0 +1,743 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scripts/CombatHudController.cs" id="1"]
+[ext_resource type="Theme" path="res://assets/ui/ink_ui_theme.tres" id="2_theme"]
+[ext_resource type="Font" path="res://assets/ui/ink_title_font.tres" id="3_title_font"]
+[ext_resource type="Texture2D" path="res://assets/ui/panel_ink_frame.png" id="4_panel"]
+[ext_resource type="Texture2D" path="res://assets/ui/slot_ink_frame.png" id="5_slot"]
+[ext_resource type="Texture2D" path="res://assets/ui/bar_bg_frame.png" id="6_bar_bg"]
+[ext_resource type="Texture2D" path="res://assets/ui/divider_gold.png" id="7_divider"]
+[ext_resource type="Texture2D" path="res://assets/ui/bar_fill_hp.png" id="8_hp"]
+[ext_resource type="Texture2D" path="res://assets/ui/bar_fill_intent.png" id="9_intent"]
+[ext_resource type="Texture2D" path="res://assets/ui/bar_fill_xp.png" id="10_xp"]
+[ext_resource type="Texture2D" path="res://assets/ui/bar_fill_boss.png" id="11_boss"]
+[ext_resource type="Texture2D" path="res://assets/ui/badge_slot_frame.png" id="12_badge"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_panel"]
+texture = ExtResource("4_panel")
+texture_margin_left = 20.0
+texture_margin_top = 20.0
+texture_margin_right = 20.0
+texture_margin_bottom = 20.0
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_slot"]
+texture = ExtResource("5_slot")
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 12.0
+texture_margin_bottom = 12.0
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_bar_bg"]
+texture = ExtResource("6_bar_bg")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_hp_fill"]
+texture = ExtResource("8_hp")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_intent_fill"]
+texture = ExtResource("9_intent")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_xp_fill"]
+texture = ExtResource("10_xp")
+texture_margin_left = 2.0
+texture_margin_top = 2.0
+texture_margin_right = 2.0
+texture_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_boss_fill"]
+texture = ExtResource("11_boss")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_badge"]
+texture = ExtResource("12_badge")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+content_margin_left = 3.0
+content_margin_top = 3.0
+content_margin_right = 3.0
+content_margin_bottom = 3.0
+
+[node name="CombatHud" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1")
+
+[node name="FlashOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 0)
+
+[node name="TopLeft" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 22.0
+offset_top = 18.0
+offset_right = 380.0
+offset_bottom = 290.0
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="HpBar" type="ProgressBar" parent="TopLeft"]
+custom_minimum_size = Vector2(286, 22)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxTexture_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxTexture_hp_fill")
+max_value = 180.0
+value = 180.0
+show_percentage = false
+
+[node name="Label" type="Label" parent="TopLeft/HpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.86, 1)
+theme_override_font_sizes/font_size = 12
+text = "气血 180 / 180"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="IntentBar" type="ProgressBar" parent="TopLeft"]
+custom_minimum_size = Vector2(286, 18)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxTexture_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxTexture_intent_fill")
+show_percentage = false
+
+[node name="Label" type="Label" parent="TopLeft/IntentBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.97, 0.93, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+text = "剑意 Q · 20%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="XpBar" type="ProgressBar" parent="TopLeft"]
+custom_minimum_size = Vector2(286, 8)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxTexture_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxTexture_xp_fill")
+max_value = 44.0
+show_percentage = false
+
+[node name="StatsLabel" type="Label" parent="TopLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.81, 0.74, 0.96)
+theme_override_font_sizes/font_size = 12
+text = "境界 Lv.1 · 斩妖 0 · 万剑 1阶"
+
+[node name="ActiveBuildBar" type="HBoxContainer" parent="TopLeft"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="B0" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B0"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B0"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B1" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B1"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B1"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B2" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B2"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B2"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B3" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B3"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B3"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B4" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B4"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B4"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B5" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B5"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B5"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B6" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B6"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B6"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="B7" type="PanelContainer" parent="TopLeft/ActiveBuildBar"]
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_badge")
+
+[node name="Icon" type="TextureRect" parent="TopLeft/ActiveBuildBar/B7"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopLeft/ActiveBuildBar/B7"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.98, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="ComboLabel" type="Label" parent="TopLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.83, 0.48, 1)
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 34
+text = ""
+
+[node name="TopRightPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -316.0
+offset_top = 16.0
+offset_right = -20.0
+offset_bottom = 86.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_panel")
+
+[node name="Box" type="VBoxContainer" parent="TopRightPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="TimerLabel" type="Label" parent="TopRightPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.78, 0.52, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 20
+text = "试锋期 · 00:00 / 03:00"
+horizontal_alignment = 2
+
+[node name="PhaseHint" type="Label" parent="TopRightPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.74, 0.68, 0.92)
+theme_override_font_sizes/font_size = 12
+text = "挥剑可消敌弹 · Tab 自动: 关"
+horizontal_alignment = 2
+
+[node name="BossBox" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -250.0
+offset_top = 14.0
+offset_right = 250.0
+offset_bottom = 88.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_panel")
+
+[node name="VBox" type="VBoxContainer" parent="BossBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="BossName" type="Label" parent="BossBox/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.64, 0.48, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 20
+text = "墨王 · 镇关妖尊"
+horizontal_alignment = 1
+
+[node name="BossBar" type="ProgressBar" parent="BossBox/VBox"]
+custom_minimum_size = Vector2(456, 18)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxTexture_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxTexture_boss_fill")
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="BannerBox" type="VBoxContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -380.0
+offset_top = 108.0
+offset_right = 380.0
+offset_bottom = 182.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="BannerLabel" type="Label" parent="BannerBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.87, 0.62, 1)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 34
+text = ""
+horizontal_alignment = 1
+
+[node name="Divider" type="TextureRect" parent="BannerBox"]
+custom_minimum_size = Vector2(360, 12)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("7_divider")
+stretch_mode = 5
+
+[node name="BottomSlots" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -385.0
+offset_top = -72.0
+offset_right = 385.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Slot0" type="PanelContainer" parent="BottomSlots"]
+custom_minimum_size = Vector2(146, 58)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_slot")
+
+[node name="VBox" type="VBoxContainer" parent="BottomSlots/Slot0"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="BottomSlots/Slot0/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.55, 0.86, 0.84, 0.88)
+
+[node name="Pad" type="MarginContainer" parent="BottomSlots/Slot0/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Box" type="VBoxContainer" parent="BottomSlots/Slot0/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="BottomSlots/Slot0/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Key" type="Label" parent="BottomSlots/Slot0/VBox/Pad/Box/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.76, 0.54, 1)
+theme_override_font_sizes/font_size = 11
+text = "左键 / J"
+
+[node name="State" type="Label" parent="BottomSlots/Slot0/VBox/Pad/Box/Top"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.88, 0.84, 0.95)
+theme_override_font_sizes/font_size = 11
+text = "就绪"
+
+[node name="Sub" type="Label" parent="BottomSlots/Slot0/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.84, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "基础出剑"
+
+[node name="Slot1" type="PanelContainer" parent="BottomSlots"]
+custom_minimum_size = Vector2(146, 58)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_slot")
+
+[node name="VBox" type="VBoxContainer" parent="BottomSlots/Slot1"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="BottomSlots/Slot1/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.55, 0.86, 0.84, 0.88)
+
+[node name="Pad" type="MarginContainer" parent="BottomSlots/Slot1/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Box" type="VBoxContainer" parent="BottomSlots/Slot1/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="BottomSlots/Slot1/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Key" type="Label" parent="BottomSlots/Slot1/VBox/Pad/Box/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.76, 0.54, 1)
+theme_override_font_sizes/font_size = 11
+text = "右键 / K"
+
+[node name="State" type="Label" parent="BottomSlots/Slot1/VBox/Pad/Box/Top"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.88, 0.84, 0.95)
+theme_override_font_sizes/font_size = 11
+text = "就绪"
+
+[node name="Sub" type="Label" parent="BottomSlots/Slot1/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.84, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "清屏爆发"
+
+[node name="Slot2" type="PanelContainer" parent="BottomSlots"]
+custom_minimum_size = Vector2(146, 58)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_slot")
+
+[node name="VBox" type="VBoxContainer" parent="BottomSlots/Slot2"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="BottomSlots/Slot2/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.82, 0.78, 0.7, 0.82)
+
+[node name="Pad" type="MarginContainer" parent="BottomSlots/Slot2/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Box" type="VBoxContainer" parent="BottomSlots/Slot2/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="BottomSlots/Slot2/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Key" type="Label" parent="BottomSlots/Slot2/VBox/Pad/Box/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.76, 0.54, 1)
+theme_override_font_sizes/font_size = 11
+text = "Space"
+
+[node name="State" type="Label" parent="BottomSlots/Slot2/VBox/Pad/Box/Top"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.88, 0.84, 0.95)
+theme_override_font_sizes/font_size = 11
+text = "就绪"
+
+[node name="Sub" type="Label" parent="BottomSlots/Slot2/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.84, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "无敌擦弹"
+
+[node name="Slot3" type="PanelContainer" parent="BottomSlots"]
+custom_minimum_size = Vector2(146, 58)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_slot")
+
+[node name="VBox" type="VBoxContainer" parent="BottomSlots/Slot3"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="BottomSlots/Slot3/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.55, 0.86, 0.84, 0.88)
+
+[node name="Pad" type="MarginContainer" parent="BottomSlots/Slot3/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Box" type="VBoxContainer" parent="BottomSlots/Slot3/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="BottomSlots/Slot3/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Key" type="Label" parent="BottomSlots/Slot3/VBox/Pad/Box/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.76, 0.54, 1)
+theme_override_font_sizes/font_size = 11
+text = "E · 剑技"
+
+[node name="State" type="Label" parent="BottomSlots/Slot3/VBox/Pad/Box/Top"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.88, 0.84, 0.95)
+theme_override_font_sizes/font_size = 11
+text = "就绪"
+
+[node name="Sub" type="Label" parent="BottomSlots/Slot3/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.84, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "战术技能"
+
+[node name="Slot4" type="PanelContainer" parent="BottomSlots"]
+custom_minimum_size = Vector2(146, 58)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_slot")
+
+[node name="VBox" type="VBoxContainer" parent="BottomSlots/Slot4"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="BottomSlots/Slot4/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.84, 0.68, 0.34, 0.95)
+
+[node name="Pad" type="MarginContainer" parent="BottomSlots/Slot4/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Box" type="VBoxContainer" parent="BottomSlots/Slot4/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="BottomSlots/Slot4/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Key" type="Label" parent="BottomSlots/Slot4/VBox/Pad/Box/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.78, 0.44, 1)
+theme_override_font_sizes/font_size = 11
+text = "Q · 绝技"
+
+[node name="State" type="Label" parent="BottomSlots/Slot4/VBox/Pad/Box/Top"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.72, 0.62, 0.9)
+theme_override_font_sizes/font_size = 11
+text = "蓄意"
+
+[node name="Sub" type="Label" parent="BottomSlots/Slot4/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "万剑归宗"
