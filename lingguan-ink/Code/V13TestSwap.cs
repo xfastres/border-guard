@@ -50,6 +50,12 @@ internal static class V13TestSwap
         need(ban.Open(extended)[0]==3&&ban.Reason.Length>0&&!ban.ShownForeign,"no illegal or excluded fallback");
         var fourth=draft.Open(extended);
         need(fourth[0]==11&&fourth.Length==3&&fourth.Distinct().Count()==3&&draft.ShownForeign,"fourth > breakthrough > evolution > ordinary");
+        var gold=new V13SwapDraft(1,Duanyue);
+        var noOther=new List<V13TestCard>{new(1),new(2),new(3),new(4),new(5),new(6)};
+        for(int i=0;i<3;i++){gold.Open(noOther);need(gold.Finish(null),"decline advances surprise witness");}
+        noOther[5]=new(6,Form:Huifeng,Surprise:true);
+        need(gold.Open(noOther)[0]==6&&gold.ShownForeign&&gold.Misses==0&&gold.Reason.Length==0,
+            "the only immediate foreign shape is a surprise yet due fourth");
         var prior=new V13SwapDraft(123,Duanyue);
         var early=new List<V13TestCard>{new(3,V13TestRole.Break),new(11,Form:Huifeng),new(6)};
         prior.Open(early);need(prior.ShownForeign,"foreign on any row counts when displayed");

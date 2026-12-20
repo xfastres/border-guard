@@ -22,6 +22,8 @@ internal static class V13RootChecks
         foreach(var school in Enum.GetValues<V13School>())
             if(school!=V13School.Common){Basic(school);Relocation(school);}
         GuardAndDodge();
+        EarlyReturn();
+
         var noProgress=new V13Arena(97,V13School.Duanyue,true);
         for(int i=0;i<16;i++)
         {
@@ -32,6 +34,15 @@ internal static class V13RootChecks
         Wait(noProgress,30);
         Need(noProgress.World.KillCount==16&&noProgress.Hero.Xp==0&&noProgress.Hero.Level==1&&noProgress.World.XpOrbs.Count==0,
             "isolated rehearsal ran full-expedition growth");
+        var saturated=new V13Arena(97,V13School.Duanyue,true);
+        var flood=new V13InputCommand[66];
+        Array.Fill(flood,Release(ActionSlot.Heavy));
+        flood[63]=Press(ActionSlot.Light);flood[64]=Release(ActionSlot.Light);
+        saturated.Tick(Vector2.Zero,flood);
+        Wait(saturated,50);
+        var stance=(V13Duanyue)saturated.Form(V13School.Duanyue);
+        Need(stance.ChargesReleased==1&&!stance.Charging&&saturated.WalkScale==1,"late release dropped by the real combat layer");
+        GD.Print("V13 COMPLETE INPUT PASS | 66 ordered events reach the combat layer, no stuck charge");
         if(basic){GD.Print("V13 B GATE PASS | eight real left/right commands, same shared dash, no E/Q");return;}
         V13Replay.Run();
     }
@@ -104,6 +115,24 @@ internal static class V13RootChecks
         }
         Need(next.Hp<next.MaxHp,$"{school} could not hit a new direction after leaving field, without touching old objects");
         GD.Print($"V13 RELOCATION FIRST NEW TARGET school={school} distance={a.Hero.Pos.Length():F0} steps={a.TickIndex-tick} oldHp={old.Hp:F1} newDamage={next.MaxHp-next.Hp:F1}");
+    }
+    private static void EarlyReturn()
+    {
+        float Case(bool recall)
+        {
+            var a=new V13Arena(97,V13School.Huifeng,true);
+            a.Hero.Pos=Vector2.Zero;
+            a.Tick(Vector2.Zero,[Press(ActionSlot.Light)]);
+            Wait(a,3);
+            var enemy=a.Spawn(EnemyKind.Brute,new Vector2(75,0));
+            enemy.Speed=0;enemy.AttackCooldown=60;enemy.TelegraphTimer=.004f;
+            enemy.TelegraphDuration=.68f;enemy.TelegraphTarget=enemy.Pos;
+            a.Tick(Vector2.Zero,recall?[Press(ActionSlot.Heavy)]:Empty);
+            Need(!recall||a.Blocks==1,"early returning bundle did not protect against real flank slam");
+            return a.Hero.Hp;
+        }
+        Need(Case(false)==86&&Case(true)==120,"payoffs of actual early return vs letting outbound continue");
+        GD.Print("V13 REAL EARLY RECALL PASS | no recall slam 120→86, correct timed return 120→120");
     }
     private static void GuardAndDodge()
     {

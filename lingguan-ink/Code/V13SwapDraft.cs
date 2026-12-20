@@ -48,7 +48,7 @@ internal sealed class V13SwapDraft
         var promises=legal.Where(c=>!c.Surprise).ToList();
         if(promises.Count==0)throw new ArgumentException("No ordinary guaranteed candidate");
         // Stable tie: highest ordinary priority inside the winning duty, then stable ID.
-        var formChoices=promises.Where(Foreign).ToList();
+        var formChoices=legal.Where(Foreign).ToList();
         var first=due&&formChoices.Count>0
             ? formChoices.OrderByDescending(c=>c.Priority).ThenBy(c=>c.Id).First()
             : promises.OrderByDescending(c=>c.Role).ThenByDescending(c=>c.Priority).ThenBy(c=>c.Id).First();

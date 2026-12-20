@@ -21,6 +21,17 @@ internal sealed class V13SwapBook
         }
     }
     internal V13School Form(ActionSlot slot)=>_active[(int)slot];
+    internal IEnumerable<V13School> Known(ActionSlot slot)
+    {
+        yield return V13School.Common;
+        foreach(var form in Enum.GetValues<V13School>())
+            if(form!=V13School.Common&&Rank(slot,form)>0)yield return form;
+    }
+    internal bool FireEligible(bool proposed=false)
+    {
+        var f=proposed?_preview??_active:_active;
+        return f[(int)ActionSlot.Dash]==V13School.Randeng&&f[(int)ActionSlot.Heavy]==V13School.Minglei&&Supplies(V13School.Minglei,f);
+    }
     internal int Rank(ActionSlot slot,V13School form)=>_learned.GetValueOrDefault((slot,form));
     internal void Learn(ActionSlot slot,V13School form)=>_learned[(slot,form)]=Rank(slot,form)+1;
     internal int FormCells(ActionSlot slot)=>Form(slot)==_starter || Form(slot)==V13School.Common ? 0 : 1;
@@ -53,6 +64,11 @@ internal sealed class V13SwapBook
             detail.Add($"最后来源将消失：{Response(right)} → 通用重斩；原诀与阶数保留。");
         }else if(next[(int)ActionSlot.Heavy]==V13School.Duanyue) detail.Add("保留右键架剑。");
         else if(right==V13School.Minglei ||right==V13School.Randeng)detail.Add("仍有来源，保留右键。");
+        if(next[(int)ActionSlot.Ultimate]==V13School.Huifeng&&!Supplies(V13School.Huifeng,next))
+        {
+            next[(int)ActionSlot.Ultimate]=V13School.Common;
+            detail.Add("最后蓄剑来源将消失：Q 万剑归宗 → 通用爆发；原诀与阶数保留。");
+        }
         Text=string.Join("；",detail); _preview=next; return true;
     }
     internal bool Commit(bool safe,Action<ActionSlot,V13School> apply)

@@ -134,6 +134,7 @@ internal sealed partial class V13Minglei(V13Arena arena) : V13Form(arena)
             if (A.Hit(e, 37, dir, first.To.Source, false))
             {
                 e.StaggerTimer = Mathf.Max(e.StaggerTimer, .14f);
+                first.Charged=true;
                 CrossHits++;
                 A.Stroke(first.From.Pos, first.To.Pos, 4, .12f, School);
             }
@@ -153,6 +154,8 @@ internal sealed partial class V13Minglei(V13Arena arena) : V13Form(arena)
         // One primary hit per target for this release even if several wires
         // overlap. A lone peg can burst locally; empty air cannot burst.
         LastConsumedStakes = StakeCount; LastConsumedLinks = LinkCount;
+        int paidLinks=0;foreach(var w in _wires)if(w.Charged)paidLinks++;
+        float power=LinkCount==0?26f:47f+17f*System.Math.Min(2,paidLinks);
         for (int i = A.World.Enemies.Count - 1; i >= 0; i--)
         {
             var e = A.World.Enemies[i];
@@ -164,7 +167,7 @@ internal sealed partial class V13Minglei(V13Arena arena) : V13Form(arena)
                 float r = e.Radius + BurstWidth;
                 foreach (var w in _wires) if (w.DistanceSquared(e.Pos) <= r*r) { inNet = true; break; }
             }
-            if (inNet && A.Hit(e, 57, dir, ActionSlot.Heavy)) BurstHits++;
+            if (inNet && A.Hit(e, power, dir, ActionSlot.Heavy)) BurstHits++;
         }
         bool bridged = false;
         foreach (var w in _wires)
@@ -183,7 +186,7 @@ internal sealed partial class V13Minglei(V13Arena arena) : V13Form(arena)
         Color wire = mono ? new Color(.77f,.77f,.77f,.66f) : new Color(.72f,.65f,.97f,.74f);
         Color peg = mono ? Colors.White : new Color(.91f,.86f,1);
         foreach (var w in _wires)
-            canvas.DrawLine(w.From.Pos, w.To.Pos, wire, 2f, true);
+            canvas.DrawLine(w.From.Pos,w.To.Pos,w.Charged?(mono?new Color(.92f,.92f,.92f,.85f):new Color(.82f,.88f,1f,.88f)):wire,w.Charged?3.4f:2f,true);
         foreach (var s in _stakes)
         {
             var tip = s.Pos + new Vector2(0,-13);

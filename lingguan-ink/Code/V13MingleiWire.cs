@@ -7,6 +7,7 @@ namespace LingguanInk;
 // pass from one side to the other. Both endpoints of a fast step can be far away.
 internal sealed class V13MingleiWire
 {
+    internal bool Charged { get; set; }
     internal readonly record struct Stake(int Serial, Vector2 Pos, ActionSlot Source);
     internal readonly Stake From, To;
     private readonly Vector2 _axis;

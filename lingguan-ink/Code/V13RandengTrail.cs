@@ -52,7 +52,11 @@ internal sealed partial class V13Randeng
         Crossings++;
         foreach (var enemy in A.World.Enemies)
             if (!enemy.Dead && enemy.Hp > 0f && Touches(enemy, best))
-                A.Hit(enemy, 31f, Vector2.Zero, ActionSlot.Heavy, false);
+            {
+                float hp=enemy.Hp;
+                if(A.Hit(enemy,31f,Vector2.Zero,ActionSlot.Heavy,false))
+                    CrossingDamage+=hp-System.Math.Max(0,enemy.Hp);
+            }
         A.Stroke(best.From, best.To, best.Radius * 2f, .17f, V13School.Randeng);
         return true;
     }

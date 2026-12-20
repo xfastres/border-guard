@@ -30,6 +30,7 @@ internal sealed partial class V13Randeng(V13Arena arena) : V13Form(arena)
     internal int BurnTicks { get; private set; }
     internal int Absorbed { get; private set; }
     internal int Crossings { get; private set; }
+    internal float CrossingDamage { get; private set; }
     internal float RestoredHp { get; private set; }
 
     internal override bool Act(ActionSlot slot, V13Gesture edge, Vector2 dir)

@@ -280,6 +280,14 @@ public partial class V13Playtest : Node2D
                 _noticeUntil=_arena.TickIndex+135;
             }
         }
+        if(!_arena.ModeB&&_arena.Form(ActionSlot.Ultimate)==V13School.Huifeng&&
+           _commands.Any(c=>c.Slot==ActionSlot.Ultimate&&c.Gesture==V13Gesture.Press)&&
+           ((V13Huifeng)_arena.Form(V13School.Huifeng)).Stored<2&&_arena.Ready(ActionSlot.Ultimate))
+        {
+            var sources=new[]{(ActionSlot.Light,"左键剑流"),(ActionSlot.Flying,"E 扇扫")}.Where(k=>_arena.Form(k.Item1)==V13School.Huifeng);
+            _noticeText="储剑不足 · 用 "+string.Join(" / ",sources.Select(k=>k.Item2))+" 命中并让剑束折返回手。";
+            _noticeUntil=_arena.TickIndex+135;
+        }
         if(_swap is {} swap){swap.AfterTick();if(swap.Safe){_rewardOpen=false;Boundary();}}
         if(_arena.World.GameOver || (_swap?.Complete ?? _arena.TickIndex>=Limit)){_finished=true;Boundary();}
         if(_finished||_arena.Safe||_arena.TickIndex%7==0)Refresh();
@@ -343,10 +351,23 @@ public partial class V13Playtest : Node2D
             else
             {
                 for(int i=0;i<_swap!.Cards.Count;i++){int card=i;ButtonTo(_rewards,$"{i+1} · {_swap.Cards[i]}",()=>Preview(card));}
+                var equipment=new HFlowContainer();_rewards.AddChild(equipment);
+                foreach(var slot in Enum.GetValues<ActionSlot>())
+                {
+                    var selector=new OptionButton{FitToLongestItem=false,CustomMinimumSize=new Vector2(155,0),FocusMode=Control.FocusModeEnum.None};
+                    equipment.AddChild(selector);
+                    var seen=_swap.Known(slot).ToArray();
+                    for(int i=0;i<seen.Length;i++)
+                        selector.AddItem($"{V13SwapBook.Key(slot)} · {V13SwapBook.Name(seen[i])}");
+                    selector.Select(Array.IndexOf(seen,_swap.Form(slot)));
+                    selector.ItemSelected+=index=>{
+                        if(_swap.PreviewForm(slot,seen[(int)index])){_rewardOpen=true;Boundary();Refresh();}
+                    };
+                }
                 if(_arena.Starter==V13School.Minglei)
                 {
                     ButtonTo(_rewards,"预演 · 撤下最后产桩来源",()=>StageSources(false));
-                    ButtonTo(_rewards,"预演 · 装回鸣雷来源与爆网",()=>StageSources(true));
+                    ButtonTo(_rewards,"预演 · 装回左键产桩与爆网",()=>StageSources(true));
                 }
                 ButtonTo(_rewards,"Enter 下潮（可放弃）",()=>{_swap.Advance();Boundary();Refresh();});
             }
@@ -357,7 +378,7 @@ public partial class V13Playtest : Node2D
         if(_swap?.Safe!=true)return;
         var form=restore?V13School.Minglei:V13School.Common;
         bool ok=restore
-            ? _swap.PreviewForms((ActionSlot.Light,form),(ActionSlot.Dash,form),(ActionSlot.Flying,form),(ActionSlot.Heavy,form))
+            ? _swap.PreviewForms((ActionSlot.Light,form),(ActionSlot.Heavy,form))
             : _swap.PreviewForms(new[]{ActionSlot.Light,ActionSlot.Dash,ActionSlot.Flying}
                 .Where(slot=>_swap.Form(slot)==V13School.Minglei).Select(slot=>(slot,form)).ToArray());
         if(ok){_rewardOpen=true;Boundary();Refresh();}

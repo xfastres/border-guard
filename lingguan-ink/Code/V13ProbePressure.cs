@@ -17,7 +17,10 @@ internal static class V13ProbePressure
         // scene. The pilot has no extra resources, damage, health or immunity.
         Mini(V13School.Duanyue,0);
         Mini(V13School.Duanyue,1);
-        Mini(V13School.Minglei,0);
+        Mini(V13School.Huifeng,0);
+        Mini(V13School.Minglei,0,true,out var fire,out var extended);
+        Mini(V13School.Minglei,0,false,out var control,out var unlearnedDamage);
+        V13Replay.Check(fire>0&&extended>0&&control==0&&unlearnedDamage==0,"real three-tide choice did not change along-fire damage");
     }
     private static (Vector2,float) Target(V13Arena a)
     {
@@ -98,7 +101,8 @@ internal static class V13ProbePressure
         }
         if(!eq)throw new InvalidOperationException($"Color/mono diverged {a.Starter} at {t}");
     }
-    private static void Mini(V13School s,int selected)
+    private static void Mini(V13School s,int selected)=>Mini(s,selected,true,out _,out _);
+    private static void Mini(V13School s,int selected,bool learnFire,out int fire,out float extended)
     {
         var a=new V13Arena(Seed,s);
         var d=new V13Swap(a,Seed,s);
@@ -109,15 +113,54 @@ internal static class V13ProbePressure
                 int t=a.TickIndex;int wave=d.Wave;held=false;
                 V13Replay.Check(d.Cards.Count==3 && d.Preview(selected),"real tide no three-card offer");
                 var before=d.Form(ActionSlot.Light); d.Cancel();
-                V13Replay.Check(d.Form(ActionSlot.Light)==before&&d.Preview(selected)&&d.Confirm()&&!d.Confirm(),"real tide rollback/confirmation");
+                if(s==V13School.Minglei&&wave==2)
+                {
+                    V13Replay.Check(d.PreviewForm(ActionSlot.Heavy,V13School.Common)&&d.Confirm()&&
+                        !d.Cards[0].Contains("雷火交点")&&!a.FireLink&&d.Form(ActionSlot.Dash)==V13School.Randeng,"cannot earn dead fusion");
+                    V13Replay.Check(d.PreviewForm(ActionSlot.Heavy,V13School.Minglei)&&d.Confirm()&&d.Cards[0].Contains("雷火交点"),
+                        "restore response without overwriting fire dash");
+                }
+                bool declineFire=s==V13School.Minglei&&wave==2&&!learnFire;
+                if(!declineFire)V13Replay.Check(d.Form(ActionSlot.Light)==before&&d.Preview(selected)&&d.Confirm()&&!d.Confirm(),"real tide rollback/confirmation");
+                if(s==V13School.Huifeng&&wave==2)
+                {
+                    V13Replay.Check(d.Form(ActionSlot.Heavy)==V13School.Common&&d.Form(ActionSlot.Ultimate)==V13School.Common&&
+                        d.Rank(ActionSlot.Ultimate,V13School.Huifeng)==1,"last blade source must fall back in both slots");
+                    V13Replay.Check(d.PreviewForm(ActionSlot.Light,V13School.Huifeng)&&d.Confirm()&&d.Form(ActionSlot.Ultimate)==V13School.Common&&
+                        d.PreviewForm(ActionSlot.Ultimate,V13School.Huifeng)&&d.Confirm()&&d.Form(ActionSlot.Heavy)==V13School.Common&&
+                        d.PreviewForm(ActionSlot.Light,V13School.Duanyue)&&d.Confirm()&&d.Form(ActionSlot.Ultimate)==V13School.Common,"re-equip learned Q without changing unrelated response");
+                }
+                if(s==V13School.Minglei&&wave==2&&learnFire)
+                {
+                    V13Replay.Check(a.FireLink&&d.PreviewForm(ActionSlot.Heavy,V13School.Common) &&
+                        d.PreviewText.Contains("雷火交点暂停")&&d.Confirm()&&!a.FireLink,"equipped link becomes dormant");
+                    V13Replay.Check(d.PreviewForm(ActionSlot.Heavy,V13School.Minglei)&&d.Confirm()&&a.FireLink&&d.Form(ActionSlot.Dash)==V13School.Randeng,
+                        "restore actual link while keeping fire dash");
+                }
                 for(int j=0;j<90;j++){d.BeforeTick();a.Tick(Vector2.Right,cmd);d.AfterTick();}
                 V13Replay.Check(a.TickIndex==t&&d.Wave==wave&&d.Advance()&&d.Wave==wave+1,"study stops clock then advances real tide");
                 continue;
             }
             d.BeforeTick();
-            var move=Pilot(a,i,cmd,ref held);a.Tick(move,cmd);d.AfterTick();
+            var move=Pilot(a,i,cmd,ref held);
+            if(s==V13School.Minglei&&d.Wave==3)
+            {
+                var (ray,distance)=Target(a);
+                var thunder=(V13Minglei)a.Form(V13School.Minglei);
+                var flame=(V13Randeng)a.Form(V13School.Randeng);
+                cmd.RemoveAll(c=>c.Slot==ActionSlot.Dash||c.Slot==ActionSlot.Heavy);
+                if(distance<320&&thunder.LinkCount>0&&i%63==13&&a.Hero.DashCooldown<=0)
+                {
+                    cmd.Add(new(ActionSlot.Dash,V13Gesture.Press,ray));move=ray;
+                }
+                if(thunder.LinkCount>0&&i%63==34&&flame.Objects>0)
+                    cmd.Add(new(ActionSlot.Heavy,V13Gesture.Press,ray));
+            }
+            a.Tick(move,cmd);d.AfterTick();
         }
-        GD.Print($"V13 D REAL seed={Seed} start={s} option={selected} tide={d.Wave} earnedChoices={d.Choices} complete={d.Complete} dead={a.World.GameOver} hp={a.Hero.Hp:F1} kills={a.World.KillCount} fixedTicks={a.TickIndex}");
+        fire=((V13Minglei)a.Form(V13School.Minglei)).FireReactions;
+        extended=((V13Randeng)a.Form(V13School.Randeng)).CrossingDamage;
+        GD.Print($"V13 D REAL seed={Seed} start={s} option={selected} tide={d.Wave} earnedChoices={d.Choices} complete={d.Complete} dead={a.World.GameOver} hp={a.Hero.Hp:F1} kills={a.World.KillCount} fixedTicks={a.TickIndex} fireLearned={learnFire} dash={a.Accepted[2]} fire={fire} extensionDamage={extended:F1}");
         V13Replay.Check(d.Complete&&d.Choices==2,"did not complete real three-wave pilot "+s+" option="+selected);
     }
 }

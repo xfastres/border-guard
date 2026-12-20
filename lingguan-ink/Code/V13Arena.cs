@@ -28,7 +28,12 @@ internal sealed class V13Arena
     internal V13School Starter { get; }
     internal bool ModeB { get; }
     internal bool Mature { get; }
-    internal bool Mono { get; set; }
+    private bool _mono;
+    internal bool Mono
+    {
+        get=>_mono;
+        set{_mono=value;World.ShowNumbers=!value;}
+    }
     internal bool FireLink { get; set; }
     internal bool Safe { get; private set; }
     internal int TickIndex { get; private set; }
@@ -90,7 +95,7 @@ internal sealed class V13Arena
     {
         if(Safe||World.GameOver||World.Victory)return;
         if(move.IsFinite())_move=move.LimitLength(1);else _move=Vector2.Zero;
-        for(int i=0;i<ordered.Count&&_commands.Count<64;i++)
+        for(int i=0;i<ordered.Count;i++)
         {
             var c=ordered[i];
             if(c.Gesture==V13Gesture.Held && !CanAccept)continue;

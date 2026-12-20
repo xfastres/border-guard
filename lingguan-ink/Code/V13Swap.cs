@@ -11,7 +11,7 @@ internal sealed class V13Swap
     private readonly V13School _starter;
     private readonly V13SwapBook _book;
     private int _selection=-1;
-    private bool _claimed;
+    private bool _claimed,_fireLearned,_selectFire;
     private string _text="";
     internal int Wave=>_a.Sim.V12TideWave;
     internal bool Complete=>_a.Sim.V12TideSafe && Wave==3 && !_a.World.GameOver;
@@ -22,8 +22,11 @@ internal sealed class V13Swap
     internal string PreviewText=>_text;
     internal V13School Form(ActionSlot slot)=>_book.Form(slot);
     internal int Rank(ActionSlot slot,V13School school)=>_book.Rank(slot,school);
+    internal IEnumerable<V13School> Known(ActionSlot slot)=>_book.Known(slot);
+    private string LinkImpact => _fireLearned&&_book.FireEligible()!=_book.FireEligible(proposed:true)
+        ? (_book.FireEligible(proposed:true)?"；雷火交点恢复。":"；雷火交点暂停，原诀保留。"):"";
     private V13School Alt=>_starter==V13School.Huifeng ? V13School.Duanyue : V13School.Huifeng;
-    private bool FireRoute=>_starter==V13School.Minglei && Form(ActionSlot.Dash)==V13School.Randeng;
+    private bool FireRoute=>_starter==V13School.Minglei && _book.FireEligible();
     private bool FirstFire=>Wave==1 && _starter==V13School.Minglei;
     internal V13Swap(V13Arena arena,int seed,V13School starter)
     {
@@ -76,26 +79,29 @@ internal sealed class V13Swap
                 if(!_book.Stage(true,true,(ActionSlot.Flying,school)))return false;
             }
         }
-        _selection=index; _text=text+" "+_book.Text;return true;
+        _selectFire=index==0&&Wave==2&&FireRoute;
+        _selection=index; _text=text+" "+_book.Text+LinkImpact;return true;
     }
     internal bool PreviewForms(params (ActionSlot Slot,V13School School)[] changes)
     {
         Cancel(); if(!Safe || !_book.Stage(true,false,changes))return false;
-        _selection=3; _text=_book.Text;return true;
+        _selection=3; _text=_book.Text+LinkImpact;return true;
     }
     internal bool PreviewForm(ActionSlot slot,V13School form)=>PreviewForms((slot,form));
-    internal void Cancel(){_selection=-1; _book.Cancel(); _text="";}
+    internal void Cancel(){_selection=-1; _selectFire=false; _book.Cancel(); _text="";}
     internal bool Confirm()
     {
         if(!Safe||_selection<0||(_selection<3&&_claimed))return false;
         int pick=_selection;
+        if(_selectFire&&!FireRoute)return false;
         if(_book.Pending && !_book.Commit(true,(s,f)=>_a.Reconfigure(s,f)))return false;
         if(pick!=3){
             if(pick==1)_a.Hero.DamageMult+=.15f;
             if(pick==2){_a.Hero.Hp=Math.Min(_a.Hero.MaxHp,_a.Hero.Hp+25); _a.Hero.Intent=Math.Min(_a.Hero.MaxIntent,_a.Hero.Intent+15);}
-            if(pick==0 && Wave==2 && FireRoute)_a.FireLink=true;
+            if(_selectFire)_fireLearned=true;
             _claimed=true; Choices++;
         }
+        _a.FireLink=_fireLearned&&_book.FireEligible();
         Cancel(); return true;
     }
     internal bool Advance()
