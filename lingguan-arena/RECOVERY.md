@@ -4,6 +4,8 @@
 
 评估原文在 [notes/2026-12-23-branch-evaluation.md](notes/2026-12-23-branch-evaluation.md) 和 [notes/2026-12-23-arena-first-round.md](notes/2026-12-23-arena-first-round.md)。
 
+> 本文记录 2026-12-22 恢复时的状态。[第二轮](notes/arena-round2.md)已完成下文“原计划未做完”的平衡项：按怪量摊薄经验、每级加 2% 伤害、首领血量 19000、E 破绽增伤 30%，并修正了录像回放，补了回归检查和启动说明。角色与敌人原画仍未恢复。当前状态见 [STATUS.md](../docs/STATUS.md)。
+
 ## 已经恢复
 
 - 从 `codex/lingguan-ink-v13-playtest` 拆出的独立工程 `lingguan-arena/`

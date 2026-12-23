@@ -4,7 +4,7 @@
 
 ## Windows 最短启动
 
-1. Git 拉取 `codex/lingguan-ink-v13-playtest`。用 **Godot 4.7.2 .NET** 打开 `lingguan-ink/project.godot`，本机装 **.NET 8 SDK**。
+1. 检出 `dev`（原分支 `codex/lingguan-ink-v13-playtest` 已并入）。用 **Godot 4.7.2 .NET** 打开 `lingguan-ink/project.godot`，本机装 **.NET 8 SDK**。
 2. 在 Godot 文件系统双击 `V13Playtest.tscn`，按 **F6**。F5 仍是未改的旧默认入口。
 3. **1–4** 顺序切断岳、回锋、鸣雷、燃灯；WASD 移动，**左键/J** 常攻、**右键/K** 应对、**Space** 身法。默认只开八个动作和基础身法，**F1** 在基础与全招预设切换；全招用 **E** 剑技、**Q** 爆发。**F4** 是回锋成型对照，**F5** 是三潮试验，**R** 同种子重来，**Esc** 暂停，**F10** 退出，**F6（游戏内）** 切换低特效。
 4. **F2** 去色（保留真实人物、命中、危险形状）。**F8** 进入随机匿名顺序，只用基础八动作；每段结束或死亡后 **F9** 进下一段，四段结束才以单独结束页显示答案。**F3** 彩色时可看本机帧间隔与峰值实体，不是预录成绩。
