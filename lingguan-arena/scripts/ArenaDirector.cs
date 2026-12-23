@@ -69,9 +69,15 @@ public partial class ArenaGame
         if (!_bossSpawned && _elapsed >= BossTime)
         {
             _bossSpawned = true;
-            // The court clears for the duel: minions sink back into ink instead of burying the entrance.
+            // Convert displaced minions to their normal XP drop instead of deleting earned progression.
             foreach (var e in _enemies)
-                if (e.Active && e.IsMinion && e.GlobalPosition.DistanceTo(_player.GlobalPosition) > 260f) { SpawnInkVfx("fx_ink", e.GlobalPosition, 60f); e.Deactivate(); }
+                if (e.Active && e.IsMinion && e.GlobalPosition.DistanceTo(_player.GlobalPosition) > 260f)
+                {
+                    Vector2 pos = e.GlobalPosition;
+                    SpawnInkVfx("fx_ink", pos, 60f);
+                    e.Deactivate();
+                    SpawnOrb(pos, Vector2.Zero, 1.4f / CrowdScale, false, false);
+                }
             _activeBoss = SpawnSingleEnemy(ClampToCourt(_player.GlobalPosition + new Vector2(0, -400f)), EnemyArchetype.Boss);
             ShowBanner("镇关墨王", new Color(1f, .44f, .36f), 2.6f);
             Flash(new Color(.88f, .16f, .18f), 0.4f);
@@ -109,7 +115,14 @@ public partial class ArenaGame
         {
             float a = baseAng + ((float)_rng.NextDouble() - .5f) * 1.5f;
             float d = 470f + (float)_rng.NextDouble() * 200f;
-            SpawnSingleEnemy(ClampToCourt(_player.GlobalPosition + Vector2.FromAngle(a) * d), PickKind());
+            var kind = PickKind();
+            int pack = kind == EnemyArchetype.IronCharger && _tier >= 2 ? 2 : 1;
+            for (int j = 0; j < pack; j++)
+            {
+                float packAngle = a + ((float)_rng.NextDouble() - .5f) * 0.18f;
+                float packDist = d + ((float)_rng.NextDouble() - .5f) * 36f;
+                SpawnSingleEnemy(ClampToCourt(_player.GlobalPosition + Vector2.FromAngle(packAngle) * packDist), kind);
+            }
         }
     }
 
@@ -118,11 +131,7 @@ public partial class ArenaGame
         double r = _rng.NextDouble();
         if (_elapsed >= 8f && r < 0.13) return EnemyArchetype.TalismanMage;
         if (_elapsed >= 45f && r > 0.89) return EnemyArchetype.LanternBomber;
-        if (_elapsed >= 22f && r > 0.82 && r <= 0.89)
-        {
-            if (_tier >= 2) SpawnSingleEnemy(ClampToCourt(_player.GlobalPosition + Vector2.FromAngle((float)(r * 91.0)) * 560f), EnemyArchetype.IronCharger);
-            return EnemyArchetype.IronCharger;
-        }
+        if (_elapsed >= 22f && r > 0.82 && r <= 0.89) return EnemyArchetype.IronCharger;
         return EnemyArchetype.BladeSoldier;
     }
 

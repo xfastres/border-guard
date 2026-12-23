@@ -34,6 +34,18 @@ public partial class XpOrbNode : Node2D
         _sprite.Modulate = heal ? new Color(.45f, 1f, .58f) : big ? new Color(1f, .86f, .38f) : new Color(.16f, .72f, .62f);
     }
 
+    /// <summary>Full-pool fallback: combine XP instead of silently deleting the older drop.</summary>
+    public void MergeXp(Vector2 pos, Vector2 vel, float extraValue, bool big)
+    {
+        if (!Active || IsHeal) { Spawn(pos, vel, extraValue, big, false); return; }
+        Value += extraValue;
+        if (big)
+        {
+            Scale = Vector2.One * 0.38f;
+            _sprite.Modulate = new Color(1f, .86f, .38f);
+        }
+    }
+
     public void Deactivate()
     {
         Active = false;

@@ -111,7 +111,7 @@ public partial class UpgradeModalController : Control
             _cards[i].Visible = show;
             if (!show) continue;
             var opt = options[i];
-            _cards[i].CustomMinimumSize = new Vector2(cardWidth, 300f);
+            _cards[i].CustomMinimumSize = new Vector2(cardWidth, 330f);
             // 3-tier frame cohesion: Bronze Trigger / Dark-Ink Engine / Crimson-Gold Keystone!
             var normalStyle = opt.Tier switch
             {
@@ -125,16 +125,12 @@ public partial class UpgradeModalController : Control
             _badges[i].Text = opt.StartStyle is { } st ? RunCatalog.Spec(st).RoleTag : opt.Badge;
             _badges[i].Modulate = opt.Accent.Lerp(Colors.White, 0.25f);
             _titles[i].Text = opt.Title;
-            _descs[i].Text = opt.Desc;
+            _descs[i].Text = string.IsNullOrEmpty(opt.Tradeoff) ? opt.Desc : $"{opt.Desc}\n{opt.Tradeoff}";
 
-            string note = !string.IsNullOrEmpty(opt.Tradeoff)
-                ? opt.Tradeoff!
-                : (opt.ResonanceHint ?? "");
+            string note = opt.ResonanceHint ?? "";
             _synergies[i].Visible = !string.IsNullOrEmpty(note);
             _synergies[i].Text = note;
-            _synergies[i].Modulate = !string.IsNullOrEmpty(opt.Tradeoff)
-                ? new Color(.94f, .46f, .38f)
-                : new Color(.62f, .88f, .82f);
+            _synergies[i].Modulate = new Color(.62f, .88f, .82f);
             _hints[i].Text = $"按 {i + 1}";
         }
     }

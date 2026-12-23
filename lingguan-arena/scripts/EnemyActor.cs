@@ -217,6 +217,10 @@ public partial class EnemyActor : Node2D
         return Hp <= 0f;
     }
 
+    // Set once per run by ArenaGame. Every frost source uses the same rule,
+    // and pooled enemies cannot retain a modifier from the previous run.
+    public static float FreezeDurationMult = 1f;
+
     public bool ApplyFrost(float amount)
     {
         if (!Active) return false;
@@ -225,7 +229,8 @@ public partial class EnemyActor : Node2D
         Chill += amount;
         if (Chill < 1f) return false;
         Chill = 1f;
-        FreezeTimer = MathF.Max(FreezeTimer, Archetype == EnemyArchetype.Elite ? 1.2f : 3.0f);
+        float duration = (Archetype == EnemyArchetype.Elite ? 1.2f : 3.0f) * FreezeDurationMult;
+        FreezeTimer = MathF.Max(FreezeTimer, duration);
         if (Archetype == EnemyArchetype.IronCharger) { ChargeTimer = TelegraphTimer = 0f; HideTelegraphs(); }
         return true;
     }

@@ -27,6 +27,8 @@ public partial class ArenaGame
         OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith($"--{name}=", StringComparison.Ordinal))?[(name.Length + 3)..] ?? fallback;
 
     private static readonly string Off = Arg("off", "");
+    private static readonly string PickPolicy = Arg("picks", "random");
+    private static readonly bool FreshProfiles = Arg("fresh", "0") == "1";
 
     private void PilotStep(char pilot)
     {
@@ -108,19 +110,55 @@ public partial class ArenaGame
         _pilotThink = 0f;
         _pilotDash = false;
         _tier = tier;
+        if (FreshProfiles) _record = ArenaRecord.Fresh();
         StartRun(style);
         return new Random(rep * 31 + (int)style);
     }
 
     private void PilotPick(Random choice)
     {
-        if (Off == "cards")
+        if (Off == "cards" || PickPolicy == "none")
         {
             _choosingUpgrade = _choosingFusion = false;
+            _choicePaused = false;
             _modal.HideModal();
             return;
         }
-        OnModalOptionPicked(choice.Next(_currentOptions.Count));
+        if (PickPolicy == "random")
+        {
+            OnModalOptionPicked(choice.Next(_currentOptions.Count));
+            return;
+        }
+
+        int bestScore = int.MinValue;
+        var best = new List<int>();
+        for (int i = 0; i < _currentOptions.Count; i++)
+        {
+            int score = ScorePilotOption(_currentOptions[i]);
+            if (score > bestScore) { bestScore = score; best.Clear(); }
+            if (score == bestScore) best.Add(i);
+        }
+        OnModalOptionPicked(best[choice.Next(best.Count)]);
+    }
+
+    private int ScorePilotOption(UpgradeOption opt)
+    {
+        if (opt.Id == "keystone_decline") return -10000;
+        var tags = opt.Tags ?? [];
+        int score = opt.Id == "style_ascend" ? 18 : 0;
+        if (tags.Contains(Spec.PrimaryTag)) score += PickPolicy == "style" ? 40 : 8;
+        if (PickPolicy != "synergy") return score;
+
+        foreach (var recipe in RunCatalog.Recipes)
+        {
+            if (HasKeystone(recipe.KeystoneId)) continue;
+            bool hasA = GetTagCount(recipe.TagA) > 0, hasB = GetTagCount(recipe.TagB) > 0;
+            bool addsA = tags.Contains(recipe.TagA), addsB = tags.Contains(recipe.TagB);
+            if (opt.Id == recipe.KeystoneId) score += (hasA ? 35 : 0) + (hasB ? 35 : 0);
+            if (hasA && addsB && !hasB || hasB && addsA && !hasA) score += 70;
+            else if (addsA && !hasA || addsB && !hasB) score += 12;
+        }
+        return score;
     }
 
     private void RunArenaBalance()
@@ -137,10 +175,10 @@ public partial class ArenaGame
             {
                 var met = g.Rows.Where(r => r.Boss >= 0f).ToList();
                 var won = g.Rows.Where(r => r.Win).ToList();
-                GD.Print($"BALANCE tier={tier} pilot={pilot} off={Off} {g.Name,-8} win={won.Count}/{g.Rows.Count} met={met.Count} time={g.Rows.Average(r => r.Time):F0} bossFight={(won.Count > 0 ? won.Average(r => r.Boss) : 0):F0}s[{(won.Count > 0 ? won.Min(r => r.Boss) : 0):F0}-{(won.Count > 0 ? won.Max(r => r.Boss) : 0):F0}] lost={g.Rows.Average(r => r.Lost):F0} crowd={g.Rows.Average(r => r.Crowd):F0}/{g.Rows.Max(r => r.Peak)} kills={g.Rows.Average(r => r.Kills):F0} bossLevel={(met.Count == 0 ? 0 : met.Average(r => r.BossLevel)):F1} picks={g.Rows.Average(r => r.Picks):F1} ults={g.Rows.Average(r => r.Ults):F1}");
+                GD.Print($"BALANCE tier={tier} pilot={pilot} off={Off} picksPolicy={PickPolicy} fresh={FreshProfiles} {g.Name,-8} win={won.Count}/{g.Rows.Count} met={met.Count} time={g.Rows.Average(r => r.Time):F0} bossFight={(won.Count > 0 ? won.Average(r => r.Boss) : 0):F0}s[{(won.Count > 0 ? won.Min(r => r.Boss) : 0):F0}-{(won.Count > 0 ? won.Max(r => r.Boss) : 0):F0}] lost={g.Rows.Average(r => r.Lost):F0} crowd={g.Rows.Average(r => r.Crowd):F0}/{g.Rows.Max(r => r.Peak)} kills={g.Rows.Average(r => r.Kills):F0} bossLevel={(met.Count == 0 ? 0 : met.Average(r => r.BossLevel)):F1} picks={g.Rows.Average(r => r.Picks):F1} ults={g.Rows.Average(r => r.Ults):F1}");
             }
         }
-        GD.Print($"BALANCE insights seen: {string.Join(' ', _record.Insights)}");
+        GD.Print($"BALANCE picksPolicy={PickPolicy} fresh={FreshProfiles} insights seen: {string.Join(' ', _record.Insights)}");
         GetTree().Quit(0);
     }
 
@@ -154,7 +192,7 @@ public partial class ArenaGame
         {
             if (_choosingUpgrade || _choosingFusion)
             {
-                if (Off != "cards") picks++;
+                if (Off != "cards" && PickPolicy != "none") picks++;
                 PilotPick(choice);
                 continue;
             }

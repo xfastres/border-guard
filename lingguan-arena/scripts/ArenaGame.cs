@@ -61,6 +61,10 @@ public partial class ArenaGame : Node2D
     private bool _autoAttack;
     private bool _paused;
     private bool _balancing;
+    private enum PendingRunAction { None, Restart, ChangeSword, Quit }
+    private PendingRunAction _confirmAction;
+    private bool _choicePaused;
+    private string _choiceTitle = "", _choiceSub = "", _choiceTags = "";
 
     private float _elapsed;
     private int _level = 1;
@@ -138,7 +142,9 @@ public partial class ArenaGame : Node2D
 
         var args = OS.GetCmdlineUserArgs();
         bool smoke = args.Contains("--arena-smoke"), balance = args.Contains("--arena-balance");
-        _record = smoke || balance || args.Contains("--arena-film") ? ArenaRecord.Scratch() : ArenaRecord.Load();
+        _record = smoke || balance || args.Contains("--arena-film")
+            ? (args.Contains("--fresh=1") ? ArenaRecord.Fresh() : ArenaRecord.Scratch())
+            : ArenaRecord.Load();
         if (smoke || balance)
         {
             SetPhysicsProcess(false);
@@ -205,6 +211,13 @@ public partial class ArenaGame : Node2D
 
     private void BeginNewRunPrompt()
     {
+        if (NeedsRunConfirmation && _confirmAction != PendingRunAction.ChangeSword)
+        {
+            ArmRunAction(PendingRunAction.ChangeSword);
+            return;
+        }
+        _confirmAction = PendingRunAction.None;
+        _choicePaused = false;
         ClearAllPools();
         _player.MaxHp = 180f;
         _player.ResetState();
@@ -240,20 +253,74 @@ public partial class ArenaGame : Node2D
     /// <summary>Straight back in with the same sword: the shortest path from a result to the next fight.</summary>
     private void PlayAgain()
     {
+        if (NeedsRunConfirmation && _confirmAction != PendingRunAction.Restart)
+        {
+            ArmRunAction(PendingRunAction.Restart);
+            return;
+        }
+        _confirmAction = PendingRunAction.None;
+        _choicePaused = false;
         if (_finished) { _record.Again++; _record.Save(); }
         StartRun(_style);
     }
 
+    private bool NeedsRunConfirmation => _paused && _runActive && !_finished;
+
+    private void ArmRunAction(PendingRunAction action)
+    {
+        _confirmAction = action;
+        string key = action switch { PendingRunAction.Restart => "R", PendingRunAction.ChangeSword => "C", _ => "X" };
+        string name = action switch { PendingRunAction.Restart => "重新开始", PendingRunAction.ChangeSword => "换剑", _ => "退出游戏" };
+        _modal.ShowSummary(false, "结束当前这一局？",
+            $"再次按 {key} 确认{name}　·　Esc 取消",
+            $"本局已进行 {Clock(_elapsed)}，境界 {_level}，斩妖 {_kills}。\n当前进度不会自动保留。");
+    }
+
+    private void RequestQuit()
+    {
+        if (NeedsRunConfirmation && _confirmAction != PendingRunAction.Quit)
+        {
+            ArmRunAction(PendingRunAction.Quit);
+            return;
+        }
+        GetTree().Quit();
+    }
+
+    private void ShowPauseMenu()
+    {
+        _modal.ShowPause($"已悟 {_record.Insights.Count} / {InsightBook.All.Length}\n\nWASD 走位　左键 出剑　右键 {Spec.RmbName}\n空格 闪避　E {Spec.EName}　Q {Spec.QName}\nE 可令魔将和墨王露出破绽，{EnemyActor.ExposureDuration:0.0} 秒内多受 {EnemyActor.ExposureBonus * 100:0}% 伤害\nTab 自动出剑\n\nR 重来 / C 换剑 / X 退出均需二次确认");
+    }
+
+    private void ResumeFromPause()
+    {
+        if (!_paused) return;
+        _confirmAction = PendingRunAction.None;
+        _paused = false;
+        if (_choicePaused)
+        {
+            _choicePaused = false;
+            _modal.ShowOptions(_choiceTitle, _choiceSub, _currentOptions, _choiceTags);
+        }
+        else _modal.HideModal();
+    }
+
     private void TogglePause()
     {
-        _paused = !_paused;
-        if (_paused) _modal.ShowPause($"已悟 {_record.Insights.Count} / {InsightBook.All.Length}\n\nWASD 走位　左键 出剑　右键 {Spec.RmbName}\n空格 闪避　E {Spec.EName}　Q {Spec.QName}\nE 可令魔将和墨王露出破绽，{EnemyActor.ExposureDuration:0.0} 秒内多受 {EnemyActor.ExposureBonus * 100:0}% 伤害\nTab 自动出剑");
-        else _modal.HideModal();
+        if (_paused) { ResumeFromPause(); return; }
+        if (!_runActive || _finished) return;
+        _confirmAction = PendingRunAction.None;
+        _choicePaused = _choosingUpgrade || _choosingFusion;
+        _paused = true;
+        ShowPauseMenu();
     }
 
     private void ToggleCodex()
     {
-        if (_modal.ShowingCodex) { if (_paused) { _paused = false; TogglePause(); } else ShowResult(); }
+        if (_modal.ShowingCodex)
+        {
+            if (_paused) ShowPauseMenu();
+            else ShowResult();
+        }
         else _modal.ShowCodex($"剑悟录　{_record.Insights.Count} / {InsightBook.All.Length}", CodexText());
     }
 
@@ -279,6 +346,8 @@ public partial class ArenaGame : Node2D
         _kills = _combo = _bestCombo = 0;
         _comboTimer = 0f;
         _paused = false;
+        _confirmAction = PendingRunAction.None;
+        _choicePaused = false;
         ResetDirector();
         ResetInsights();
         _elitesDefeated = 0;
@@ -296,6 +365,7 @@ public partial class ArenaGame : Node2D
         _finisherBurst = _grazeRiposte = _detonateChain = _executeBloom = _skillEVortex = 0;
         _engSword = _engThunder = _engFire = _engFrost = _engCleave = 0;
         _ksThunderSwords = _ksSteamLotus = _ksDeadlyGraze = _ksSkyBreaker = _ksAbsoluteZero = false;
+        EnemyActor.FreezeDurationMult = 1f;
         _picked.Clear();
         _tagCounts.Clear();
         _hud.ResetBuildBadges();
@@ -333,6 +403,12 @@ public partial class ArenaGame : Node2D
         if (!_choosingUpgrade && !_choosingFusion) return;
 
         bool wasFusion = _choosingFusion;
+        if (wasFusion && opt.Id == "keystone_decline")
+        {
+            _choosingFusion = false;
+            OpenRegularUpgrade();
+            return;
+        }
         _choosingUpgrade = _choosingFusion = false;
         _modal.HideModal();
         _picked.Add(opt.Title.Replace("基石 · ", ""));
@@ -359,6 +435,7 @@ public partial class ArenaGame : Node2D
                 break;
             case "ks_steam_lotus":
                 _ksSteamLotus = true;
+                EnemyActor.FreezeDurationMult = 0.5f;
                 _engFrost = Math.Max(1, _engFrost);
                 _engFire = Math.Max(1, _engFire);
                 break;
@@ -401,12 +478,29 @@ public partial class ArenaGame : Node2D
         {
             if (_modal.IsSummaryMode)
             {
+                if (_modal.ShowingCodex)
+                {
+                    if (key is Key.Escape or Key.Enter or Key.G) ToggleCodex();
+                    return;
+                }
+                if (_confirmAction != PendingRunAction.None)
+                {
+                    if (key == Key.Escape) { _confirmAction = PendingRunAction.None; ShowPauseMenu(); }
+                    else if (key == Key.R) PlayAgain();
+                    else if (key == Key.C) BeginNewRunPrompt();
+                    else if (key == Key.X) RequestQuit();
+                    return;
+                }
                 if (key == Key.G) ToggleCodex();
-                else if (_modal.ShowingCodex) { if (key is Key.Escape or Key.Enter) ToggleCodex(); }
-                else if (key == Key.R || (_finished && key is Key.Enter)) PlayAgain();
+                else if (key == Key.R || (_finished && key == Key.Enter)) PlayAgain();
                 else if (key == Key.C) BeginNewRunPrompt();
-                else if (_paused && key == Key.Escape) TogglePause();
-                else if (_paused && key == Key.X) GetTree().Quit();
+                else if (_paused && key == Key.Escape) ResumeFromPause();
+                else if (_paused && key == Key.X) RequestQuit();
+                return;
+            }
+            if (key == Key.Escape && _runActive && (_choosingUpgrade || _choosingFusion))
+            {
+                TogglePause();
                 return;
             }
             if (_choosingStart && _record.TierUnlocked > 0 && key is Key.Left or Key.Right or Key.A or Key.D)
@@ -1263,7 +1357,6 @@ public partial class ArenaGame : Node2D
 
     private void SpawnOrb(Vector2 pos, Vector2 vel, float val, bool big, bool heal)
     {
-        // Do not let distant, uncollected drops suppress every subsequent kill reward.
         XpOrbNode? oldest = null;
         foreach (var orb in _orbs)
         {
@@ -1271,7 +1364,23 @@ public partial class ArenaGame : Node2D
             if (!orb.Magnetized && !orb.IsHeal && (oldest == null || orb.Age > oldest.Age))
                 oldest = orb;
         }
-        oldest?.Spawn(pos, vel, val, big, heal);
+
+        if (heal)
+        {
+            // Healing has its own value semantics, so merge it with another heal drop.
+            foreach (var orb in _orbs)
+                if (orb.Active && orb.IsHeal) { orb.Value += val; return; }
+            if (oldest == null) return;
+            // Preserve the displaced XP by folding it into another active XP orb first.
+            var receiver = _orbs.FirstOrDefault(o => o.Active && !o.IsHeal && o != oldest);
+            if (receiver == null) return;
+            receiver.MergeXp(oldest.GlobalPosition, Vector2.Zero, oldest.Value, oldest.Scale.X > 0.3f);
+            oldest.Spawn(pos, vel, val, big, true);
+            return;
+        }
+
+        // Saturation must never erase earned XP. Keep pickup/magnet state and combine values.
+        oldest?.MergeXp(pos, vel, val, big);
     }
 
     private void StrikeSkyLightning(Vector2 pos, float radius, float dmg)
@@ -1386,7 +1495,6 @@ public partial class ArenaGame : Node2D
                     {
                         DamageEnemy(other, 78f + _level * 7f, (other.GlobalPosition - center).Normalized(), 250f, new Color(.78f, .96f, 1f), false, false);
                         other.ApplyFrost(0.75f);
-                        if (_ksSteamLotus && other.FreezeTimer > 0f) other.FreezeTimer *= 0.5f; // Keystone trade-off!
                     }
                 }
             }
@@ -1420,7 +1528,6 @@ public partial class ArenaGame : Node2D
                     if (s.FrostInfused && e.Active)
                     {
                         e.ApplyFrost(0.55f);
-                        if (_ksSteamLotus && e.FreezeTimer > 0f) e.FreezeTimer *= 0.5f;
                     }
                     if (s.FireInfused && _rng.NextDouble() < 0.22) SpawnFirePool(e.GlobalPosition, 64f, 3.6f, 18f);
                     if (s.Kindled) { s.Kindled = false; SpawnFirePool(e.GlobalPosition, 84f, 3.6f, 22f + _level * 2f); Discover("fire_sword"); }
@@ -1521,16 +1628,19 @@ public partial class ArenaGame : Node2D
                 {
                     _xp += o.Value;
                     PlaySfx("xp");
-                    if (_xp >= _xpNeed && !_choosingUpgrade && !_choosingFusion)
-                    {
-                        _xp -= _xpNeed;
-                        _level++;
-                        _xpNeed = MathF.Round(_xpNeed * 1.36f + 30f);
-                        OpenRegularUpgrade();
-                    }
                 }
             }
         }
+        TryOpenPendingLevelUp();
+    }
+
+    private void TryOpenPendingLevelUp()
+    {
+        if (_finished || _choosingUpgrade || _choosingFusion || _xp < _xpNeed) return;
+        _xp -= _xpNeed;
+        _level++;
+        _xpNeed = MathF.Round(_xpNeed * 1.36f + 30f);
+        OpenRegularUpgrade();
     }
 
     private void UpdateVfx(float dt)
@@ -1645,7 +1755,6 @@ public partial class ArenaGame : Node2D
             if (_engFrost > 0)
             {
                 e.ApplyFrost(0.50f + _engFrost * 0.22f);
-                if (_ksSteamLotus && e.FreezeTimer > 0f) e.FreezeTimer *= 0.5f;
             }
         }
 
@@ -1740,7 +1849,19 @@ public partial class ArenaGame : Node2D
 
     private UpgradeOption AnnotateResonanceHint(UpgradeOption card)
     {
-        if (card.Tags == null || card.Tags.Length == 0 || !string.IsNullOrEmpty(card.Tradeoff)) return card;
+        if (card.IsFusion)
+        {
+            foreach (var r in RunCatalog.Recipes)
+            {
+                if (r.KeystoneId != card.Id) continue;
+                bool hasA = GetTagCount(r.TagA) > 0, hasB = GetTagCount(r.TagB) > 0;
+                string hint = hasA && hasB ? $"已凑齐{r.Name}的两种剑韵"
+                    : hasA || hasB ? $"再补一种剑韵即可发挥{r.Name}"
+                    : $"需要 [{RunCatalog.TagName(r.TagA)}] + [{RunCatalog.TagName(r.TagB)}]";
+                return card with { ResonanceHint = hint };
+            }
+        }
+        if (card.Tags == null || card.Tags.Length == 0) return card;
         foreach (var r in RunCatalog.Recipes)
         {
             if (HasKeystone(r.KeystoneId)) continue;
@@ -1796,7 +1917,10 @@ public partial class ArenaGame : Node2D
         }
 
         PlaySfx("levelup");
-        _modal.ShowOptions("领悟", $"境界 {_level}　·　伤害成长 +{(_level - 1) * LevelBonus * 100:0}%　·　再选一式", _currentOptions, FormatOwnedTags());
+        _choiceTitle = "领悟";
+        _choiceSub = $"境界 {_level}　·　伤害成长 +{(_level - 1) * LevelBonus * 100:0}%　·　再选一式";
+        _choiceTags = FormatOwnedTags();
+        _modal.ShowOptions(_choiceTitle, _choiceSub, _currentOptions, _choiceTags);
     }
 
     private void OpenKeystoneChest(bool guaranteeSynergy)
@@ -1804,7 +1928,9 @@ public partial class ArenaGame : Node2D
         if (_finished) return;
         _choosingFusion = true;
         _currentOptions.Clear();
-        var avail = RunCatalog.KeystoneCards.Where(k => !HasKeystone(k.Id) && CardUnlocked(k.Id)).ToList();
+        // Keystones are build choices, not a second sword-unlock gate. A fresh profile
+        // must not be forced to collect the same two trade-offs in its first two chests.
+        var avail = RunCatalog.KeystoneCards.Where(k => !HasKeystone(k.Id)).ToList();
         if (avail.Count == 0) { _choosingFusion = false; OpenRegularUpgrade(); return; }
 
         // Score every Keystone by how many of its synergy tags the player has already built!
@@ -1820,12 +1946,18 @@ public partial class ArenaGame : Node2D
         foreach (var item in scored.Take(3))
         {
             string hint = item.score >= 20 ? "与你的剑相合" : "";
-            _currentOptions.Add(string.IsNullOrEmpty(hint) ? item.card : item.card with { Badge = hint });
+            var annotated = AnnotateResonanceHint(item.card);
+            _currentOptions.Add(string.IsNullOrEmpty(hint) ? annotated : annotated with { Badge = hint });
         }
+        _currentOptions.Add(new UpgradeOption("keystone_decline", "不取基石", "换个领悟",
+            "放弃本次基石，改为普通三选一；不会获得任何代价。",
+            new Color(.68f, .74f, .72f), CardTier.Trigger, []));
 
         PlaySfx("levelup");
-        string title = guaranteeSynergy ? "再得基石" : "得基石";
-        _modal.ShowOptions(title, "基石改写打法，也各有代价", _currentOptions, FormatOwnedTags());
+        _choiceTitle = guaranteeSynergy ? "再得基石" : "得基石";
+        _choiceSub = "基石改写打法，也各有代价；也可放弃并改为普通领悟";
+        _choiceTags = FormatOwnedTags();
+        _modal.ShowOptions(_choiceTitle, _choiceSub, _currentOptions, _choiceTags);
     }
 
     private bool _victory;

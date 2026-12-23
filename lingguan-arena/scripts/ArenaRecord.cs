@@ -67,6 +67,9 @@ public sealed class ArenaRecord
     /// <summary>Everything open, nothing written. For automated runs.</summary>
     public static ArenaRecord Scratch() => new() { Runs = UnlockOrder.Length, TierUnlocked = MaxTier };
 
+    /// <summary>A genuinely new player profile, also in memory only. CI must cover this path.</summary>
+    public static ArenaRecord Fresh() => new();
+
     public void Save()
     {
         if (!Persist) return;
