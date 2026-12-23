@@ -91,6 +91,7 @@ public partial class PlayerController : CharacterBody2D
         GlobalPosition = Vector2.Zero;
         Velocity = Vector2.Zero;
         Hp = MaxHp;
+        CanStepIn = true;
         InvulnTimer = 0f;
         DashTimer = 0f;
         GrazeTimer = 0f;

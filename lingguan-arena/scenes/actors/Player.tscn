@@ -55,6 +55,7 @@ scale = Vector2(0.64, 0.36)
 texture = ExtResource("3")
 
 [node name="AuraRing" type="Sprite2D" parent="." unique_id=862555606]
+z_index = 7
 modulate = Color(0.84, 0.78, 0.64, 0.36)
 position = Vector2(0, 4)
 scale = Vector2(0.44, 0.24)
@@ -77,6 +78,7 @@ scale_amount_max = 5.5
 color = Color(0.76, 0.78, 0.82, 0.48)
 
 [node name="Body" type="AnimatedSprite2D" parent="." unique_id=454282107]
+z_index = 8
 material = SubResource("ShaderMaterial_hero")
 position = Vector2(0, -51)
 scale = Vector2(0.42, 0.42)

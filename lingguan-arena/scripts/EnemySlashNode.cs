@@ -5,7 +5,7 @@ namespace LingguanInk.NodeGame;
 
 public partial class EnemySlashNode : Node2D
 {
-    private const float TextureRadius = 236f;
+    private const float TextureRadius = 118f;
 
     public bool Active { get; private set; }
     public int ThreatId { get; private set; }

@@ -1,9 +1,35 @@
 # 失落灵关 · 一局
 
-这是从 v13 的 Arena 拆出的短局工程。当前分支上的代码来自一次中断会话的恢复，说明见 [RECOVERY.md](RECOVERY.md)。评估和下一步见 [notes/](notes/)。
+独立的 3～5 分钟 Arena 实验。选择一把剑，在妖潮中走位、领悟和夺取基石。战斗时间到 2 分 30 秒，镇关墨王入场。默认工程仍是 `lingguan/`，旧 Arena 在 `lingguan-ink/scenes/world/Arena.tscn`。
 
-用 Godot 4.7.2 .NET 打开 `project.godot`。主场景是 `scenes/world/Arena.tscn`。
+## 开始
 
-干净检出后若缺少生成贴图，先看恢复说明里的替身文件。替身只保证能加载，不是已经完成的新美术。
+用 **Godot 4.7.2 .NET** 和 **.NET 8 SDK** 打开这个目录的 `project.godot`，构建后按 F5。主场景是 `scenes/world/Arena.tscn`，已包含这轮试玩所需的贴图。无需运行 `art_src/build_art.py`，它依赖未恢复的原画，还会覆盖当前地面。
 
-v13 的旧 Arena 仍留在 `lingguan-ink/scenes/world/Arena.tscn`，方便对照。默认工程仍是 `lingguan/`，试玩结论出来之前不把本目录升成默认入口。
+| 操作 | 按键 |
+|---|---|
+| 选剑、领悟 | 鼠标点击或数字 1～5 |
+| 移动、瞄准 | WASD 或方向键、鼠标 |
+| 连斩、应对 | 按住左键或 J，右键或 K |
+| 闪避、剑技、爆发 | 空格、E、剑意满后 Q |
+| 自动出剑、暂停 | Tab、Esc |
+| 再来一局、换剑、剑悟录 | 结算后 R、C、G |
+
+先从断岳或回锋起步。每次结算解锁一把新剑，直到集齐五把。通关当前最高难度后解锁下一关，择剑页用左右键选关。普通游戏记录保存在 `user://arena_record.json`，下方自动测试使用临时记录。
+
+## 验证与回放
+
+在本目录运行，以下 `godot` 指 .NET 版可执行文件。
+
+```sh
+dotnet build LingguanArena.csproj
+godot --headless --import
+godot --headless -- --arena-smoke
+godot --headless -- --arena-balance --tier=0 --pilots=AMS --reps=3
+godot --headless -- --arena-balance --tier=5 --pilots=M --reps=3
+godot -- --arena-film --tier=0 --pilot=M --style=0 --rep=0 --from=150
+```
+
+每个 `RUN` 记录对应一局。将它的 `tier`、`pilot`、`style`、`rep` 带入最后一条命令即可回看。剑式编号 0～4 依次为回锋、鸣雷、燃灯、玄冰、断岳。`--from` 是要跳到的战斗秒数，快进时保留真实血量，已经战败则停在结算。需要导出时，在 `--` 前加 `--write-movie boss.avi --fixed-fps 24 --quit-after 240`，可录制 10 秒。
+
+[第二轮改动与实测](notes/arena-round2.md) · [中断恢复范围](RECOVERY.md) · [第一轮方案原文](notes/2026-12-23-arena-first-round.md)

@@ -60,10 +60,12 @@ public partial class ArenaGame : Node2D
     private bool _finished;
     private bool _autoAttack;
     private bool _paused;
+    private bool _balancing;
 
     private float _elapsed;
     private int _level = 1;
     private float _xp;
+    private const float LevelBonus = 0.02f;
     private const float FirstLevelXp = 34f;
     private float _xpNeed = FirstLevelXp;
     private float _intent = 20f;
@@ -75,7 +77,7 @@ public partial class ArenaGame : Node2D
     private int _nextThreatId = 1;
     private float _spawnTimer;
     private bool _elite1Spawned, _elite2Spawned, _bloodMoonAnnounced, _bossSpawned;
-    private int _eliteChestCount;
+    private int _elitesDefeated;
     private EnemyActor? _activeBoss;
 
     // Cooldowns, combo state & throttle guards
@@ -146,9 +148,8 @@ public partial class ArenaGame : Node2D
         }
         if (args.Contains("--arena-film"))
         {
-            SetPhysicsProcess(false);
             SetProcessInput(false);
-            StartFilm(args);
+            StartFilm();
             return;
         }
         _tier = _record.TierUnlocked;
@@ -214,6 +215,7 @@ public partial class ArenaGame : Node2D
         _finished = false;
         _choosingUpgrade = _choosingFusion = false;
         _choosingStart = true;
+        _hud.Visible = false;
 
         _paused = false;
         _currentOptions.Clear();
@@ -221,7 +223,7 @@ public partial class ArenaGame : Node2D
         {
             var s = RunCatalog.Spec(style);
             _currentOptions.Add(new UpgradeOption($"start_{(int)style}", s.Name, s.RoleTag, s.StartDesc, s.Primary,
-                CardTier.Engine, [s.PrimaryTag], StartStyle: s.Style));
+                CardTier.Engine, [s.PrimaryTag], ResonanceHint: $"右键　{s.RmbName}\nE　{s.EName}\nQ　{s.QName}", StartStyle: s.Style));
         }
         ShowSwordChoice();
         SyncHud();
@@ -230,7 +232,7 @@ public partial class ArenaGame : Node2D
     private void ShowSwordChoice()
     {
         string sub = _record.TierUnlocked == 0
-            ? "WASD 走位，左键出剑，空格闪避。其余边打边学。"
+            ? "WASD 走位　左键连斩　空格闪避　Tab 自动出剑　Esc 暂停"
             : $"第 {_tier} 关 · {ArenaRecord.TierRules[_tier]}　　← → 选关（已开到第 {_record.TierUnlocked} 关）";
         _modal.ShowOptions("择剑", sub, _currentOptions);
     }
@@ -245,7 +247,7 @@ public partial class ArenaGame : Node2D
     private void TogglePause()
     {
         _paused = !_paused;
-        if (_paused) _modal.ShowPause($"已悟 {_record.Insights.Count} / {InsightBook.All.Length}\n\nWASD 走位　左键 出剑　右键 {Spec.RmbName}\n空格 闪避　E {Spec.EName}　Q {Spec.QName}\nTab 自动出剑");
+        if (_paused) _modal.ShowPause($"已悟 {_record.Insights.Count} / {InsightBook.All.Length}\n\nWASD 走位　左键 出剑　右键 {Spec.RmbName}\n空格 闪避　E {Spec.EName}　Q {Spec.QName}\nE 可令魔将和墨王露出破绽，{EnemyActor.ExposureDuration:0.0} 秒内多受 {EnemyActor.ExposureBonus * 100:0}% 伤害\nTab 自动出剑");
         else _modal.HideModal();
     }
 
@@ -267,6 +269,7 @@ public partial class ArenaGame : Node2D
         _style = style;
         _styleTier = 1;
         _runActive = true;
+        _hud.Visible = true;
         _choosingStart = _choosingUpgrade = _choosingFusion = _finished = false;
         _elapsed = 0f;
         _level = 1;
@@ -278,7 +281,10 @@ public partial class ArenaGame : Node2D
         _paused = false;
         ResetDirector();
         ResetInsights();
-        _eliteChestCount = 0;
+        _elitesDefeated = 0;
+        _nextEnemyId = _nextThreatId = 1;
+        _bossPressure = 0f;
+        _prevRmb = _prevDash = _prevE = _prevQ = false;
         _activeBoss = null;
         _lmbCd = _rmbCd = _dashCd = _eCd = _qCd = _procChainThrottle = _grazeGlobalCd = 0f;
         _executeHasteTimer = _toxicSlowTimer = 0f;
@@ -431,6 +437,7 @@ public partial class ArenaGame : Node2D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_filmPilot != '\0') { StepFilm((float)delta); return; }
         float dt = MathF.Min(0.033f, (float)delta);
         if (!_runActive || _choosingStart || _choosingUpgrade || _choosingFusion || _finished || _paused)
         {
@@ -527,8 +534,8 @@ public partial class ArenaGame : Node2D
         UpdateFires(dt);
         UpdateEnemies(dt);
         UpdateEnemyThreats(dt);
-        UpdateOrbs(dt);
-        UpdateVfx(dt);
+        if (!_finished) UpdateOrbs(dt);
+        if (!_balancing) UpdateVfx(dt);
         _hud.StepHudEffects(dt);
     }
 
@@ -877,7 +884,7 @@ public partial class ArenaGame : Node2D
         }
 
         foreach (var e in _enemies)
-            if (e.Active && !e.IsMinion && e.GlobalPosition.DistanceTo(impactPos) <= 340f) e.ExposedTimer = 2.5f;
+            if (e.Active && !e.IsMinion && e.GlobalPosition.DistanceTo(impactPos) <= 340f) e.ExposedTimer = EnemyActor.ExposureDuration;
 
         // [E技异变] Vortex pulls nearby enemies cleanly & applies active style mark!
         if (_skillEVortex > 0)
@@ -1013,10 +1020,11 @@ public partial class ArenaGame : Node2D
                     _toxicSlowTimer = 1.6f;
                     DamagePlayer(20f);
                 }
+                Vector2 blast = e.GlobalPosition;
                 e.Deactivate();
-                SpawnInkVfx("fx_sword_bloom", e.GlobalPosition, radius);
+                SpawnInkVfx("fx_sword_bloom", blast, radius);
                 int before = _kills;
-                HitCircle(e.GlobalPosition, radius, 190f, new Color(.64f, 1f, .60f), 260f, true, poiseDmg: 3.5f);
+                HitCircle(blast, radius, 190f, new Color(.64f, 1f, .60f), 260f, true, poiseDmg: 3.5f);
                 if (_kills > before) Discover("lantern");
                 break;
 
@@ -1040,7 +1048,7 @@ public partial class ArenaGame : Node2D
                 AddJuice(0.038f, 12f);
                 PlaySfx("heavy");
                 if (_player.GlobalPosition.DistanceTo(targetPos) <= radius + 4f)
-                    DamagePlayer(28f);
+                    DamagePlayer(42f);
                 break;
 
             case EnemyAttackKind.BossSpiral:
@@ -1186,6 +1194,7 @@ public partial class ArenaGame : Node2D
 
     private void DamagePlayer(float dmg)
     {
+        if (_finished) return;
         if (!_player.TakeDamage(dmg * DamageTakenMult)) return;
         AddJuice(0.032f, 9f);
         Flash(new Color(.95f, .16f, .16f), 0.24f);
@@ -1254,7 +1263,15 @@ public partial class ArenaGame : Node2D
 
     private void SpawnOrb(Vector2 pos, Vector2 vel, float val, bool big, bool heal)
     {
-        foreach (var o in _orbs) if (!o.Active) { o.Spawn(pos, vel, val, big, heal); return; }
+        // Do not let distant, uncollected drops suppress every subsequent kill reward.
+        XpOrbNode? oldest = null;
+        foreach (var orb in _orbs)
+        {
+            if (!orb.Active) { orb.Spawn(pos, vel, val, big, heal); return; }
+            if (!orb.Magnetized && !orb.IsHeal && (oldest == null || orb.Age > oldest.Age))
+                oldest = orb;
+        }
+        oldest?.Spawn(pos, vel, val, big, heal);
     }
 
     private void StrikeSkyLightning(Vector2 pos, float radius, float dmg)
@@ -1468,7 +1485,7 @@ public partial class ArenaGame : Node2D
             // Elites and the boss hurt through their moves; only a body slam or the press of the crowd hurts by touch.
             if (dist <= contactR && (e.IsMinion || e.IsCharging))
             {
-                float dmg = e.Archetype == EnemyArchetype.Boss ? 26f : e.IsCharging ? 20f : 8f;
+                float dmg = e.Archetype == EnemyArchetype.Boss ? 34f : e.IsCharging ? 20f : 8f;
                 DamagePlayer(dmg);
             }
         }
@@ -1486,7 +1503,7 @@ public partial class ArenaGame : Node2D
             float d = toHero.Length();
             if (d < pickupR) o.Magnetized = true;
             if (o.Magnetized)
-                o.GlobalPosition += (d > .1f ? toHero / d : Vector2.Zero) * ((800f + o.Age * 240f) * dt);
+                o.GlobalPosition += (d > .1f ? toHero / d : Vector2.Zero) * MathF.Min(d, (800f + o.Age * 240f) * dt);
             else
             {
                 o.GlobalPosition += o.Vel * dt;
@@ -1595,9 +1612,9 @@ public partial class ArenaGame : Node2D
 
     private void DamageEnemy(EnemyActor e, float baseDmg, Vector2 dir, float knock, Color col, bool meaty, bool allowProcs, float poiseDmg = 1.0f)
     {
-        if (!e.Active) return;
+        if (_finished || !e.Active) return;
         bool crit = _rng.NextDouble() < CritChance;
-        float dmg = baseDmg * (crit ? 1.8f : 1f);
+        float dmg = baseDmg * (1f + (_level - 1) * LevelBonus) * (crit ? 1.8f : 1f);
         // [岳] Cleave engine deals +60% bonus vs Vulnerable or high-poise enemies!
         if (_engCleave > 0 && (e.IsVulnerable || e.Poise >= 2f))
             dmg *= 1f + 0.60f * _engCleave;
@@ -1657,10 +1674,10 @@ public partial class ArenaGame : Node2D
         for (int i = 0; i < orbs; i++)
         {
             Vector2 v = Vector2.FromAngle((float)(_rng.NextDouble() * Math.Tau)) * (80f + (float)_rng.NextDouble() * 140f);
-            SpawnOrb(pos, v, kind == EnemyArchetype.Elite ? 10f : 4f, kind == EnemyArchetype.Elite, false);
+            SpawnOrb(pos, v, kind == EnemyArchetype.Elite ? 10f / EliteCount : 1.4f / CrowdScale, kind == EnemyArchetype.Elite, false);
         }
-        if (kind == EnemyArchetype.Elite || _rng.NextDouble() < 0.012)
-            SpawnOrb(pos, new Vector2(0, -80f), 24f, true, true);
+        if (kind == EnemyArchetype.Elite || _rng.NextDouble() < 0.0025 / CrowdScale)
+            SpawnOrb(pos, new Vector2(0, -80f), kind == EnemyArchetype.Elite ? 24f / EliteCount : 24f, true, true);
 
         // Killing a LanternBomber BEFORE it self-detonates explodes it onto nearby ENEMIES!
         if (kind == EnemyArchetype.LanternBomber)
@@ -1710,10 +1727,12 @@ public partial class ArenaGame : Node2D
         }
         if (kind == EnemyArchetype.Elite)
         {
-            _eliteChestCount++;
+            _elitesDefeated++;
             AddJuice(0.05f, 12f);
             PlaySfx("kill_heavy");
-            OpenKeystoneChest(guaranteeSynergy: _eliteChestCount >= 2);
+            // Award one keystone per wave, even when two elites arrive together.
+            if (_elitesDefeated % EliteCount == 0)
+                OpenKeystoneChest(guaranteeSynergy: _elitesDefeated > EliteCount);
             return;
         }
         PlaySfx("kill");
@@ -1749,6 +1768,7 @@ public partial class ArenaGame : Node2D
 
     private void OpenRegularUpgrade()
     {
+        if (_finished) return;
         _choosingUpgrade = true;
         _currentOptions.Clear();
         var pool = new List<UpgradeOption>(RunCatalog.RegularCards);
@@ -1776,11 +1796,12 @@ public partial class ArenaGame : Node2D
         }
 
         PlaySfx("levelup");
-        _modal.ShowOptions("领悟", "选一式，立刻生效", _currentOptions, FormatOwnedTags());
+        _modal.ShowOptions("领悟", $"境界 {_level}　·　伤害成长 +{(_level - 1) * LevelBonus * 100:0}%　·　再选一式", _currentOptions, FormatOwnedTags());
     }
 
     private void OpenKeystoneChest(bool guaranteeSynergy)
     {
+        if (_finished) return;
         _choosingFusion = true;
         _currentOptions.Clear();
         var avail = RunCatalog.KeystoneCards.Where(k => !HasKeystone(k.Id) && CardUnlocked(k.Id)).ToList();
@@ -1812,6 +1833,8 @@ public partial class ArenaGame : Node2D
 
     private void FinishRun(bool victory)
     {
+        if (_finished) return;
+        _choosingUpgrade = _choosingFusion = false;
         _finished = true;
         _runActive = false;
         _victory = victory;
@@ -1869,7 +1892,7 @@ public partial class ArenaGame : Node2D
 
     private void SyncHud()
     {
-        string phaseName = _bossSpawned ? "墨王" : $"墨王 {Clock(MathF.Max(0f, BossTime - _elapsed))} 后现身";
+        string phaseName = _bossSpawned ? $"决战 {Clock(_elapsed - BossTime)}" : $"墨王 {Clock(MathF.Max(0f, BossTime - _elapsed))} 后现身";
         string phaseHint = _tier > 0 ? $"第 {_tier} 关 · {ArenaRecord.TierRules[_tier]}" : "";
 
         _hud.UpdateHud(
@@ -1922,6 +1945,21 @@ public partial class ArenaGame : Node2D
 
     private void RunArenaSmoke()
     {
+        try
+        {
+            CheckArenaRegressions();
+            CheckCombatSmoke();
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PushError(ex.ToString());
+            GetTree().Quit(1);
+        }
+    }
+
+    private void CheckCombatSmoke()
+    {
         int totalKills = 0;
         _smokeGrazeCount = _smokeBulletCancels = _smokeFinishers = 0;
         for (int s = 0; s < RunCatalog.Styles.Length; s++)
@@ -1949,6 +1987,5 @@ public partial class ArenaGame : Node2D
         }
         if (_smokeFinishers < 10) throw new InvalidOperationException($"Combo finisher hook did not fire enough: {_smokeFinishers}");
         GD.Print($"ARENA NODE SMOKE PASS totalKills={totalKills} finishers={_smokeFinishers} bulletCancels={_smokeBulletCancels} grazes={_smokeGrazeCount} all5StylesAnd6EnemyTypesVerified=true");
-        GetTree().Quit(0);
     }
 }

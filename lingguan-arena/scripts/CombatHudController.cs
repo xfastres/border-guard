@@ -146,7 +146,7 @@ public partial class CombatHudController : Control
 
         _xpBar.MaxValue = xpNeed;
         _xpBar.Value = xp;
-        _statsLbl.Text = $"{spec.ShortName} {styleTier} 阶　斩妖 {kills}";
+        _statsLbl.Text = $"{spec.ShortName} {styleTier} 阶　境界 {level}　斩妖 {kills}";
 
         _comboLbl.Text = combo >= 10 ? $"{combo} 连斩" : "";
 
@@ -157,7 +157,12 @@ public partial class CombatHudController : Control
         if (boss != null && boss.Active)
         {
             _bossBox.Visible = true;
-            _bossNameLbl.Text = "镇关墨王";
+            int remaining = (int)MathF.Ceiling(100f * boss.Hp / boss.MaxHp);
+            string opening = boss.ExposedTimer > 0f
+                ? $"　破绽 +{EnemyActor.ExposureBonus * 100:0}% · {boss.ExposedTimer:0.0}s"
+                : boss.IsVulnerable ? "　收招 · 趁势追击" : "";
+            _bossNameLbl.Text = $"镇关墨王　{remaining}%{opening}";
+            _bossNameLbl.Modulate = opening.Length > 0 ? new Color(1f, 1.4f, 1.25f) : Colors.White;
             _bossBar.MaxValue = boss.MaxHp;
             _bossBar.Value = MathF.Max(0f, boss.Hp);
         }

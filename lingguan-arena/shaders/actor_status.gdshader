@@ -1,5 +1,6 @@
 shader_type canvas_item;
 
+uniform float flash_strength : hint_range(0.0, 1.0) = 0.8;
 uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 uniform float freeze_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float burn_amount : hint_range(0.0, 1.0) = 0.0;
@@ -7,6 +8,13 @@ uniform float thunder_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rim_tint : source_color = vec4(0.86, 0.92, 0.95, 1.0);
 uniform float rim_strength : hint_range(0.0, 1.0) = 0.35;
 uniform float brighten : hint_range(0.5, 2.0) = 1.0;
+
+// Preserve the actor's spawn fade, recovery and E exposure tint.
+varying vec4 actor_modulate;
+
+void vertex() {
+    actor_modulate = COLOR;
+}
 
 void fragment() {
     vec4 tex = texture(TEXTURE, UV);
@@ -27,6 +35,6 @@ void fragment() {
     if (thunder_amount > 0.01) {
         col = mix(col, vec3(0.70, 0.52, 0.96), thunder_amount * (0.22 + 0.12 * sin(TIME * 32.0)));
     }
-    col = mix(col, vec3(1.0, 0.96, 0.88), hit_flash * 0.8);
-    COLOR = vec4(col, tex.a);
+    col = mix(col, vec3(1.0, 0.96, 0.88), hit_flash * flash_strength);
+    COLOR = vec4(col, tex.a) * actor_modulate;
 }

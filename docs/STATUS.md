@@ -56,3 +56,7 @@ V1.3 设计已确认 **B/C/D、B/B/A/B**，2026-12-20 按审查建议补充确�
 ## 中断会话恢复的 Arena 短局
 
 2026-12-23。从一次没有推送的会话里，把 Arena 第一轮可恢复的源码放回 `lingguan-arena/`。这是实验工程，不是默认入口，也还没有真人试玩结论。`lingguan-ink/` 仍保留 v13 原文件。恢复范围、替身贴图和未完成项见 [lingguan-arena/RECOVERY.md](../lingguan-arena/RECOVERY.md)。本次恢复跑过编译和无头 smoke；自动平衡回放、实机性能和真人试玩未运行。
+
+## Arena 第二轮短局实验
+
+`codex/arena-round2` 从恢复提交 `0b0c931` 接续。修复全屏遮挡、冲锋预警和灯鬼自爆，调整高难度经验、双魔将奖励与墨王攻防。五派合计 60 局自动回放，普通难度走位加闪避通关 15/15，最高难度 10/15。没有切换默认入口。见[独立工程启动说明](../lingguan-arena/README.md)和[样本及局限](../lingguan-arena/notes/arena-round2.md)。

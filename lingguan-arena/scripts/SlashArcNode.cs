@@ -5,8 +5,8 @@ namespace LingguanInk.NodeGame;
 
 public partial class SlashArcNode : Node2D
 {
-    // World radius of the crescent's outer edge at scale 1 (512px texture).
-    private const float TextureRadius = 236f;
+    // World radius of the crescent's outer edge at scale 1 (256px texture).
+    private const float TextureRadius = 118f;
 
     public bool Active { get; private set; }
     private ShaderMaterial _mat = null!;
@@ -38,7 +38,7 @@ public partial class SlashArcNode : Node2D
         // Travelling waves are already "drawn"; only the swing itself is painted along its arc.
         _mat.SetShaderParameter("sweep", moveVel.LengthSquared() > 1f ? 0f : flipSign);
         _mat.SetShaderParameter("progress", 0f);
-        _mat.SetShaderParameter("opacity", 0.95f);
+        _mat.SetShaderParameter("opacity", 0.75f);
         ResetPhysicsInterpolation();
     }
 
@@ -59,6 +59,6 @@ public partial class SlashArcNode : Node2D
         float sc = _scale * (1f + t * 0.08f);
         Scale = new Vector2(sc * _aspectX, sc);
         _mat.SetShaderParameter("progress", t);
-        _mat.SetShaderParameter("opacity", 0.95f * (1f - t * t * t));
+        _mat.SetShaderParameter("opacity", 0.75f * (1f - t * t * t));
     }
 }

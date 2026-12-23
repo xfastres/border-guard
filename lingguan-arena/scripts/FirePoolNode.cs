@@ -33,7 +33,7 @@ public partial class FirePoolNode : Node2D
         Power = power;
         PullsEnemies = pulls;
         TickTimer = 0.08f;
-        _lotus.Scale = Vector2.One * (radius / 158f);
+        _lotus.Scale = Vector2.One * (radius / 104f);
         _lotus.Modulate = pulls ? new Color(1f, .96f, .86f, .8f) : new Color(1f, 1f, 1f, .7f);
         _embers.EmissionSphereRadius = radius * 0.72f;
         _embers.Emitting = true;

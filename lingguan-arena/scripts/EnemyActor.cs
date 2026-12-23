@@ -20,8 +20,8 @@ public partial class EnemyActor : Node2D
 {
     private readonly record struct Stats(string Anim, float Scale, float Radius, float Hp, float Speed, float Poise, float FirstAttack);
 
-    // Sprite frames are 384x320 with the feet 144px below centre.
-    private const float FeetOffset = 144f;
+    // The recovered v13 frames are 160px tall, except for the 320px boss.
+    private float FeetOffset => Archetype == EnemyArchetype.Boss ? 144f : 72f;
     private const float SpawnDuration = 0.55f;
 
     private static readonly Stats[] Table =
@@ -31,7 +31,7 @@ public partial class EnemyActor : Node2D
         new("charger", 0.50f, 26f, 110f, 150f, 2f, 1.2f),
         new("bomber", 0.36f, 19f, 30f, 176f, 0f, 0.4f),
         new("elite", 0.62f, 34f, 620f, 135f, 4f, 1.4f),
-        new("boss", 0.92f, 54f, 17000f, 140f, 99f, 1.8f),
+        new("boss", 0.92f, 54f, 19000f, 140f, 99f, 1.8f),
     ];
 
     public int EnemyId { get; private set; }
@@ -49,6 +49,8 @@ public partial class EnemyActor : Node2D
     public float Chill { get; set; }
     public float FreezeTimer { get; set; }
     /// <summary>Opened up by the player's E: takes more damage while it lasts.</summary>
+    public const float ExposureBonus = 0.30f;
+    public const float ExposureDuration = 2.5f;
     public float ExposedTimer { get; set; }
     public float StaggerTimer { get; set; }
     public Vector2 KnockVel { get; set; }
@@ -154,7 +156,7 @@ public partial class EnemyActor : Node2D
         _hpBar.Visible = kind == EnemyArchetype.Elite;
         _hpBar.MaxValue = MaxHp;
         _hpBar.Value = Hp;
-        _hpBar.Position = new Vector2(-_hpBar.Size.X * 0.5f, -250f * _stats.Scale);
+        _hpBar.Position = new Vector2(-_hpBar.Size.X * 0.5f, -155f * _stats.Scale);
 
         _mat.SetShaderParameter("hit_flash", 0f);
         _mat.SetShaderParameter("freeze_amount", 0f);
@@ -191,7 +193,7 @@ public partial class EnemyActor : Node2D
     {
         interrupted = false;
         if (!Active) return false;
-        Hp -= dmg * (IsVulnerable ? 1.35f : 1f) * (ExposedTimer > 0f ? 1.5f : 1f);
+        Hp -= dmg * (IsVulnerable ? 1.35f : 1f) * (ExposedTimer > 0f ? 1f + ExposureBonus : 1f);
         _hitFlash = 1f;
         _mat.SetShaderParameter("hit_flash", 1f);
 
@@ -458,7 +460,7 @@ public partial class EnemyActor : Node2D
             case EnemyAttackKind.BossRush:
                 _dangerLine.Visible = true;
                 _dangerLine.Rotation = ActionDir.Angle();
-                _dangerLine.Scale = new Vector2(SlamRadius / 246f, (Radius + 12f) / 30f);
+                _dangerLine.Scale = new Vector2(SlamRadius / 246f, (Radius + 15f) / 26f);
                 _dangerLine.Modulate = new Color(1f, .30f, .20f, a);
                 break;
             default:

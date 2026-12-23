@@ -21,6 +21,7 @@ public partial class ArenaGame
     private bool _pilotDash;
     private char _filmPilot = '\0';
     private float _filmPick;
+    private Random _filmChoice = null!;
 
     private static string Arg(string name, string fallback) =>
         OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith($"--{name}=", StringComparison.Ordinal))?[(name.Length + 3)..] ?? fallback;
@@ -96,39 +97,67 @@ public partial class ArenaGame
         _ => false
     };
 
+    private readonly record struct BalanceRun(SwordStyle Style, bool Win, float Time, float Boss, float Lost,
+        float Crowd, int Peak, int Kills, int Picks, int Ults, int BossLevel);
+
+    private Random StartPilotRun(SwordStyle style, int tier, int rep, int? seed = null)
+    {
+        // Use the same starting seeds across tiers and in recordings. Choices cannot advance combat RNG.
+        _rng = new Random(seed ?? (rep * 7919 + (int)style * 101));
+        _pilotMove = Vector2.Zero;
+        _pilotThink = 0f;
+        _pilotDash = false;
+        _tier = tier;
+        StartRun(style);
+        return new Random(rep * 31 + (int)style);
+    }
+
+    private void PilotPick(Random choice)
+    {
+        if (Off == "cards")
+        {
+            _choosingUpgrade = _choosingFusion = false;
+            _modal.HideModal();
+            return;
+        }
+        OnModalOptionPicked(choice.Next(_currentOptions.Count));
+    }
+
     private void RunArenaBalance()
     {
+        _balancing = true;
         int reps = int.Parse(Arg("reps", "8"), CultureInfo.InvariantCulture);
         int tier = int.Parse(Arg("tier", "0"), CultureInfo.InvariantCulture);
         foreach (char pilot in Arg("pilots", AllPilots))
         {
-            var rows = new List<(SwordStyle Style, bool Win, float Time, float Boss, float Lost, float Crowd, int Peak, int Kills, int Picks, int Ults)>();
+            var rows = new List<BalanceRun>();
             foreach (SwordStyle style in Enum.GetValues<SwordStyle>())
                 for (int rep = 0; rep < reps; rep++) rows.Add(PlayOne(pilot, style, tier, rep));
             foreach (var g in rows.GroupBy(r => r.Style).Select(g => (Name: g.Key.ToString(), Rows: g.ToList())).Append((Name: "ALL", Rows: rows)))
             {
                 var met = g.Rows.Where(r => r.Boss >= 0f).ToList();
                 var won = g.Rows.Where(r => r.Win).ToList();
-                GD.Print($"BALANCE tier={tier} pilot={pilot} off={Off} {g.Name,-8} win={won.Count}/{g.Rows.Count} met={met.Count} time={g.Rows.Average(r => r.Time):F0} bossFight={(won.Count > 0 ? won.Average(r => r.Boss) : 0):F0}s[{(won.Count > 0 ? won.Min(r => r.Boss) : 0):F0}-{(won.Count > 0 ? won.Max(r => r.Boss) : 0):F0}] lost={g.Rows.Average(r => r.Lost):F0} crowd={g.Rows.Average(r => r.Crowd):F0}/{g.Rows.Max(r => r.Peak)} kills={g.Rows.Average(r => r.Kills):F0} picks={g.Rows.Average(r => r.Picks):F1} ults={g.Rows.Average(r => r.Ults):F1}");
+                GD.Print($"BALANCE tier={tier} pilot={pilot} off={Off} {g.Name,-8} win={won.Count}/{g.Rows.Count} met={met.Count} time={g.Rows.Average(r => r.Time):F0} bossFight={(won.Count > 0 ? won.Average(r => r.Boss) : 0):F0}s[{(won.Count > 0 ? won.Min(r => r.Boss) : 0):F0}-{(won.Count > 0 ? won.Max(r => r.Boss) : 0):F0}] lost={g.Rows.Average(r => r.Lost):F0} crowd={g.Rows.Average(r => r.Crowd):F0}/{g.Rows.Max(r => r.Peak)} kills={g.Rows.Average(r => r.Kills):F0} bossLevel={(met.Count == 0 ? 0 : met.Average(r => r.BossLevel)):F1} picks={g.Rows.Average(r => r.Picks):F1} ults={g.Rows.Average(r => r.Ults):F1}");
             }
         }
         GD.Print($"BALANCE insights seen: {string.Join(' ', _record.Insights)}");
         GetTree().Quit(0);
     }
 
-    private (SwordStyle, bool, float, float, float, float, int, int, int, int) PlayOne(char pilot, SwordStyle style, int tier, int rep)
+    private BalanceRun PlayOne(char pilot, SwordStyle style, int tier, int rep)
     {
-        _rng = new Random(rep * 7919 + (int)style * 101 + tier);
-        var choice = new Random(rep * 31 + (int)style);
-        _tier = tier;
-        StartRun(style);
-        int ticks = 0, peak = 0, picks = 0, ults = 0;
+        var choice = StartPilotRun(style, tier, rep);
+        int ticks = 0, peak = 0, picks = 0, ults = 0, bossLevel = 0;
         long crowd = 0;
         float last = _player.Hp, lost = 0f, bossAt = -1f;
         while (!_finished && ticks++ < 60 * 420)
         {
-            if ((_choosingUpgrade || _choosingFusion) && Off == "cards") { _choosingUpgrade = _choosingFusion = false; _modal.HideModal(); continue; }
-            if (_choosingUpgrade || _choosingFusion) { picks++; OnModalOptionPicked(choice.Next(_currentOptions.Count)); continue; }
+            if (_choosingUpgrade || _choosingFusion)
+            {
+                if (Off != "cards") picks++;
+                PilotPick(choice);
+                continue;
+            }
             float before = _intent;
             PilotStep(pilot);
             if (before >= 99f && _intent < 50f) ults++;
@@ -138,35 +167,43 @@ public partial class ArenaGame
             foreach (var e in _enemies) if (e.Active) n++;
             crowd += n;
             peak = Math.Max(peak, n);
-            if (_bossSpawned && bossAt < 0f) bossAt = _elapsed;
+            if (_bossSpawned && bossAt < 0f) { bossAt = _elapsed; bossLevel = _level; }
         }
-        return (style, _finished && _victory, _elapsed, bossAt < 0f ? -1f : _elapsed - bossAt, lost, crowd / (float)Math.Max(1, ticks), peak, _kills, picks, ults);
+        GD.Print($"RUN tier={tier} pilot={pilot} style={(int)style} rep={rep} win={_finished && _victory} time={_elapsed:F2} kills={_kills} bossLevel={bossLevel} hp={_player.Hp:F1}");
+        return new BalanceRun(style, _finished && _victory, _elapsed, bossAt < 0f ? -1f : _elapsed - bossAt, lost, crowd / (float)Math.Max(1, ticks), peak, _kills, picks, ults, bossLevel);
     }
 
-    private void StartFilm(string[] args)
+    private void StartFilm()
     {
         _filmPilot = Arg("pilot", "M")[0];
         _tier = int.Parse(Arg("tier", "0"), CultureInfo.InvariantCulture);
-        _rng = new Random(int.Parse(Arg("seed", "5"), CultureInfo.InvariantCulture));
-        StartRun((SwordStyle)int.Parse(Arg("style", "4"), CultureInfo.InvariantCulture));
+        int style = int.Parse(Arg("style", "4"), CultureInfo.InvariantCulture);
+        int rep = int.Parse(Arg("rep", "0"), CultureInfo.InvariantCulture);
+        string seed = Arg("seed", "");
+        _filmChoice = StartPilotRun((SwordStyle)style, _tier, rep, seed == "" ? null : int.Parse(seed, CultureInfo.InvariantCulture));
         float from = float.Parse(Arg("from", "0"), CultureInfo.InvariantCulture);
+        var audio = _audio;
+        _audio = null;
         while (_elapsed < from && !_finished)
         {
-            if (_choosingUpgrade || _choosingFusion) OnModalOptionPicked(_rng.Next(_currentOptions.Count));
-            else { _player.Hp = _player.MaxHp; PilotStep(_filmPilot); }
+            if (_choosingUpgrade || _choosingFusion) PilotPick(_filmChoice);
+            else PilotStep(_filmPilot);
         }
+        _audio = audio;
+        GD.Print($"FILM time={_elapsed:F2} kills={_kills} hp={_player.Hp:F1}");
+        _camera.GlobalPosition = _camPos = _player.GlobalPosition;
+        _camera.ResetPhysicsInterpolation();
     }
 
-    public override void _Process(double delta)
+    private void StepFilm(float delta)
     {
-        if (_filmPilot == '\0') return;
         if (_choosingUpgrade || _choosingFusion)
         {
-            _filmPick += (float)delta;
-            if (_filmPick > 1.1f) { _filmPick = 0f; OnModalOptionPicked(0); }
+            _filmPick += delta;
+            if (_filmPick > 1.1f) { _filmPick = 0f; PilotPick(_filmChoice); }
         }
         else if (!_finished) PilotStep(_filmPilot);
-        _camPos = _camPos.Lerp(_player.GlobalPosition, 1f - MathF.Exp(-14f * (float)delta));
+        _camPos = _camPos.Lerp(_player.GlobalPosition, 1f - MathF.Exp(-14f * delta));
         _camera.GlobalPosition = _camPos;
         SyncHud();
     }

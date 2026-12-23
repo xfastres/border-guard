@@ -17,16 +17,19 @@ public partial class ArenaGame
     private int _encircleNext;
     private int _bossPhaseSeen;
 
-    private float EnemyHpMult
+    // Extra bodies should increase pressure without buying extra levels or healing.
+    private float CrowdScale => _tier == 0 ? 1f : 1.12f + _tier * 0.06f;
+    private int EliteCount => _tier >= 3 ? 2 : 1;
+
+    private float EnemyHpMult(EnemyArchetype kind)
     {
-        get
-        {
-            float m = MathF.Min(_elapsed, BossTime + 40f) / 60f;
-            return (1f + m * 0.55f + m * m * 0.22f) * (1f + _tier * 0.12f);
-        }
+        float m = MathF.Min(_elapsed, BossTime + 40f) / 60f;
+        // Keep the duel short. Higher tiers already shorten tells and add attackers.
+        float tierBonus = kind == EnemyArchetype.Boss ? 0.025f : 0.12f;
+        return (1f + m * 0.55f + m * m * 0.22f) * (1f + _tier * tierBonus);
     }
 
-    private float DamageTakenMult => (0.78f + MathF.Min(_elapsed, BossTime) / 60f * 0.13f) * (_tier >= 5 ? 1.4f : 1f);
+    private float DamageTakenMult => (0.78f + MathF.Min(_elapsed, BossTime) / 60f * 0.13f) * (1f + 0.055f * _tier + (_tier >= 5 ? 0.35f : 0f));
 
     private void ResetDirector()
     {
@@ -43,7 +46,7 @@ public partial class ArenaGame
         {
             _elite1Spawned = true;
             SpawnElites();
-            ShowBanner("魔将现身 · 斩之得基石", new Color(1f, .86f, .38f), 2.4f);
+            ShowBanner("魔将现身 · 全歼得基石", new Color(1f, .86f, .38f), 2.4f);
         }
         if (!_elite2Spawned && _elapsed >= 105f)
         {
@@ -90,7 +93,7 @@ public partial class ArenaGame
         int active = 0;
         foreach (var e in _enemies) if (e.Active) active++;
         float target = _bossSpawned ? 12f + 6f * _bossPhaseSeen : Sample(Crowd, _elapsed);
-        if (_tier >= 1) target *= 1.12f + _tier * 0.06f;
+        target *= CrowdScale;
         int missing = (int)target - active;
         if (missing <= 0) return;
         SpawnGroup(Math.Clamp((int)(missing * 0.35f), Math.Min(3, missing), 14));
@@ -125,7 +128,7 @@ public partial class ArenaGame
 
     private void SpawnElites()
     {
-        for (int i = 0; i < (_tier >= 3 ? 2 : 1); i++)
+        for (int i = 0; i < EliteCount; i++)
             SpawnSingleEnemy(ClampToCourt(_player.GlobalPosition + Vector2.FromAngle((float)(_rng.NextDouble() * Math.Tau)) * 470f), EnemyArchetype.Elite);
         PlaySfx("boss");
     }
@@ -150,7 +153,7 @@ public partial class ArenaGame
         foreach (var e in _enemies)
         {
             if (e.Active) continue;
-            e.Activate(_nextEnemyId++, kind, pos, EnemyHpMult * toughness);
+            e.Activate(_nextEnemyId++, kind, pos, EnemyHpMult(kind) * toughness);
             return e;
         }
         return null;

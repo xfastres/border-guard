@@ -5,7 +5,7 @@ namespace LingguanInk.NodeGame;
 
 public partial class ShockRingNode : Node2D
 {
-    private const float TextureRadius = 200f;
+    private const float TextureRadius = 110f;
 
     public bool Active { get; private set; }
     private ShaderMaterial _mat = null!;
