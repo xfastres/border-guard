@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/EnemyBulletNode.cs" id="c"]
+[ext_resource type="Texture2D" path="res://assets/vfx/talisman.png" id="t"]
+
+[node name="EnemyBullet" type="Node2D"]
+script = ExtResource("c")
+
+[node name="Orb" type="Sprite2D" parent="."]
+scale = Vector2(0.62, 0.62)
+texture = ExtResource("t")

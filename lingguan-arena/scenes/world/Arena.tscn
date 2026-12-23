@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ArenaGame.cs" id="1"]
+[ext_resource type="Script" path="res://scripts/ArenaCourt.cs" id="2"]
+[ext_resource type="Texture2D" path="res://assets/env/ground_court.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/env/ground_wash.png" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/actors/Player.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/ui/CombatHud.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/ui/UpgradeModal.tscn" id="8"]
+[ext_resource type="Script" path="res://scripts/InkAudio.cs" id="9"]
+
+[node name="Arena" type="Node2D"]
+script = ExtResource("1")
+
+[node name="GroundLayer" type="Node2D" parent="."]
+z_index = -20
+
+[node name="Court" type="Sprite2D" parent="GroundLayer"]
+texture_repeat = 2
+scale = Vector2(0.72, 0.72)
+texture = ExtResource("3")
+region_enabled = true
+region_rect = Rect2(-4200, -4200, 8400, 8400)
+
+[node name="Wash" type="Sprite2D" parent="GroundLayer"]
+texture_repeat = 2
+scale = Vector2(3.4, 3.4)
+texture = ExtResource("4")
+region_enabled = true
+region_rect = Rect2(-900, -900, 1800, 1800)
+
+[node name="GroundVfx" type="Node2D" parent="."]
+z_index = -3
+
+[node name="YSortWorld" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="EnvProps" type="Node2D" parent="YSortWorld"]
+y_sort_enabled = true
+script = ExtResource("2")
+
+[node name="Player" parent="YSortWorld" instance=ExtResource("6")]
+
+[node name="EnemyPool" type="Node2D" parent="YSortWorld"]
+y_sort_enabled = true
+
+[node name="ProjectileLayer" type="Node2D" parent="."]
+z_index = 6
+
+[node name="TopVfxLayer" type="Node2D" parent="."]
+z_index = 12
+
+[node name="WorldCamera" type="Camera2D" parent="."]
+process_callback = 0
+position_smoothing_enabled = false
+
+[node name="Audio" type="Node" parent="."]
+script = ExtResource("9")
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+layer = 20
+
+[node name="CombatHud" parent="HudLayer" instance=ExtResource("7")]
+
+[node name="UpgradeModal" parent="HudLayer" instance=ExtResource("8")]

@@ -1,0 +1,717 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/UpgradeModalController.cs" id="1"]
+[ext_resource type="Theme" path="res://assets/ui/ink_ui_theme.tres" id="2_theme"]
+[ext_resource type="Font" path="res://assets/ui/ink_title_font.tres" id="3_title_font"]
+[ext_resource type="Texture2D" path="res://assets/ui/panel_ink_frame.png" id="4_panel"]
+[ext_resource type="Texture2D" path="res://assets/ui/card_ink_frame.png" id="5_card"]
+[ext_resource type="Texture2D" path="res://assets/ui/card_ink_hover.png" id="6_card_hover"]
+[ext_resource type="Texture2D" path="res://assets/ui/seal_vermilion.png" id="7_seal"]
+[ext_resource type="Texture2D" path="res://assets/ui/divider_gold.png" id="8_divider"]
+[ext_resource type="Texture2D" path="res://assets/ui/icon_torrent.png" id="9_icon"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dim"]
+bg_color = Color(0.016, 0.02, 0.03, 0.78)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_main_frame"]
+texture = ExtResource("4_panel")
+texture_margin_left = 22.0
+texture_margin_top = 22.0
+texture_margin_right = 22.0
+texture_margin_bottom = 22.0
+content_margin_left = 30.0
+content_margin_top = 22.0
+content_margin_right = 30.0
+content_margin_bottom = 22.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_card_normal"]
+texture = ExtResource("5_card")
+texture_margin_left = 18.0
+texture_margin_top = 18.0
+texture_margin_right = 18.0
+texture_margin_bottom = 18.0
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_card_hover"]
+texture = ExtResource("6_card_hover")
+texture_margin_left = 18.0
+texture_margin_top = 18.0
+texture_margin_right = 18.0
+texture_margin_bottom = 18.0
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[node name="UpgradeModal" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1")
+
+[node name="DimBg" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_dim")
+
+[node name="Center" type="CenterContainer" parent="DimBg"]
+layout_mode = 2
+
+[node name="MainFrame" type="PanelContainer" parent="DimBg/Center"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxTexture_main_frame")
+
+[node name="RootBox" type="VBoxContainer" parent="DimBg/Center/MainFrame"]
+custom_minimum_size = Vector2(1080, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderLabel" type="Label" parent="DimBg/Center/MainFrame/RootBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.87, 0.63, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 32
+text = "择剑出关 · 选一把起手本命剑"
+horizontal_alignment = 1
+
+[node name="SubLabel" type="Label" parent="DimBg/Center/MainFrame/RootBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.73, 0.67, 0.95)
+theme_override_font_sizes/font_size = 19
+text = "按数字键 1 ~ 5 或点击剑帖立刻生效"
+horizontal_alignment = 1
+
+[node name="TagsLabel" type="Label" parent="DimBg/Center/MainFrame/RootBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.92, 0.84, 0.98)
+theme_override_font_sizes/font_size = 18
+text = "已持剑韵："
+horizontal_alignment = 1
+
+[node name="Divider" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox"]
+custom_minimum_size = Vector2(520, 12)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("8_divider")
+stretch_mode = 5
+
+[node name="CardsRow" type="HBoxContainer" parent="DimBg/Center/MainFrame/RootBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Card0" type="Button" parent="DimBg/Center/MainFrame/RootBox/CardsRow"]
+custom_minimum_size = Vector2(216, 336)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_card_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_card_hover")
+
+[node name="VBox" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.42, 0.94, 0.84, 1)
+
+[node name="Pad" type="MarginContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="Box" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Seal" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_seal")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="KeyNum" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box/TopRow/Seal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Emblem" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Badge" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "流派"
+autowrap_mode = 3
+
+[node name="Title" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.9, 0.68, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 25
+text = "标题"
+autowrap_mode = 3
+
+[node name="Rule" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.66, 0.54, 0.34, 0.42)
+
+[node name="Desc" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.91, 0.89, 0.83, 1)
+theme_override_font_sizes/font_size = 18
+text = "效果说明"
+autowrap_mode = 3
+
+[node name="Synergy" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.44, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card0/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.72, 0.46, 0.95)
+theme_override_font_sizes/font_size = 16
+text = "按 1 或点击参悟"
+
+[node name="Card1" type="Button" parent="DimBg/Center/MainFrame/RootBox/CardsRow"]
+custom_minimum_size = Vector2(216, 336)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_card_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_card_hover")
+
+[node name="VBox" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.76, 0.54, 1, 1)
+
+[node name="Pad" type="MarginContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="Box" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Seal" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_seal")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="KeyNum" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box/TopRow/Seal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Emblem" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Badge" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "流派"
+autowrap_mode = 3
+
+[node name="Title" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.9, 0.68, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 25
+text = "标题"
+autowrap_mode = 3
+
+[node name="Rule" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.66, 0.54, 0.34, 0.42)
+
+[node name="Desc" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.91, 0.89, 0.83, 1)
+theme_override_font_sizes/font_size = 18
+text = "效果说明"
+autowrap_mode = 3
+
+[node name="Synergy" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.44, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card1/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.72, 0.46, 0.95)
+theme_override_font_sizes/font_size = 16
+text = "按 2 或点击参悟"
+
+[node name="Card2" type="Button" parent="DimBg/Center/MainFrame/RootBox/CardsRow"]
+custom_minimum_size = Vector2(216, 336)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_card_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_card_hover")
+
+[node name="VBox" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(1, 0.46, 0.22, 1)
+
+[node name="Pad" type="MarginContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="Box" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Seal" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_seal")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="KeyNum" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box/TopRow/Seal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Emblem" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Badge" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "流派"
+autowrap_mode = 3
+
+[node name="Title" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.9, 0.68, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 25
+text = "标题"
+autowrap_mode = 3
+
+[node name="Rule" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.66, 0.54, 0.34, 0.42)
+
+[node name="Desc" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.91, 0.89, 0.83, 1)
+theme_override_font_sizes/font_size = 18
+text = "效果说明"
+autowrap_mode = 3
+
+[node name="Synergy" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.44, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card2/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.72, 0.46, 0.95)
+theme_override_font_sizes/font_size = 16
+text = "按 3 或点击参悟"
+
+[node name="Card3" type="Button" parent="DimBg/Center/MainFrame/RootBox/CardsRow"]
+custom_minimum_size = Vector2(216, 336)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_card_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_card_hover")
+
+[node name="VBox" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.46, 0.88, 1, 1)
+
+[node name="Pad" type="MarginContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="Box" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Seal" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_seal")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="KeyNum" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box/TopRow/Seal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "4"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Emblem" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Badge" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "流派"
+autowrap_mode = 3
+
+[node name="Title" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.9, 0.68, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 25
+text = "标题"
+autowrap_mode = 3
+
+[node name="Rule" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.66, 0.54, 0.34, 0.42)
+
+[node name="Desc" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.91, 0.89, 0.83, 1)
+theme_override_font_sizes/font_size = 18
+text = "效果说明"
+autowrap_mode = 3
+
+[node name="Synergy" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.44, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card3/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.72, 0.46, 0.95)
+theme_override_font_sizes/font_size = 16
+text = "按 4 或点击参悟"
+
+[node name="Card4" type="Button" parent="DimBg/Center/MainFrame/RootBox/CardsRow"]
+custom_minimum_size = Vector2(216, 336)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_card_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_card_hover")
+
+[node name="VBox" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Accent" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(1, 0.82, 0.34, 1)
+
+[node name="Pad" type="MarginContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="Box" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Seal" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_seal")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="KeyNum" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box/TopRow/Seal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "5"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Emblem" type="TextureRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box/TopRow"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Badge" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "流派"
+autowrap_mode = 3
+
+[node name="Title" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.9, 0.68, 1)
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 25
+text = "标题"
+autowrap_mode = 3
+
+[node name="Rule" type="ColorRect" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.66, 0.54, 0.34, 0.42)
+
+[node name="Desc" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.91, 0.89, 0.83, 1)
+theme_override_font_sizes/font_size = 18
+text = "效果说明"
+autowrap_mode = 3
+
+[node name="Synergy" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.44, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="DimBg/Center/MainFrame/RootBox/CardsRow/Card4/VBox/Pad/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.72, 0.46, 0.95)
+theme_override_font_sizes/font_size = 16
+text = "按 5 或点击参悟"
+
+[node name="SummaryPanel" type="VBoxContainer" parent="DimBg/Center/MainFrame/RootBox"]
+visible = false
+custom_minimum_size = Vector2(680, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 16
+
+[node name="SummaryText" type="Label" parent="DimBg/Center/MainFrame/RootBox/SummaryPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.92, 0.86, 1)
+theme_override_font_sizes/font_size = 20
+text = "战报"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RestartBtn" type="Button" parent="DimBg/Center/MainFrame/RootBox/SummaryPanel"]
+custom_minimum_size = Vector2(280, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+theme_override_fonts/font = ExtResource("3_title_font")
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxTexture_card_normal")
+theme_override_styles/hover = SubResource("StyleBoxTexture_card_hover")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_card_hover")
+text = "换个流派再来一局 (R)"

@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/InkVfxNode.cs" id="c"]
+[ext_resource type="Shader" path="res://shaders/brush.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/vfx/brush_burst.png" id="t"]
+
+[sub_resource type="ShaderMaterial" id="m"]
+shader = ExtResource("s")
+
+[node name="InkVfxBurst" type="Node2D"]
+script = ExtResource("c")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+material = SubResource("m")
+texture = ExtResource("t")

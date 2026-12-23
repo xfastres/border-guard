@@ -52,3 +52,7 @@ V1.3 设计已确认 **B/C/D、B/B/A/B**，2026-12-20 按审查建议补充确�
 ## V1.3 隔离试玩分支
 
 四派的 Godot 隔离短测位于 `codex/lingguan-ink-v13-playtest`，从 `993201a` 开发。具体入口、单焦点测试与证据见 [V1.3 试玩和验收](../lingguan-ink/V13-PLAYTEST.md)。没有接入正式抽取、完整历练、局外成长或 V1.2 候选档。暂未运行真人黑白辨识、Windows 实机和原生帧率验收。
+
+## 中断会话恢复的 Arena 短局
+
+2026-12-23。从一次没有推送的会话里，把 Arena 第一轮可恢复的源码放回 `lingguan-arena/`。这是实验工程，不是默认入口，也还没有真人试玩结论。`lingguan-ink/` 仍保留 v13 原文件。恢复范围、替身贴图和未完成项见 [lingguan-arena/RECOVERY.md](../lingguan-arena/RECOVERY.md)。本次恢复跑过编译和无头 smoke；自动平衡回放、实机性能和真人试玩未运行。

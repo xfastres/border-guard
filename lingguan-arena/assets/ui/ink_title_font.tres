@@ -1,0 +1,6 @@
+[gd_resource type="SystemFont" format=3]
+
+[resource]
+font_names = PackedStringArray("KaiTi", "STKaiti", "FangSong", "Noto Serif CJK SC", "Microsoft YaHei UI", "SimHei")
+font_weight = 700
+subpixel_positioning = 1
