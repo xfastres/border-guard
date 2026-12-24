@@ -231,12 +231,23 @@ def face_z(x,y):
     q=sqrt(max(0,1-(x/w)**2))
     def d(*a):
         return field(x,y,*a)
-    return ((front+back)*.5+(front-back)*.5*q + q*(
-        5.18*d(0,110,4.4,14.6) + 3.68*d(0,117,4.1,3.92)
-        + 1.85*d(4.0,118.6,2.9,2.3) - 1.12*d(0,122,4.4,2.1)
-        - 2.26*d(15,99,11,6.75)+1.45*d(16,110,12,9)
-        + .86*d(0,130,9,4.35) + 1.28*d(0,132.7,7.8,2.25)
-        - .85*d(0,136,8,2.3)+.9*d(0,142,10,4)))
+    # The same continuous profile is sampled by the skin, brows, lips
+    # and eyelids, so a change in depth also moves their contact points.
+    brow = 1.43*d(12,91.5,13,6.4) + .58*d(0,91,8,7)
+    socket = -2.94*d(13.4,99.6,12.1,6.1) - 1.06*d(7.2,101,5,7)
+    # Round the eye within the socket, including its contact with the lids.
+    orbit = 1.47*d(15.7,100.2,6.9,4.96)
+    cheek = (2.54*d(18,110.4,13.5,8.3) + 1.16*d(12,115,10,8)
+             - 1.18*d(24,123,10.5,10.8) - .76*d(9,119,3.8,4.7))
+    # A broad root tapers into a narrow bridge. The lower cartilage
+    # projects beyond the wings, then curves into the philtrum.
+    nose = (2.26*d(0,106,7.9,12.5) + 5.37*d(0,113.9,4.5,11.7)
+            + 3.83*d(0,116.9,4.2,3.62) + 2.29*d(4.25,118.2,2.4,2.46)
+            + 1.15*d(0,120,1.76,2.45) - .67*d(0,122,5,1.75))
+    mouth = (1.64*d(0,127,10,5.9) - .41*d(0,125,1.65,2.96)
+             + 1.05*d(0,129.9,7.3,1.8) + 1.34*d(0,132.75,7,2.16)
+             - 1.04*d(0,136,8.7,2.2) + 1.62*d(0,141.7,10.8,4.82))
+    return (front+back)*.5 + q*((front-back)*.5 + brow + socket + orbit + cheek + nose + mouth)
 
 
 def rgb(r,g,b):
@@ -246,19 +257,22 @@ def rgb(r,g,b):
 def complexion(x,y,c):
     def d(*a):
         return field(x,y,*a)
-    pink = 10*d(20,113,12,7.5)+11*d(0,118,6,3.7)+6*d(0,132,13,5)
-    sepia = (41*d(16,97,12,4.9)+13*d(19,104,11,3.7)+18*d(0,121,6,2.2)
-             +7*d(0,136,6,2.45)+15*d(5.6,111,3.1,7.9)+13*d(7,98,4.7,9)+10*d(29,88,8,25))
+    pink = 13*d(20,113,13,7.5)+11*d(0,118,6,3.7)+6*d(0,132,13,5)
+    sepia = (45*d(16,97,12,4.9)+13*d(19,104,11,3.7)+22*d(0,121,6,2.2)
+             +12*d(0,136,6,2.45)+13*d(5.6,111,3.1,7.9)+17*d(7,98,4.7,9)+10*d(29,88,8,25))
     tint = 12*d(0,109,1.9,9)+12*d(0,116,1.8,1.23)+9*d(13,109,8,3.3)+7*d(0,141,6,4)
     sepia += 29*(1-max(c,0))**2 + 29*d(0,62,34,8)+17*d(29,75,7,14)+10*d(22,130,7,12)+10*d(0,145,32,3)
+    # Diffuse occlusion beneath the fringe, along the temples and under the cheek.
+    sepia += 18*d(30,96,6,21) + 12*d(25,123,11,10) + 14*d(0,147,18,4)
+    sepia += 16*d(0,67,34,8) + 11*d(7,119,2,3.7) + 5*d(0,125,1.5,3)
     return rgb(249-sepia*.94+tint,222-pink-1.15*sepia+tint,204-pink*.59-1.10*sepia+tint)
 
 
 rows, colors = [], []
-for y in np.r_[np.arange(32,76,2),np.arange(76,149.01,.6),149][::-1]:
+for y in np.r_[np.arange(32,76,2),np.arange(76,149.01,.52),149][::-1]:
     row, color=[],[]
     w,front,back=section(y)
-    for a in np.arange(156)*tau/156:
+    for a in np.arange(224)*tau/224:
         x=w*sin(a)
         c=cos(a)
         z=face_z(x,y) if c>=0 else ((front+back)+(front-back)*c)*.5
@@ -334,7 +348,7 @@ for s in [-1,1]:
             row.append(xyz((s*x,y,eye_surface(x,y))))
             dx,dy=(x-15.35)*s,y-100.44
             r=sqrt(dx*dx+dy*dy)
-            lightness=.95+.042*v-.29*exp(-v*5.3)-.10*abs(t-.5)
+            lightness=.93+.054*v-.34*exp(-v*4.8)-.21*abs(t-.5)
             tear=exp(-((t-.03)/.081)**2)
             col=[255*lightness,245*lightness-39*tear,239*lightness-30*tear]
             if r<4.16:
