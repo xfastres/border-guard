@@ -1,0 +1,215 @@
+extends Node3D
+## Hand-painted frame registration on a perspective 3D court.
+const UNIT := 0.004
+const LOOKS := [preload("art/snow.png"), preload("art/crane.png")]
+const RUN := [1, 2, 3, 2]
+const POSES = preload("poses.json")
+var camera := Camera3D.new()
+var actors: Array[Node3D] = []
+var origin := Vector3.ZERO
+var pair := false
+var far := false
+var look := 0
+var weapon := 0
+var facing := 1
+var phase := 0.0
+var swing := 0.0
+var period := 0.49
+var dodge := 0.0
+var cooldown := 0.0
+var velocity := Vector3.ZERO
+var blades: Array[ArrayMesh] = []
+
+func _ready() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.background_canvas_max_layer = -1
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+	camera.fov = 31
+	add_child(camera)
+	var behind := CanvasLayer.new()
+	behind.layer = -2
+	add_child(behind)
+	var sky := TextureRect.new()
+	sky.texture = preload("art/clouds.png")
+	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sky.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	behind.add_child(sky)
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var floor_mat := surface(Color.WHITE)
+	floor_mat.albedo_texture = preload("../assets/env/ground_court.png")
+	var floor_plane := PlaneMesh.new()
+	floor_plane.size = Vector2(26,9)
+	floor_mat.uv1_scale = Vector3(2,1,1)
+	floor_mat.uv1_offset = Vector3(.5,0,0)
+	var court := MeshInstance3D.new()
+	court.mesh = floor_plane
+	court.material_override = floor_mat
+	court.position.z = 1.0
+	add_child(court)
+	var stone := surface(Color("536067"))
+	var top := surface(Color("aaa99c"))
+	var plinth := surface(Color("364650"))
+	box(Vector3(0,.045,-3.38),Vector3(30,.09,.25),plinth)
+	box(Vector3(0,.27,-3.38),Vector3(30,.018,.09),top)
+	box(Vector3(0,.23,-3.38),Vector3(30,.06,.08),stone)
+	for i in range(-10,11):
+		box(Vector3(i*1.42,.18,-3.38),Vector3(.14,.36,.16),stone)
+		box(Vector3(i*1.42,.32,-3.38),Vector3(.185,.05,.21),plinth)
+		box(Vector3(i*1.42,.37,-3.38),Vector3(.21,.05,.21),top)
+	for i in [-2,-1,1,2]:
+		var lamp := Sprite3D.new()
+		lamp.texture = preload("../assets/env/lantern.png")
+		lamp.pixel_size = .0026
+		lamp.flip_h = i > 0
+		lamp.position = Vector3(3.8*i,.65,-3.15)
+		add_child(lamp)
+	blades = [make_blade(false),make_blade(true)]
+	for i in 2:
+		var anchor := Node3D.new()
+		add_child(anchor)
+		actors.append(anchor)
+		var figure := Sprite3D.new()
+		figure.name = "Figure"
+		figure.pixel_size = UNIT
+		figure.region_enabled = true
+		figure.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		anchor.add_child(figure)
+		var sword := MeshInstance3D.new()
+		sword.name = "Jian"
+		anchor.add_child(sword)
+		var shade := Sprite3D.new()
+		shade.name = "Shade"
+		var fade := GradientTexture2D.new()
+		fade.gradient = Gradient.new()
+		fade.gradient.colors = PackedColorArray([Color(0.03,0.07,0.1,.63),Color.TRANSPARENT])
+		fade.fill = GradientTexture2D.FILL_RADIAL
+		fade.fill_from = Vector2(.5,.5)
+		fade.fill_to = Vector2(.5,0)
+		shade.texture = fade
+		shade.pixel_size = .022
+		shade.scale.y = .44
+		shade.position.y = .008
+		anchor.add_child(shade)
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	var hint := Label.new()
+	hint.text = "云岫试剑     WASD 移动     J 出剑     Space 闪避     1 换装     2 换剑     C 对照     V 远近"
+	hint.add_theme_font_override("font", preload("../assets/ui/ink_title_font.tres"))
+	hint.add_theme_font_size_override("font_size",23)
+	hint.add_theme_constant_override("outline_size",7)
+	hint.add_theme_color_override("font_outline_color", Color("172937"))
+	var bar := ColorRect.new()
+	bar.color = Color("132432d8")
+	bar.size = Vector2(1600,66)
+	hud.add_child(bar)
+	hint.position = Vector2(34,13)
+	hud.add_child(hint)
+	refresh(0)
+
+func surface(tint:Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = tint
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+func box(at:Vector3, dimensions:Vector3, mat:Material) -> void:
+	var block := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	block.mesh = mesh
+	block.position = at
+	block.material_override = mat
+	add_child(block)
+
+func face(st:SurfaceTool, points:Array, tint:String) -> void:
+	for i in [0,1,2,0,2,3]:
+		st.set_color(Color(tint))
+		st.add_vertex(Vector3(points[i].x,points[i].y,0)*UNIT)
+
+func make_blade(heavy:bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := surface(Color.WHITE)
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	st.set_material(mat)
+	var r := 14 if heavy else 6
+	var l := 239 if heavy else 201
+	face(st,[Vector2(-49,-5),Vector2(-7,-5),Vector2(-7,5),Vector2(-49,5)],"302330")
+	face(st,[Vector2(7,-4),Vector2(23,-4),Vector2(23,4),Vector2(7,4)],"2c2423")
+	face(st,[Vector2(15,0),Vector2(24,r+14),Vector2(35,0),Vector2(24,-r-14)],"be8845")
+	face(st,[Vector2(29,0),Vector2(29,r),Vector2(l-25,r*.7),Vector2(l,0)],"5f3541" if heavy else "c4f5f4")
+	face(st,[Vector2(29,0),Vector2(29,-r),Vector2(l-25,-r*.7),Vector2(l,0)],"e78956" if heavy else "49717c")
+	return st.commit()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.pressed or event.echo:
+		return
+	match event.keycode:
+		KEY_C: pair = not pair
+		KEY_V: far = not far
+		KEY_1: look = 1-look
+		KEY_2: weapon = 1-weapon
+		KEY_SPACE:
+			if cooldown<=0:
+				dodge = .19
+				cooldown = .69
+				swing = 0
+				velocity = direction()
+				if velocity == Vector3.ZERO:
+					velocity.x = facing
+
+func direction() -> Vector3:
+	return Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,
+			int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
+
+func _process(delta:float) -> void:
+	dodge = maxf(0,dodge-delta)
+	cooldown = maxf(0,cooldown-delta)
+	swing = maxf(0,swing-delta)
+	var move := velocity if dodge>0 else direction()
+	if move.x!=0:
+		facing = 1 if move.x>0 else -1
+	if dodge<=0 and swing<=0 and (Input.is_key_pressed(KEY_J) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		period = .64 if weapon else .49
+		swing = period
+	origin += move*delta*(8.1 if dodge>0 else 2.16)
+	origin.x = clampf(origin.x,-5,5)
+	origin.z = clampf(origin.z,-1.8,1.65)
+	var frame := 0
+	if move!=Vector3.ZERO:
+		phase += delta*9.5
+		frame = RUN[int(phase)%4]
+	if dodge>0:
+		frame = 7
+	elif swing>0:
+		var t := 1-swing/period
+		frame = 4 if t<.11 or t>=.86 else (5 if t<.38 else (6 if t<.61 else 7))
+	refresh(frame)
+
+func refresh(frame:int) -> void:
+	var row: Array = POSES.data[frame]
+	var target := origin+Vector3.UP*(.51 if far else .97)
+	var pitch := .68 if far else .31
+	var distance := 11.2 if far else (7.8 if pair else 6.35)
+	camera.position = target+Vector3(0,sin(pitch),cos(pitch))*distance
+	camera.look_at(target)
+	for i in 2:
+		var pivot := actors[i]
+		pivot.visible = i==0 or pair
+		pivot.position = origin+Vector3((i*2-1)*1.35 if pair else 0.0,0,0)
+		pivot.rotation.x = -pitch
+		pivot.get_node("Shade").rotation.x = pitch-PI/2
+		var figure:Sprite3D = pivot.get_node("Figure")
+		figure.texture = LOOKS[look^i]
+		figure.region_rect = Rect2(row[0],row[1],row[2],row[3])
+		figure.flip_h = facing<0
+		figure.position = Vector3((row[0]+row[2]*.5-row[4])*facing,row[5]-row[1]-row[3]*.5,0)*UNIT
+		var sword:MeshInstance3D = pivot.get_node("Jian")
+		sword.mesh = blades[weapon]
+		sword.position = Vector3(facing*(row[6]-row[4]),row[5]-row[7],2)*UNIT
+		sword.rotation.z = deg_to_rad(-row[8] if facing>0 else row[8]-180)
