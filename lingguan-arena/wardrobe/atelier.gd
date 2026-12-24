@@ -6,7 +6,7 @@ const TEXT = preload("res://assets/ui/ink_body_font.tres")
 const GOLD = Color("eec88a")
 const PAPER = Color("f7ecd3")
 const MUTED = Color("a2bcbd")
-const GROUPS = [["白衣朱带", "玄青劲装"], ["青玉细剑", "玄铁阔剑"], ["待机", "奔跑", "挥剑"]]
+const GROUPS = [["白衣远山", "玄青劲装"], ["青玉细剑", "玄铁阔剑"], ["待机", "奔跑", "挥剑"]]
 const STAGE = preload("res://wardrobe/stage.gdshader")
 
 var hero := Hero.new()
@@ -21,7 +21,7 @@ var spin := Button.new()
 var controls := []
 var selection := [0,0,0]
 var t := 0.0
-var yaw := 0.32
+var yaw := 0.0
 var drag := false
 var paired := false
 var high := false
@@ -89,8 +89,8 @@ func draw_stage() -> void:
 		if not model.visible:
 			continue
 		var center := camera.unproject_position(model.position)
-		var scale_y := 0.54 if high else 0.17
-		var radius := 248.0 if high else 295.0
+		var scale_y := 0.54 if high else 0.105
+		var radius := 248.0 if high else 266.0
 		bg.draw_set_transform(center, 0, Vector2(1,scale_y))
 		for r in [radius, radius-12, radius-45]:
 			bg.draw_arc(Vector2.ZERO,r,0,TAU,144,Color(0.95,0.81,0.55,0.42),2.0,true)
@@ -160,7 +160,7 @@ func build_ui() -> void:
 	button(ui,compare,"双人对照",1340,60,180,toggle_pair)
 	button(ui,overhead,"俯视",1170,60,145,toggle_view)
 	button(ui,spin,"自转",1000,60,145,toggle_spin)
-	label(ui,"拖动旋转     /     1  换装     2  换剑     3  动作     V  视角     C  对照",75,823,21,PAPER)
+	label(ui,"拖动旋转   /   F 正面   S 侧面   B 背面   /   1 换装   2 换剑   3 试招",75,823,21,PAPER)
 
 func choose(group: int, value: int) -> void:
 	selection[group] = value
@@ -179,15 +179,17 @@ func toggle_spin() -> void:
 	refresh()
 
 func refresh() -> void:
+	hero.set_drawn(selection[2] == 2)
+	other.set_drawn(selection[2] == 2)
 	hero.equip(selection[0],selection[1])
 	other.equip(1-selection[0],1-selection[1])
 	other.visible = paired
 	panel.visible = not paired
-	camera.size = 3.58 if paired else 3.08
-	camera.position = Vector3(0,6.7 if high else 2.23,6)
-	camera.look_at(Vector3(0,1.018,0))
-	hero.position.x = -1.27 if paired else -0.61
-	other.position.x = 1.36
+	camera.size = (3.86 if paired else 3.32) if selection[2] == 2 else (3.25 if paired else 2.92)
+	camera.position = Vector3(0,6.7 if high else 1.05,6)
+	camera.look_at(Vector3(0,1.05,0))
+	hero.position.x = -1.03 if paired else -0.52
+	other.position.x = 1.05
 	for i in 3:
 		for j in controls[i].size():
 			mark(controls[i][j],selection[i]==j)
@@ -206,6 +208,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3:
 				var i: int = event.keycode-KEY_1
 				choose(i,(selection[i]+1)%GROUPS[i].size())
+			KEY_F, KEY_S, KEY_B:
+				rotating = false
+				high = false
+				selection[2] = 0
+				yaw = {KEY_F: 0.0, KEY_S: -PI/2.0, KEY_B: PI}[event.keycode]
+				refresh()
 			KEY_V: toggle_view()
 			KEY_C: toggle_pair()
 			KEY_R: toggle_spin()
@@ -230,6 +238,6 @@ func film() -> void:
 		previous_beat = beat
 		paired = beat >= 4
 		high = beat == 6
-		selection = [[0,0,0],[0,1,0],[1,1,0],[1,0,0],[0,0,0],[0,0,1],[0,0,2],[0,0,0]][beat]
+		selection = [0, 0, {5: 1, 6: 2}.get(beat, 0)]
 		refresh()
-	yaw = 0.32 + TAU*smoothstep(1.5,4.5,t) + 0.21*sin(t*1.1)
+	yaw = -PI/2*smoothstep(0.8,1.75,t) - PI/2*smoothstep(2.35,3.45,t) - PI*smoothstep(4.2,5.95,t) + 0.26*sin(maxf(t-6.0,0.0))

@@ -1,8 +1,15 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 varying vec3 albedo;
+uniform float stride = 0.0;
 
 void vertex() {
+    // The front of each skirt panel lifts over the advancing thigh.
+    float sway = smoothstep(0.0, 0.74, -VERTEX.y);
+    float leg = stride * smoothstep(-0.09, 0.09, VERTEX.x) * 2.0 - stride;
+    VERTEX.z += 0.39 * leg * sway;
+    VERTEX.x *= 1.0 + 0.21 * abs(stride) * sway;
+    VERTEX.y += 0.065 * abs(stride) * sway;
     // Imported glTF vertex colours are linear. Compatibility outputs sRGB.
     albedo = OUTPUT_IS_SRGB ? pow(max(COLOR.rgb, vec3(0.0)), vec3(0.45455)) : COLOR.rgb;
 }
@@ -15,8 +22,9 @@ void fragment() {
     float lit = 0.25 * smoothstep(-0.40, -0.32, sun)
               + 0.50 * smoothstep(0.12, 0.21, sun)
               + 0.25 * smoothstep(0.63, 0.77, sun);
-    vec3 tone = mix(vec3(0.59, 0.63, 0.73), vec3(1.06, 1.02, 0.97), lit);
-    float edge = 1.0 - smoothstep(0.08, 0.31, facing);
-    vec3 color = albedo * tone + 0.075 * max(n.y, 0.0) * (1.0 - facing);
+    vec3 tone = mix(vec3(0.69, 0.69, 0.74), vec3(1.04, 1.02, 1.0), lit);
+    lit = mix(lit, smoothstep(-0.52, 0.81, sun), 0.56);
+    float edge = 1.0 - smoothstep(0.05, 0.21, facing);
+    vec3 color = albedo * tone + 0.053 * max(n.y, 0.0) * (1.0 - facing);
     ALBEDO = mix(color, vec3(0.077, 0.065, 0.094), edge * 0.62);
 }

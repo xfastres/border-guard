@@ -25,10 +25,16 @@ func run() -> void:
 				for part in actor.outfits[group]:
 					check(part.visible == (group == outfit), "Wrong garment " + part.name)
 			var j: Dictionary = actor.joints
-			check(j.Jade.visible == (weapon == 0) and j.Iron.visible == (weapon == 1), "Blade overlap")
+
 			for mode in 3:
 				scene.controls[2][mode].pressed.emit()
 				check(scene.selection[2] == mode, "Action selection")
+				check(j.OpenPalm.visible == (mode != 2) and j.Fist.visible == (mode == 2), "Hand state")
+				for k in ["Jade", "Iron"]:
+					var active: bool = (k == "Jade") == (weapon == 0)
+					check(j[k+"Sheath"].visible == active, "Scabbard")
+					check(j[k+"Hilt"].visible == (active and mode != 2), "Hilt overlap")
+					check(j[k].visible == (active and mode == 2), "Blade overlap")
 				for step in 32:
 					var u := step/32.0
 					actor.rotation.y = u*TAU
@@ -40,6 +46,13 @@ func run() -> void:
 	check(scene.other.visible and not scene.panel.visible, "Comparison view")
 	scene.overhead.pressed.emit()
 	check(scene.camera.rotation.x < -0.6, "Overhead view")
+	for key in [KEY_F, KEY_S, KEY_B]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = true
+		scene._unhandled_input(event)
+		check(not scene.high and not scene.rotating and scene.selection[2] == 0, "Reference pose")
+		check(is_equal_approx(scene.yaw, {KEY_F: 0.0, KEY_S: -PI/2, KEY_B: PI}[key]), "Reference yaw")
 	if not failed:
 		print("WARDROBE PASS 4 loadouts, 3 actions, 384 poses, comparison and overhead")
 	scene.free()
