@@ -77,17 +77,17 @@ public partial class ArenaGame
               _currentOptions.All(o => o.Id != first),
             "Second fresh-profile chest forced the remaining keystone");
         float hpBeforeSkip = _player.MaxHp;
-        string buildBeforeSkip = $"{_ksDeadlyGraze}{_ksSkyBreaker}{_ksSteamLotus}{_ksThunderSwords}{_ksAbsoluteZero}";
+        string buildBeforeSkip = _manual.KeystonesSignature();
         OnModalOptionPicked(_currentOptions.FindIndex(o => o.Id == "keystone_decline"));
         Check(_choosingUpgrade && !_choosingFusion && _player.MaxHp == hpBeforeSkip &&
-              buildBeforeSkip == $"{_ksDeadlyGraze}{_ksSkyBreaker}{_ksSteamLotus}{_ksThunderSwords}{_ksAbsoluteZero}",
+              buildBeforeSkip == _manual.KeystonesSignature(),
             "Declining a keystone applied a trade-off or consumed the reward");
 
         // Freeze duration is a per-run rule, not a per-hit multiplier leaked by pooled actors.
         StartRun(SwordStyle.Frost);
         _currentOptions.Clear();
         _currentOptions.Add(RunCatalog.KeystoneCards.First(o => o.Id == "ks_steam_lotus"));
-        _choosingFusion = true;
+        _choicePhase = ChoicePhase.PickKeystone;
         _modal.ShowOptions("test", "test", _currentOptions);
         OnModalOptionPicked(0);
         var frozen = SpawnSingleEnemy(origin, EnemyArchetype.BladeSoldier)!;
@@ -166,7 +166,121 @@ public partial class ArenaGame
         Press(Key.Escape);
         Check(!_paused && _runActive && !_modal.Visible, "Pause did not resume after cancelling quit");
 
+        // --- Stage 1 Sword Manual Skeleton Regressions ---
+
+        // 1. Default 1-click install goes straight to advertised slot; Tab switches to manual slot picker;
+        //    duplicate upgrades Rank Ⅰ->Ⅱ->Ⅲ in place without duplicating; Rank Ⅲ is filtered out.
         _record = ArenaRecord.Scratch();
-        GD.Print("ARENA REGRESSION PASS vignette lantern orb-conservation elites summary restart exposure fresh-profile-agency freeze-reset pure-pick boss-xp pending-level pause-confirm choice-restore");
+        StartPilotRun(SwordStyle.Cleaver, 0, 0);
+        _currentOptions.Clear();
+        _currentOptions.Add(RunCatalog.ToOption(RunCatalog.Jue("eng_cleave_wave")));
+        _choicePhase = ChoicePhase.PickUpgrade;
+        _modal.ShowOptions("t", "t", _currentOptions);
+        OnModalOptionPicked(0);
+        Check(_choicePhase == ChoicePhase.None && _manual.SlotRank(ActionSlot.Primary, "eng_cleave_wave") == 1,
+            "Default 1-click pick did not install immediately into recommended Primary slot");
+
+        _currentOptions.Clear();
+        _currentOptions.Add(RunCatalog.ToOption(RunCatalog.Jue("eng_fire_sea")));
+        _choicePhase = ChoicePhase.PickUpgrade;
+        _modal.ShowOptions("t", "t", _currentOptions);
+        Press(Key.Tab); // Opt into manual slot picking
+        OnModalOptionPicked(0);
+        Check(_choicePhase == ChoicePhase.PickSlot && _pendingJueId == "eng_fire_sea", "Tab manual mode did not enter slot picker");
+        OnModalOptionPicked((int)ActionSlot.Dash);
+        Check(_choicePhase == ChoicePhase.None && _manual.SlotRank(ActionSlot.Dash, "eng_fire_sea") == 1, "Variant did not install into chosen Dash slot");
+        _manualSlotPickMode = false;
+        for (int rank = 2; rank <= 3; rank++)
+        {
+            _currentOptions.Clear();
+            _currentOptions.Add(RunCatalog.ToOption(RunCatalog.Jue("eng_fire_sea")));
+            _choicePhase = ChoicePhase.PickUpgrade;
+            OnModalOptionPicked(0);
+            Check(_choicePhase == ChoicePhase.None && _manual.SlotRank(ActionSlot.Dash, "eng_fire_sea") == rank &&
+                  _manual.AllEquippedJues().Count() == 2, $"Duplicate Variant did not upgrade in place to rank {rank}");
+        }
+        Check(_manual.IsMaxed("eng_fire_sea"), "Rank 3 Variant was not marked maxed");
+        for (int i = 0; i < 12; i++)
+        {
+            OpenRegularUpgrade();
+            Check(_currentOptions.All(o => o.Id != "eng_fire_sea"), "Maxed Variant still appeared in upgrade choices");
+            _choicePhase = ChoicePhase.None;
+        }
+
+        // 2. Full-slot trade-off (via manual pick onto full Dash): abandon (+35 intent) & replace (evicts old to Bag).
+        _intent = 10f;
+        _manualSlotPickMode = true;
+        _currentOptions.Clear();
+        _currentOptions.Add(RunCatalog.ToOption(RunCatalog.Jue("eng_frost_shatter")));
+        _choicePhase = ChoicePhase.PickUpgrade;
+        OnModalOptionPicked(0);
+        OnModalOptionPicked((int)ActionSlot.Dash);
+        Check(_choicePhase == ChoicePhase.ResolveFull && _currentOptions.Any(o => o.Id == "replace_0") &&
+              _currentOptions.Any(o => o.Id == "store_bag") && _currentOptions.Any(o => o.Id == "abandon_intent"),
+            "Full slot did not offer replace/bag/abandon trade-offs");
+        OnModalOptionPicked(_currentOptions.FindIndex(o => o.Id == "abandon_intent"));
+        Check(_choicePhase == ChoicePhase.None && Mathf.IsEqualApprox(_intent, 45f) && _manual.SlotRank(ActionSlot.Dash, "eng_fire_sea") == 3,
+            "Abandoning full-slot Jue did not grant intent or mutated slot");
+
+        _currentOptions.Clear();
+        _currentOptions.Add(RunCatalog.ToOption(RunCatalog.Jue("eng_frost_shatter")));
+        _choicePhase = ChoicePhase.PickUpgrade;
+        OnModalOptionPicked(0);
+        OnModalOptionPicked((int)ActionSlot.Dash);
+        OnModalOptionPicked(_currentOptions.FindIndex(o => o.Id == "replace_0"));
+        Check(_manual.SlotRank(ActionSlot.Dash, "eng_frost_shatter") == 1 && _manual.Bag?.Id == "eng_fire_sea" && _manual.Bag.Rank == 3,
+            "Replacing a full slot did not install new Jue and preserve evicted Jue in Bag");
+
+        // 3. Level 4 auto-expands Primary (左键) to 2 grids and opens PickUpgrade directly (single popup!).
+        StartPilotRun(SwordStyle.Cleaver, 0, 0);
+        ClearAllPools();
+        _level = 3;
+        _xp = _xpNeed;
+        TryOpenPendingLevelUp();
+        Check(_level == 4 && _manual.GetSlot(ActionSlot.Primary).Capacity == 2 && _choicePhase == ChoicePhase.PickUpgrade,
+            "Level 4 did not auto-expand Primary and open PickUpgrade directly");
+
+        // 4. Pause Manual edit during an active upgrade choice preserves original upgrade options!
+        _manual.EquipVariant("eng_fire_sea", ActionSlot.Primary);
+        _manual.EquipVariant("detonate_chain", ActionSlot.Primary);
+        var savedChoices = _currentOptions.Select(o => o.Id).ToArray();
+        Press(Key.Escape);
+        Press(Key.B);
+        Check(_choicePhase == ChoicePhase.PauseManual, "B in pause did not open PauseManual");
+        Press(Key.Key1);
+        Press(Key.Key1); // Double-pick Primary swaps Sword Order!
+        Check(_manual.GetSlot(ActionSlot.Primary).Variants[0].Id == "detonate_chain" &&
+              _manual.GetSlot(ActionSlot.Primary).Variants[1].Id == "eng_fire_sea",
+            "PauseManual did not swap left-to-right Sword Order");
+        Press(Key.Escape); // Back to Pause menu
+        Press(Key.Escape); // Resume PickUpgrade
+        Check(!_paused && _choicePhase == ChoicePhase.PickUpgrade && savedChoices.SequenceEqual(_currentOptions.Select(o => o.Id)),
+            "PauseManual rearrangement lost or altered the paused upgrade choices");
+
+        // 5. Slot-scoped dispatch: eng_fire_sea in Dash fires on Dash and NOT on Primary finisher.
+        StartPilotRun(SwordStyle.Cleaver, 0, 0);
+        ClearAllPools();
+        _manual.EquipVariant("eng_fire_sea", ActionSlot.Dash);
+        for (int i = 0; i < 3; i++) { _lmbCd = 0f; DoPrimaryAttack(); }
+        Check(_fires.Count(f => f.Active) == 0, "Dash-slotted Fire Sea fired during Primary attack");
+        DoDash(Vector2.Right);
+        Check(_fires.Count(f => f.Active) == 1, "Dash-slotted Fire Sea did not spawn a fire pool on Dash");
+
+        // 6. Sword Order (left-to-right) changes combat outcome: [Fire -> Detonate] vs [Detonate -> Fire] in Primary!
+        StartPilotRun(SwordStyle.Cleaver, 0, 0);
+        ClearAllPools();
+        _manual.ExpandSlot(ActionSlot.Primary);
+        _manual.EquipVariant("eng_fire_sea", ActionSlot.Primary);
+        _manual.EquipVariant("detonate_chain", ActionSlot.Primary);
+        for (int i = 0; i < 3; i++) { _lmbCd = 0f; DoPrimaryAttack(); }
+        Check(_fires.Count(f => f.Active) == 0, "Sword Order [Fire -> Detonate] failed to detonate newly spawned pool");
+
+        ClearAllPools();
+        _manual.SwapOrderInSlot(ActionSlot.Primary); // Now [Detonate -> Fire]
+        for (int i = 0; i < 3; i++) { _lmbCd = 0f; DoPrimaryAttack(); }
+        Check(_fires.Count(f => f.Active) == 1, "Sword Order [Detonate -> Fire] failed to leave a fresh fire pool");
+
+        _record = ArenaRecord.Scratch();
+        GD.Print("ARENA REGRESSION PASS vignette lantern orb-conservation elites summary restart exposure fresh-profile-agency freeze-reset pure-pick boss-xp pending-level pause-confirm choice-restore manual-equip-rank manual-full-tradeoff manual-level4-expand manual-pause-reorder manual-slot-dispatch manual-sword-order");
     }
 }

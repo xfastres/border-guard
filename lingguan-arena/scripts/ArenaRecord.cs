@@ -35,6 +35,7 @@ public sealed class ArenaRecord
     /// <summary>Lowest boss health share reached in a lost run, 1 when the boss was never met.</summary>
     public float BestBossLeft { get; set; } = 1f;
     public float BestSurvival { get; set; }
+    public bool Fullscreen { get; set; }
     public Dictionary<int, float> BestWinTime { get; set; } = new();
     public HashSet<string> Insights { get; set; } = new();
 

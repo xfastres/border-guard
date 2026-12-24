@@ -119,9 +119,57 @@ public partial class ArenaGame
     {
         if (Off == "cards" || PickPolicy == "none")
         {
-            _choosingUpgrade = _choosingFusion = false;
+            _choicePhase = ChoicePhase.None;
+            _pendingJueId = null;
+            _pendingUpgradeAfterExpand = false;
             _choicePaused = false;
             _modal.HideModal();
+            return;
+        }
+        if (_choicePhase == ChoicePhase.UnlockSlotCap)
+        {
+            if (PickPolicy == "random")
+            {
+                OnModalOptionPicked(choice.Next(_currentOptions.Count));
+                return;
+            }
+            string[] pref = ["expand_0", "expand_1", "expand_3", "expand_2", "expand_4"];
+            foreach (string id in pref)
+            {
+                int idx = _currentOptions.FindIndex(o => o.Id == id);
+                if (idx >= 0) { OnModalOptionPicked(idx); return; }
+            }
+            OnModalOptionPicked(0);
+            return;
+        }
+        if (_choicePhase == ChoicePhase.PickSlot)
+        {
+            if (_pendingJueId != null)
+            {
+                if (PickPolicy == "random")
+                {
+                    var free = Enumerable.Range(0, _currentOptions.Count).Where(i => !_manual.GetSlot((ActionSlot)i).IsFull).ToList();
+                    OnModalOptionPicked(free.Count > 0 ? free[choice.Next(free.Count)] : choice.Next(_currentOptions.Count));
+                }
+                else
+                {
+                    OnModalOptionPicked((int)_manual.RecommendSlot(_pendingJueId));
+                }
+            }
+            return;
+        }
+        if (_choicePhase == ChoicePhase.ResolveFull)
+        {
+            var valid = Enumerable.Range(0, _currentOptions.Count)
+                .Where(i => _currentOptions[i].Id != "back_to_slot")
+                .ToList();
+            if (PickPolicy == "random")
+            {
+                OnModalOptionPicked(valid[choice.Next(valid.Count)]);
+                return;
+            }
+            int rep = valid.FirstOrDefault(i => _currentOptions[i].Id.StartsWith("replace_", StringComparison.Ordinal));
+            OnModalOptionPicked(rep);
             return;
         }
         if (PickPolicy == "random")
@@ -146,6 +194,8 @@ public partial class ArenaGame
         if (opt.Id == "keystone_decline") return -10000;
         var tags = opt.Tags ?? [];
         int score = opt.Id == "style_ascend" ? 18 : 0;
+        if (_manual.TryFindOwned(opt.Id, out _, out _, out bool inBag, out var inst) && inst != null && !inBag)
+            score += 14; // Upgrading an equipped Jue in place keeps slot economy strong.
         if (tags.Contains(Spec.PrimaryTag)) score += PickPolicy == "style" ? 40 : 8;
         if (PickPolicy != "synergy") return score;
 
@@ -190,9 +240,9 @@ public partial class ArenaGame
         float last = _player.Hp, lost = 0f, bossAt = -1f;
         while (!_finished && ticks++ < 60 * 420)
         {
-            if (_choosingUpgrade || _choosingFusion)
+            if (IsChoosingBuild)
             {
-                if (Off != "cards" && PickPolicy != "none") picks++;
+                if ((_choosingUpgrade || _choosingFusion) && Off != "cards" && PickPolicy != "none") picks++;
                 PilotPick(choice);
                 continue;
             }
@@ -224,7 +274,7 @@ public partial class ArenaGame
         _audio = null;
         while (_elapsed < from && !_finished)
         {
-            if (_choosingUpgrade || _choosingFusion) PilotPick(_filmChoice);
+            if (IsChoosingBuild) PilotPick(_filmChoice);
             else PilotStep(_filmPilot);
         }
         _audio = audio;
@@ -235,7 +285,7 @@ public partial class ArenaGame
 
     private void StepFilm(float delta)
     {
-        if (_choosingUpgrade || _choosingFusion)
+        if (IsChoosingBuild)
         {
             _filmPick += delta;
             if (_filmPick > 1.1f) { _filmPick = 0f; PilotPick(_filmChoice); }

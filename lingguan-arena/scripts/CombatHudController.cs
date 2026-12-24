@@ -80,6 +80,23 @@ public partial class CombatHudController : Control
         }
     }
 
+    public void SyncBuildBadges(IReadOnlyList<(string Id, Texture2D Icon, Color Accent, string Label)> entries)
+    {
+        ResetBuildBadges();
+        int n = Math.Min(MaxBadges, entries.Count);
+        for (int i = 0; i < n; i++)
+        {
+            var e = entries[i];
+            _badgeOrder.Add(e.Id);
+            _badgeSlotById[e.Id] = i;
+            _badgeStacks[e.Id] = 1;
+            _badgeAccent[i] = e.Accent;
+            _badgeIcons[i].Texture = e.Icon;
+            _badgeCounts[i].Text = e.Label;
+            _badges[i].Visible = true;
+        }
+    }
+
     public void RegisterBuildBadge(string cardId, Texture2D icon, Color accent)
     {
         if (_badgeSlotById.TryGetValue(cardId, out int slot))

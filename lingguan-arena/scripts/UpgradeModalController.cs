@@ -10,10 +10,12 @@ public partial class UpgradeModalController : Control
     public event Action? RestartRequested;
     public event Action? ChangeSwordRequested;
     public event Action? CodexRequested;
+    public event Action? ManualRequested;
+    public event Action? FullscreenRequested;
 
     private Label _header = null!, _sub = null!, _tagsLabel = null!, _summaryText = null!;
     private Control _cardsRow = null!, _summaryPanel = null!;
-    private Button _restartBtn = null!, _swordBtn = null!, _codexBtn = null!;
+    private Button _restartBtn = null!, _swordBtn = null!, _codexBtn = null!, _manualBtn = null!, _fullscreenBtn = null!;
     private Control _divider = null!;
     public bool ShowingCodex { get; private set; }
     private readonly Button[] _cards = new Button[5];
@@ -52,13 +54,16 @@ public partial class UpgradeModalController : Control
         _summaryPanel = GetNode<Control>("DimBg/Center/MainFrame/RootBox/SummaryPanel");
         _summaryText = GetNode<Label>("DimBg/Center/MainFrame/RootBox/SummaryPanel/SummaryText");
         _restartBtn = GetNode<Button>("DimBg/Center/MainFrame/RootBox/SummaryPanel/RestartBtn");
+        _restartBtn.CustomMinimumSize = new Vector2(176f, 48f);
         _restartBtn.Pressed += () => RestartRequested?.Invoke();
         _divider = GetNode<Control>("DimBg/Center/MainFrame/RootBox/Divider");
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        row.AddThemeConstantOverride("separation", 16);
+        row.AddThemeConstantOverride("separation", 12);
         _restartBtn.GetParent().AddChild(row);
         _restartBtn.Reparent(row, false);
         _swordBtn = AddButton(row, "换剑（C）", () => ChangeSwordRequested?.Invoke());
+        _manualBtn = AddButton(row, "整谱（B）", () => ManualRequested?.Invoke());
+        _fullscreenBtn = AddButton(row, "全屏（F11）", () => FullscreenRequested?.Invoke());
         _codexBtn = AddButton(row, "剑悟录（G）", () => CodexRequested?.Invoke());
 
         for (int i = 0; i < 5; i++)
@@ -138,10 +143,11 @@ public partial class UpgradeModalController : Control
     private Texture2D ResolveIcon(UpgradeOption opt)
     {
         if (opt.StartStyle is { } s) return _styleIcons[(int)s];
-        if (_cardIconCache.TryGetValue(opt.Id, out var cached)) return cached;
-        string path = RunCatalog.CardIconPath(opt.Id);
+        string iconKey = string.IsNullOrEmpty(opt.IconId) ? opt.Id : opt.IconId;
+        if (_cardIconCache.TryGetValue(iconKey, out var cached)) return cached;
+        string path = RunCatalog.CardIconPath(iconKey);
         var tex = GD.Load<Texture2D>(path) ?? _styleIcons[5];
-        _cardIconCache[opt.Id] = tex;
+        _cardIconCache[iconKey] = tex;
         return tex;
     }
 
@@ -157,21 +163,32 @@ public partial class UpgradeModalController : Control
     public void ShowSummary(bool victory, string title, string lead, string body)
     {
         ShowPage(title, lead, body);
+        _manualBtn.Visible = false;
+        _fullscreenBtn.Visible = false;
         _header.Modulate = victory ? Colors.White : new Color(1f, .70f, .62f);
         _restartBtn.Text = "再来一局（R）";
     }
 
-    public void ShowPause(string body)
+    public void ShowPause(string body, bool allowManual = true, bool isFullscreen = false)
     {
-        ShowPage("暂停", "Esc 继续　·　X 退出游戏", body);
+        ShowPage("暂停", "Esc 继续　·　B 整谱　·　F11 全屏　·　X 退出游戏", body);
+        _manualBtn.Visible = allowManual;
+        _fullscreenBtn.Visible = true;
+        SetFullscreenLabel(isFullscreen);
         _restartBtn.Text = "重来（R）";
+    }
+
+    public void SetFullscreenLabel(bool isFullscreen)
+    {
+        if (_fullscreenBtn != null)
+            _fullscreenBtn.Text = isFullscreen ? "窗口（F11）" : "全屏（F11）";
     }
 
     public void ShowCodex(string title, string body)
     {
         ShowPage(title, "做到了，这一页才会写上", body);
         ShowingCodex = true;
-        _restartBtn.Visible = _swordBtn.Visible = false;
+        _restartBtn.Visible = _swordBtn.Visible = _manualBtn.Visible = _fullscreenBtn.Visible = false;
         _codexBtn.Text = "返回（G）";
         _summaryText.HorizontalAlignment = HorizontalAlignment.Left;
     }

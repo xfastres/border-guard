@@ -50,19 +50,19 @@ public partial class ArenaGame
         _echoTimer -= dt;
         if (_echoTimer > 0f) return;
         SpawnSlash(_player.GlobalPosition + _echoDir * 30f, _echoDir.Angle(), _echoRadius, 0.26f, Spec.Glow, -_swingSign, aspectX: 1.2f);
-        HitArc(_player.GlobalPosition, _echoDir, _echoRadius, 1.3f, 34f + _level * 4f, Spec.Glow, 180f, false, poiseDmg: 2.6f);
+        HitArc(_player.GlobalPosition, _echoDir, _echoRadius, 1.3f, 34f + _level * 4f, Spec.Glow, 180f, null, poiseDmg: 2.6f);
         Discover("echo");
     }
 
     private void FinisherInsights(Vector2 dir, float radius)
     {
-        if (_styleTier >= 2 && _finisherBurst > 0)
+        if (_manual.BaseFormRank >= 2 && _manual.EffectiveRank("finisher_burst") > 0)
         {
             _echoTimer = 0.24f;
             _echoDir = dir;
             _echoRadius = radius * 1.2f;
         }
-        if (_finisherBurst > 0 && _engThunder > 0)
+        if (_manual.EffectiveRank("finisher_burst") > 0 && _manual.EffectiveRank("eng_thunder_arc") > 0)
         {
             int strikes = 0;
             foreach (var e in _enemies)
@@ -78,14 +78,14 @@ public partial class ArenaGame
 
     private void GrazeInsights()
     {
-        if (_grazeRiposte <= 0) return;
-        if (_engFrost > 0)
+        if (_manual.EffectiveRank("graze_riposte") <= 0) return;
+        if (_manual.EffectiveRank("eng_frost_shatter") > 0)
         {
             HitCircle(_player.GlobalPosition, 170f, 12f + _level * 2f, new Color(.70f, .94f, 1f), 60f, false, onHit: e => e.ApplyFrost(1.2f));
             SpawnInkVfx("fx_frost_burst", _player.GlobalPosition, 170f);
             Discover("frost_step");
         }
-        if (_engSword > 0)
+        if (_manual.EffectiveRank("eng_sword_orbit") > 0)
         {
             int called = 0;
             foreach (var s in _swords) if (s.Active && !s.Recalled) { s.RecallNow(); called++; }
@@ -95,7 +95,7 @@ public partial class ArenaGame
 
     private void TryCollapse()
     {
-        if (_vortexTimer <= 0f || _skillEVortex <= 0 || _detonateChain <= 0) return;
+        if (_vortexTimer <= 0f || (_manual.EffectiveRank("skill_e_vortex") <= 0 && _vortexSlotRank <= 0) || _manual.EffectiveRank("detonate_chain") <= 0) return;
         _vortexTimer = 0f;
         float r = 250f * SizeMult;
         foreach (var e in _enemies)
@@ -109,14 +109,14 @@ public partial class ArenaGame
 
     private void LanternInsight(Vector2 pos)
     {
-        if (_executeBloom <= 0 || _engFire <= 0) return;
+        if (_manual.EffectiveRank("execute_bloom") <= 0 || _manual.EffectiveRank("eng_fire_sea") <= 0) return;
         SpawnFirePool(pos, 120f, 4.5f, 24f + _level * 3f, pulls: true);
         Discover("ghost_fire");
     }
 
     private void ShatterInsight(Vector2 pos)
     {
-        if (_engCleave <= 0 || _engFrost <= 0) return;
+        if (_manual.EffectiveRank("eng_cleave_wave") <= 0 || _manual.EffectiveRank("eng_frost_shatter") <= 0) return;
         for (int i = 0; i < 4; i++)
             SpawnSingleSword(pos, Vector2.FromAngle(i * Mathf.Pi * 0.5f + pos.X), 900f, 300f, 30f + _level * 3f, 0.8f, new Color(.66f, .90f, 1f));
         Discover("ice_blade");
@@ -129,7 +129,7 @@ public partial class ArenaGame
         {
             if (!e.Active || !e.IsMinion || e.EnemyId == rammer.EnemyId || e.Archetype == EnemyArchetype.IronCharger) continue;
             if (e.GlobalPosition.DistanceTo(rammer.GlobalPosition) > rammer.Radius + e.Radius + 6f) continue;
-            DamageEnemy(e, 260f, rammer.ActionDir.Orthogonal(), 300f, new Color(1f, .52f, .36f), true, false);
+            DamageEnemy(e, 260f, rammer.ActionDir.Orthogonal(), 300f, new Color(1f, .52f, .36f), true, null);
             if (!e.Active) Discover("ram");
         }
     }

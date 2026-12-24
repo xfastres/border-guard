@@ -47,16 +47,11 @@ public partial class ArenaGame : Node2D
     private readonly Dictionary<int, float> _grazedThreats = new(32);
     private readonly Dictionary<string, float> _calloutThrottle = new(16);
     private readonly Dictionary<string, Texture2D> _cardIconCache = new(16);
-    private readonly Dictionary<BuildTag, int> _tagCounts = new();
     private Random _rng = new();
 
     // Run state ("3-minute zero-to-god roguelite arc")
     private SwordStyle _style = SwordStyle.Torrent;
-    private int _styleTier = 1; // 1 -> 4
     private bool _runActive;
-    private bool _choosingStart;
-    private bool _choosingUpgrade;
-    private bool _choosingFusion;
     private bool _finished;
     private bool _autoAttack;
     private bool _paused;
@@ -96,10 +91,7 @@ public partial class ArenaGame : Node2D
     private float _thunderUltTimer, _thunderUltTick, _frostUltTimer, _cleaverUltTimer;
     private int _cleaverUltLeft;
 
-    // 3-Layer Build State (Triggers + Engines + Keystones with real Trade-offs)
-    private int _finisherBurst, _grazeRiposte, _detonateChain, _executeBloom, _skillEVortex;
-    private int _engSword, _engThunder, _engFire, _engFrost, _engCleave;
-    private bool _ksThunderSwords, _ksSteamLotus, _ksDeadlyGraze, _ksSkyBreaker, _ksAbsoluteZero;
+    // Sword Manual build log & choice cache (runtime build state lives in _manual / ArenaBuildRuntime.cs)
     private readonly List<string> _picked = new();
     private readonly List<UpgradeOption> _currentOptions = new(5);
     private int _smokeGrazeCount, _smokeBulletCancels, _smokeFinishers;
@@ -112,12 +104,13 @@ public partial class ArenaGame : Node2D
     private Vector2 _camPos;
 
     private bool _prevRmb, _prevDash, _prevE, _prevQ;
+    private Vector2I _windowedSize, _windowedPos;
 
     private StyleSpec Spec => RunCatalog.Spec(_style);
-    private float AttackSpeedMult => 1f + (_executeHasteTimer > 0f ? 0.36f : 0f) + _finisherBurst * 0.10f;
-    private float MoveSpeedBonus => (_executeHasteTimer > 0f ? 0.22f : 0f) - (_ksSkyBreaker ? 0.10f : 0f) - (_toxicSlowTimer > 0f ? 0.30f : 0f);
-    private float SizeMult => 1f + _engCleave * 0.18f + (_styleTier - 1) * 0.12f;
-    private float CritChance => MathF.Min(.75f, .14f + _finisherBurst * 0.10f + (_executeHasteTimer > 0f ? 0.22f : 0f));
+    private float AttackSpeedMult => 1f + (_executeHasteTimer > 0f ? 0.36f : 0f) + _manual.EffectiveRank("finisher_burst") * 0.10f;
+    private float MoveSpeedBonus => (_executeHasteTimer > 0f ? 0.22f : 0f) - (_manual.HasKeystone("ks_sky_breaker") ? 0.10f : 0f) - (_toxicSlowTimer > 0f ? 0.30f : 0f);
+    private float SizeMult => 1f + _manual.EffectiveRank("eng_cleave_wave") * 0.18f + (_manual.BaseFormRank - 1) * 0.12f;
+    private float CritChance => MathF.Min(.75f, .14f + _manual.EffectiveRank("finisher_burst") * 0.10f + (_executeHasteTimer > 0f ? 0.22f : 0f));
 
     public override void _Ready()
     {
@@ -137,6 +130,8 @@ public partial class ArenaGame : Node2D
         _modal.RestartRequested += PlayAgain;
         _modal.ChangeSwordRequested += BeginNewRunPrompt;
         _modal.CodexRequested += ToggleCodex;
+        _modal.ManualRequested += OpenPauseManual;
+        _modal.FullscreenRequested += ToggleFullscreen;
 
         PrewarmPools();
 
@@ -159,8 +154,49 @@ public partial class ArenaGame : Node2D
             return;
         }
         _tier = _record.TierUnlocked;
+        if (DisplayServer.GetName() != "headless" && _record.Fullscreen)
+            SetFullscreen(true, save: false);
 
         BeginNewRunPrompt();
+    }
+
+    private bool IsFullscreen()
+    {
+        if (DisplayServer.GetName() == "headless") return false;
+        var mode = DisplayServer.WindowGetMode();
+        return mode is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+    }
+
+    private void ToggleFullscreen() => SetFullscreen(!IsFullscreen(), save: true);
+
+    private void SetFullscreen(bool fullscreen, bool save)
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        var win = GetWindow();
+        if (fullscreen && !IsFullscreen())
+        {
+            if (DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Windowed)
+            {
+                _windowedSize = win.Size;
+                _windowedPos = win.Position;
+            }
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
+        }
+        else if (!fullscreen && IsFullscreen())
+        {
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
+            if (_windowedSize.X > 0 && _windowedSize.Y > 0)
+            {
+                win.Size = _windowedSize;
+                win.Position = _windowedPos;
+            }
+        }
+        _modal.SetFullscreenLabel(IsFullscreen());
+        if (save)
+        {
+            _record.Fullscreen = IsFullscreen();
+            _record.Save();
+        }
     }
 
     private void PrewarmPools()
@@ -226,8 +262,10 @@ public partial class ArenaGame : Node2D
         _camera.ResetPhysicsInterpolation();
         _runActive = false;
         _finished = false;
-        _choosingUpgrade = _choosingFusion = false;
-        _choosingStart = true;
+        _choicePhase = ChoicePhase.StartSword;
+        _savedChoicePhase = ChoicePhase.None;
+        _pendingJueId = null;
+        _pendingUpgradeAfterExpand = false;
         _hud.Visible = false;
 
         _paused = false;
@@ -245,8 +283,8 @@ public partial class ArenaGame : Node2D
     private void ShowSwordChoice()
     {
         string sub = _record.TierUnlocked == 0
-            ? "WASD 走位　左键连斩　空格闪避　Tab 自动出剑　Esc 暂停"
-            : $"第 {_tier} 关 · {ArenaRecord.TierRules[_tier]}　　← → 选关（已开到第 {_record.TierUnlocked} 关）";
+            ? "WASD 走位　左键连斩　空格闪避　Tab 自动出剑　F11 全屏　Esc 暂停"
+            : $"第 {_tier} 关 · {ArenaRecord.TierRules[_tier]}　　← → 选关（已开到第 {_record.TierUnlocked} 关）　F11 全屏";
         _modal.ShowOptions("择剑", sub, _currentOptions);
     }
 
@@ -288,20 +326,30 @@ public partial class ArenaGame : Node2D
 
     private void ShowPauseMenu()
     {
-        _modal.ShowPause($"已悟 {_record.Insights.Count} / {InsightBook.All.Length}\n\nWASD 走位　左键 出剑　右键 {Spec.RmbName}\n空格 闪避　E {Spec.EName}　Q {Spec.QName}\nE 可令魔将和墨王露出破绽，{EnemyActor.ExposureDuration:0.0} 秒内多受 {EnemyActor.ExposureBonus * 100:0}% 伤害\nTab 自动出剑\n\nR 重来 / C 换剑 / X 退出均需二次确认");
+        _modal.ShowPause($"{_manual.FormatDetailedSummary()}\n\n已悟 {_record.Insights.Count} / {InsightBook.All.Length}　·　E 可令魔将和墨王破绽 {EnemyActor.ExposureDuration:0.0}s（+{EnemyActor.ExposureBonus * 100:0}% 伤害）\nWASD 走位　左键 出剑　右键 {Spec.RmbName}　空格 闪避　E {Spec.EName}　Q {Spec.QName}　Tab 自动　F11 全屏\nR 重来 / C 换剑 / X 退出均需二次确认", allowManual: true, isFullscreen: IsFullscreen());
     }
 
     private void ResumeFromPause()
     {
         if (!_paused) return;
         _confirmAction = PendingRunAction.None;
+        _editSourceSlot = null;
+        _editFromBag = false;
         _paused = false;
         if (_choicePaused)
         {
             _choicePaused = false;
+            _choicePhase = _savedChoicePhase;
+            _currentOptions.Clear();
+            _currentOptions.AddRange(_savedChoiceOptions);
+            _choiceTags = FormatOwnedTags();
             _modal.ShowOptions(_choiceTitle, _choiceSub, _currentOptions, _choiceTags);
         }
-        else _modal.HideModal();
+        else
+        {
+            _choicePhase = ChoicePhase.None;
+            _modal.HideModal();
+        }
     }
 
     private void TogglePause()
@@ -309,7 +357,13 @@ public partial class ArenaGame : Node2D
         if (_paused) { ResumeFromPause(); return; }
         if (!_runActive || _finished) return;
         _confirmAction = PendingRunAction.None;
-        _choicePaused = _choosingUpgrade || _choosingFusion;
+        _choicePaused = IsChoosingBuild;
+        if (_choicePaused)
+        {
+            _savedChoicePhase = _choicePhase;
+            _savedChoiceOptions.Clear();
+            _savedChoiceOptions.AddRange(_currentOptions);
+        }
         _paused = true;
         ShowPauseMenu();
     }
@@ -334,10 +388,9 @@ public partial class ArenaGame : Node2D
         _camera.ResetPhysicsInterpolation();
 
         _style = style;
-        _styleTier = 1;
         _runActive = true;
         _hud.Visible = true;
-        _choosingStart = _choosingUpgrade = _choosingFusion = _finished = false;
+        _finished = false;
         _elapsed = 0f;
         _level = 1;
         _xp = 0f;
@@ -362,14 +415,9 @@ public partial class ArenaGame : Node2D
         _thunderUltTimer = _frostUltTimer = _cleaverUltTimer = 0f;
         _cleaverUltLeft = 0;
 
-        _finisherBurst = _grazeRiposte = _detonateChain = _executeBloom = _skillEVortex = 0;
-        _engSword = _engThunder = _engFire = _engFrost = _engCleave = 0;
-        _ksThunderSwords = _ksSteamLotus = _ksDeadlyGraze = _ksSkyBreaker = _ksAbsoluteZero = false;
         EnemyActor.FreezeDurationMult = 1f;
         _picked.Clear();
-        _tagCounts.Clear();
-        _hud.ResetBuildBadges();
-        AddTag(Spec.PrimaryTag);
+        ResetBuildState(style);
         _hitstop = _hitstopCd = _shake = _flashAlpha = _bannerTimer = 0f;
 
         _modal.HideModal();
@@ -379,100 +427,17 @@ public partial class ArenaGame : Node2D
         SyncHud();
     }
 
-    private void AddTag(BuildTag t) => _tagCounts[t] = _tagCounts.GetValueOrDefault(t) + 1;
-    private int GetTagCount(BuildTag t) => _tagCounts.GetValueOrDefault(t);
-
-    private string FormatOwnedTags()
-    {
-        if (_tagCounts.Count == 0) return "";
-        var parts = _tagCounts
-            .OrderByDescending(kv => kv.Value)
-            .Select(kv => $"[{RunCatalog.TagName(kv.Key)}×{kv.Value}]");
-        return "当前已持剑韵：" + string.Join("  ", parts);
-    }
-
-    private void OnModalOptionPicked(int index)
-    {
-        if (index < 0 || index >= _currentOptions.Count) return;
-        var opt = _currentOptions[index];
-        if (_choosingStart && opt.StartStyle is { } startStyle)
-        {
-            StartRun(startStyle);
-            return;
-        }
-        if (!_choosingUpgrade && !_choosingFusion) return;
-
-        bool wasFusion = _choosingFusion;
-        if (wasFusion && opt.Id == "keystone_decline")
-        {
-            _choosingFusion = false;
-            OpenRegularUpgrade();
-            return;
-        }
-        _choosingUpgrade = _choosingFusion = false;
-        _modal.HideModal();
-        _picked.Add(opt.Title.Replace("基石 · ", ""));
-        if (opt.Tags != null) foreach (var t in opt.Tags) AddTag(t);
-        _hud.RegisterBuildBadge(opt.Id, GetCardIcon(opt.Id), opt.Accent);
-
-        switch (opt.Id)
-        {
-            case "style_ascend": _styleTier = Math.Min(4, _styleTier + 1); AddTag(Spec.PrimaryTag); break;
-            case "finisher_burst": _finisherBurst++; break;
-            case "graze_riposte": _grazeRiposte++; break;
-            case "detonate_chain": _detonateChain++; break;
-            case "execute_bloom": _executeBloom++; break;
-            case "skill_e_vortex": _skillEVortex++; break;
-            case "eng_sword_orbit": _engSword++; break;
-            case "eng_thunder_arc": _engThunder++; break;
-            case "eng_fire_sea": _engFire++; break;
-            case "eng_frost_shatter": _engFrost++; break;
-            case "eng_cleave_wave": _engCleave++; break;
-            case "ks_thunder_swords":
-                _ksThunderSwords = true;
-                _engSword = Math.Max(1, _engSword);
-                _engThunder = Math.Max(1, _engThunder);
-                break;
-            case "ks_steam_lotus":
-                _ksSteamLotus = true;
-                EnemyActor.FreezeDurationMult = 0.5f;
-                _engFrost = Math.Max(1, _engFrost);
-                _engFire = Math.Max(1, _engFire);
-                break;
-            case "ks_deadly_graze":
-                _ksDeadlyGraze = true;
-                _grazeRiposte = Math.Max(1, _grazeRiposte);
-                // Trade-off: Max HP -25%!
-                _player.MaxHp = MathF.Round(_player.MaxHp * 0.75f);
-                _player.Hp = MathF.Min(_player.Hp, _player.MaxHp);
-                break;
-            case "ks_sky_breaker":
-                _ksSkyBreaker = true;
-                _executeBloom = Math.Max(1, _executeBloom);
-                break;
-            case "ks_absolute_zero":
-                _ksAbsoluteZero = true;
-                _engFrost = Math.Max(1, _engFrost);
-                _engThunder = Math.Max(1, _engThunder);
-                break;
-        }
-
-        // Gratifying shockwave & instant RMB reset so player feels new build mutation immediately!
-        _player.InvulnTimer = MathF.Max(_player.InvulnTimer, 0.85f);
-        _rmbCd = 0f;
-        SpawnRing(_player.GlobalPosition, 20f, 260f, 0.36f, opt.Accent);
-        HitCircle(_player.GlobalPosition, 240f, 45f + _level * 6f, opt.Accent, 380f, false, poiseDmg: 3f);
-        CancelBulletsInCircle(_player.GlobalPosition, 260f);
-        Flash(opt.Accent, wasFusion ? 0.30f : 0.18f);
-        AddJuice(0.03f, 9f);
-        PlaySfx(wasFusion ? "ult" : "levelup");
-        ShowBanner(opt.Id == "style_ascend" ? $"{Spec.ShortName} · 第 {_styleTier} 阶" : $"习得 · {opt.Title}", opt.Accent, 1.8f);
-    }
-
     public override void _Input(InputEvent e)
     {
         if (e is not InputEventKey k || !k.Pressed || k.Echo) return;
         var key = k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode;
+
+        if (key == Key.F11 || (key is Key.Enter or Key.KpEnter && k.AltPressed))
+        {
+            ToggleFullscreen();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         if (_modal.Visible)
         {
@@ -492,15 +457,47 @@ public partial class ArenaGame : Node2D
                     return;
                 }
                 if (key == Key.G) ToggleCodex();
+                else if (_paused && key == Key.B) OpenPauseManual();
                 else if (key == Key.R || (_finished && key == Key.Enter)) PlayAgain();
                 else if (key == Key.C) BeginNewRunPrompt();
                 else if (_paused && key == Key.Escape) ResumeFromPause();
                 else if (_paused && key == Key.X) RequestQuit();
                 return;
             }
-            if (key == Key.Escape && _runActive && (_choosingUpgrade || _choosingFusion))
+            if (_choicePhase == ChoicePhase.PauseManual)
+            {
+                if (key == Key.Escape)
+                {
+                    if (_editSourceSlot != null || _editFromBag)
+                    {
+                        _editSourceSlot = null;
+                        _editFromBag = false;
+                        RefreshPauseManualView();
+                    }
+                    else ClosePauseManual();
+                    return;
+                }
+                if (key is Key.Space or Key.B) { HandlePauseManualBagToggle(); return; }
+                int slotKey = key switch
+                {
+                    Key.Key1 => 0, Key.Key2 => 1, Key.Key3 => 2, Key.Key4 => 3, Key.Key5 => 4, _ => -1
+                };
+                if (slotKey >= 0) HandlePauseManualPick(slotKey);
+                return;
+            }
+            if (key == Key.Escape && _runActive && IsChoosingBuild)
             {
                 TogglePause();
+                return;
+            }
+            if (_choicePhase == ChoicePhase.PickUpgrade && key == Key.Tab)
+            {
+                ToggleManualSlotPickMode();
+                return;
+            }
+            if (_choicePhase == ChoicePhase.PickSlot && key is Key.Enter or Key.Space && _pendingJueId != null)
+            {
+                OnModalOptionPicked((int)_manual.RecommendSlot(_pendingJueId));
                 return;
             }
             if (_choosingStart && _record.TierUnlocked > 0 && key is Key.Left or Key.Right or Key.A or Key.D)
@@ -533,7 +530,7 @@ public partial class ArenaGame : Node2D
     {
         if (_filmPilot != '\0') { StepFilm((float)delta); return; }
         float dt = MathF.Min(0.033f, (float)delta);
-        if (!_runActive || _choosingStart || _choosingUpgrade || _choosingFusion || _finished || _paused)
+        if (!_runActive || _choosingStart || IsChoosingBuild || _finished || _paused)
         {
             SyncHud();
             return;
@@ -613,8 +610,11 @@ public partial class ArenaGame : Node2D
             foreach (int id in expired) _grazedThreats.Remove(id);
         }
 
+        bool wasDashing = _player.DashTimer > 0f;
         if (dashPressed && _dashCd <= 0f) DoDash(move);
         _player.StepHero(dt, move, aim, MoveSpeedBonus);
+        if (wasDashing && _player.DashTimer <= 0f)
+            EmitSlotEvent(new SlotEventContext(ActionSlot.Dash, SlotEventKind.End, _player.GlobalPosition, _player.GlobalPosition, _player.DashDir, 150f * SizeMult, IsGraze: false));
         _player.SetStyleTint(Spec.Primary, _intent >= 100f);
 
         if (qPressed && _intent >= 100f && _qCd <= 0f) DoUltimate();
@@ -657,15 +657,18 @@ public partial class ArenaGame : Node2D
         _player.TriggerActionAnim(HeroActionKind.Primary, step, dir, isFinisher ? Spec.Glow : Spec.Primary, animDur);
 
         // Distinct slash arc shape per combo step!
-        float stepScale = isFinisher ? (1.28f + _finisherBurst * 0.16f) : step == 1 ? 1.06f : 0.92f;
-        float stepDmgMul = isFinisher ? (1.42f + _finisherBurst * 0.45f) : step == 1 ? 1.08f : 0.92f;
+        int styleTier = _manual.BaseFormRank;
+        int finisherRank = _manual.SlotRank(ActionSlot.Primary, "finisher_burst");
+        float stepScale = isFinisher ? (1.28f + finisherRank * 0.16f) : step == 1 ? 1.06f : 0.92f;
+        float stepDmgMul = isFinisher ? (1.42f + finisherRank * 0.45f) : step == 1 ? 1.08f : 0.92f;
         float poiseDmg = isFinisher ? 2.6f : (_style == SwordStyle.Cleaver ? 2.2f : 1.0f);
         float aspectX = isFinisher ? 1.32f : step == 1 ? 1.12f : 0.88f;
         float spinRate = isFinisher ? 3.8f : step == 1 ? 2.6f : 2.0f;
 
         // Every primary slash can cancel incoming enemy bullets cleanly!
-        float slashR = (118f + _styleTier * 16f) * SizeMult * stepScale;
+        float slashR = (118f + styleTier * 16f) * SizeMult * stepScale;
         CancelBulletsInArc(_player.GlobalPosition, dir, slashR + 20f, isFinisher ? 1.35f : 1.05f, sendBack: isFinisher);
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Primary, SlotEventKind.Cast, _player.GlobalPosition, _player.GlobalPosition + dir * 70f, dir, slashR, IsFinisher: isFinisher));
 
         // Core Style Attack
         _swingHits = 0;
@@ -673,12 +676,12 @@ public partial class ArenaGame : Node2D
         {
             case SwordStyle.Torrent:
             {
-                int baseCount = _styleTier switch { 1 => 3, 2 => 7, 3 => 13, _ => 22 };
-                int count = isFinisher ? baseCount + 4 + _styleTier * 2 : baseCount;
-                if (_ksThunderSwords && !isFinisher) count = Math.Max(2, count / 2); // Keystone trade-off!
-                LaunchSwordVolley(dir, Math.Min(34, count), (340f + _styleTier * 55f) * (isFinisher ? 1.25f : 1f), (24f + _level * 3f) * stepDmgMul, isFinisher ? Spec.Glow : Spec.Primary);
+                int baseCount = styleTier switch { 1 => 3, 2 => 7, 3 => 13, _ => 22 };
+                int count = isFinisher ? baseCount + 4 + styleTier * 2 : baseCount;
+                if (_manual.HasKeystone("ks_thunder_swords") && !isFinisher) count = Math.Max(2, count / 2); // Keystone trade-off!
+                LaunchSwordVolley(dir, Math.Min(34, count), (340f + styleTier * 55f) * (isFinisher ? 1.25f : 1f), (24f + _level * 3f) * stepDmgMul, isFinisher ? Spec.Glow : Spec.Primary);
                 SpawnSlash(_player.GlobalPosition + dir * 24f, dir.Angle(), slashR * 0.88f, isFinisher ? 0.20f : 0.14f, isFinisher ? Spec.Glow : Spec.Primary, _swingSign, aspectX: aspectX, spinRate: spinRate);
-                HitArc(_player.GlobalPosition, dir, slashR * 0.92f, isFinisher ? 1.25f : 1.0f, (22f + _level * 2.5f) * stepDmgMul, Spec.Primary, isFinisher ? 210f : 130f, true, poiseDmg: poiseDmg);
+                HitArc(_player.GlobalPosition, dir, slashR * 0.92f, isFinisher ? 1.25f : 1.0f, (22f + _level * 2.5f) * stepDmgMul, Spec.Primary, isFinisher ? 210f : 130f, ActionSlot.Primary, poiseDmg: poiseDmg);
                 _lmbCd = (isFinisher ? 0.34f : 0.25f) / AttackSpeedMult;
                 PlaySfx(isFinisher ? "slash_heavy" : "flying");
                 break;
@@ -686,13 +689,13 @@ public partial class ArenaGame : Node2D
             case SwordStyle.Thunder:
             {
                 SpawnSlash(_player.GlobalPosition + dir * 24f, dir.Angle(), slashR, isFinisher ? 0.22f : 0.16f, isFinisher ? Spec.Glow : Spec.Primary, _swingSign, aspectX: aspectX, spinRate: spinRate);
-                HitArc(_player.GlobalPosition, dir, slashR, isFinisher ? 1.30f : 1.12f, (30f + _level * 3.5f) * stepDmgMul, Spec.Primary, isFinisher ? 220f : 150f, true, poiseDmg: poiseDmg, onHit: e => e.ThunderTimer = 6f);
+                HitArc(_player.GlobalPosition, dir, slashR, isFinisher ? 1.30f : 1.12f, (30f + _level * 3.5f) * stepDmgMul, Spec.Primary, isFinisher ? 220f : 150f, ActionSlot.Primary, poiseDmg: poiseDmg, onHit: e => e.ThunderTimer = 6f);
                 var seed = FindNearestEnemyInCone(_player.GlobalPosition, dir, 450f, 0.68f) ?? FindNearestEnemy(_player.GlobalPosition + dir * 150f, 240f);
                 if (seed != null)
                 {
-                    int jumps = (_styleTier switch { 1 => 2, 2 => 5, 3 => 10, _ => 16 }) + (isFinisher ? 4 : 0) + _engThunder * 3;
+                    int jumps = (styleTier switch { 1 => 2, 2 => 5, 3 => 10, _ => 16 }) + (isFinisher ? 4 : 0) + _manual.EffectiveRank("eng_thunder_arc") * 3;
                     SpawnBolt(_player.GlobalPosition + new Vector2(0, -18), seed.GlobalPosition + new Vector2(0, -14), isFinisher ? 5.2f : 3.6f, 0.20f, Spec.Glow);
-                    TriggerChainLightning(seed, jumps, (26f + _level * 3.5f + _styleTier * 5f) * stepDmgMul, 265f);
+                    TriggerChainLightning(seed, jumps, (26f + _level * 3.5f + styleTier * 5f) * stepDmgMul, 265f);
                 }
                 _lmbCd = (isFinisher ? 0.34f : 0.26f) / AttackSpeedMult;
                 PlaySfx("thunder");
@@ -701,12 +704,12 @@ public partial class ArenaGame : Node2D
             case SwordStyle.Inferno:
             {
                 SpawnSlash(_player.GlobalPosition + dir * 24f, dir.Angle(), slashR, isFinisher ? 0.23f : 0.17f, isFinisher ? Spec.Glow : Spec.Primary, _swingSign, aspectX: aspectX, spinRate: spinRate);
-                HitArc(_player.GlobalPosition, dir, slashR, isFinisher ? 1.32f : 1.15f, (28f + _level * 3.5f) * stepDmgMul, Spec.Primary, isFinisher ? 210f : 145f, true, poiseDmg: poiseDmg, onHit: e => e.BurnTimer = 5f);
-                int pools = isFinisher ? 2 : (_styleTier >= 3 ? 2 : 1);
+                HitArc(_player.GlobalPosition, dir, slashR, isFinisher ? 1.32f : 1.15f, (28f + _level * 3.5f) * stepDmgMul, Spec.Primary, isFinisher ? 210f : 145f, ActionSlot.Primary, poiseDmg: poiseDmg, onHit: e => e.BurnTimer = 5f);
+                int pools = isFinisher ? 2 : (styleTier >= 3 ? 2 : 1);
                 for (int i = 0; i < pools; i++)
                 {
                     Vector2 p = _player.GlobalPosition + dir.Rotated((i == 0 ? 0f : 0.26f) * _swingSign) * (105f + i * 85f);
-                    SpawnFirePool(p, (58f + _styleTier * 14f) * SizeMult, 4.8f, (16f + _level * 2.5f + _styleTier * 5f) * (isFinisher ? 1.25f : 1f), pulls: isFinisher);
+                    SpawnFirePool(p, (58f + styleTier * 14f) * SizeMult, 4.8f, (16f + _level * 2.5f + styleTier * 5f) * (isFinisher ? 1.25f : 1f), pulls: isFinisher);
                 }
                 _lmbCd = (isFinisher ? 0.36f : 0.29f) / AttackSpeedMult;
                 PlaySfx(isFinisher ? "slash_heavy" : "slash");
@@ -715,11 +718,11 @@ public partial class ArenaGame : Node2D
             case SwordStyle.Frost:
             {
                 SpawnSlash(_player.GlobalPosition + dir * 24f, dir.Angle(), slashR, isFinisher ? 0.22f : 0.17f, isFinisher ? Spec.Glow : Spec.Primary, _swingSign, aspectX: aspectX, spinRate: spinRate);
-                float frostAdd = (isFinisher ? 0.85f : 0.50f) + _styleTier * 0.12f;
-                HitArc(_player.GlobalPosition, dir, slashR, isFinisher ? 1.32f : 1.15f, (27f + _level * 3f) * stepDmgMul, Spec.Primary, isFinisher ? 190f : 120f, true, poiseDmg: poiseDmg, onHit: e =>
+                float frostAdd = (isFinisher ? 0.85f : 0.50f) + styleTier * 0.12f;
+                HitArc(_player.GlobalPosition, dir, slashR, isFinisher ? 1.32f : 1.15f, (27f + _level * 3f) * stepDmgMul, Spec.Primary, isFinisher ? 190f : 120f, ActionSlot.Primary, poiseDmg: poiseDmg, onHit: e =>
                 {
                     if (e.FreezeTimer > 0f) QueueShatter(e);
-                    else if (e.ApplyFrost(frostAdd) && _styleTier >= 3) QueueShatter(e);
+                    else if (e.ApplyFrost(frostAdd) && styleTier >= 3) QueueShatter(e);
                 });
                 FlushShatters();
                 _lmbCd = (isFinisher ? 0.35f : 0.27f) / AttackSpeedMult;
@@ -730,11 +733,11 @@ public partial class ArenaGame : Node2D
             {
                 float r = slashR * 1.18f;
                 SpawnSlash(_player.GlobalPosition + dir * 26f, dir.Angle(), r, isFinisher ? 0.26f : 0.20f, isFinisher ? Spec.Glow : Spec.Primary, _swingSign, aspectX: aspectX * 1.1f, spinRate: spinRate);
-                HitArc(_player.GlobalPosition, dir, r, isFinisher ? 1.55f : 1.32f, (42f + _level * 4.5f + _styleTier * 8f) * stepDmgMul, isFinisher ? Spec.Glow : Spec.Primary, isFinisher ? 340f : 230f, true, poiseDmg: 3.2f);
-                if (isFinisher || _styleTier >= 2)
+                HitArc(_player.GlobalPosition, dir, r, isFinisher ? 1.55f : 1.32f, (42f + _level * 4.5f + styleTier * 8f) * stepDmgMul, isFinisher ? Spec.Glow : Spec.Primary, isFinisher ? 340f : 230f, ActionSlot.Primary, poiseDmg: 3.2f);
+                if (isFinisher || styleTier >= 2)
                 {
                     SpawnSlash(_player.GlobalPosition + dir * 32f, dir.Angle(), r * 0.92f, 0.44f, Spec.Glow, _swingSign, dir * 560f, aspectX: 1.4f);
-                    HitArc(_player.GlobalPosition + dir * 130f, dir, r * 0.85f, 0.95f, (36f + _level * 4f) * stepDmgMul, Spec.Glow, 280f, false, poiseDmg: 3.0f);
+                    HitArc(_player.GlobalPosition + dir * 130f, dir, r * 0.85f, 0.95f, (36f + _level * 4f) * stepDmgMul, Spec.Glow, 280f, null, poiseDmg: 3.0f);
                 }
                 AddJuice(isFinisher ? 0.030f : 0.014f, isFinisher ? 7.5f : 3.6f);
                 _lmbCd = (isFinisher ? 0.40f : 0.32f) / AttackSpeedMult;
@@ -745,7 +748,7 @@ public partial class ArenaGame : Node2D
 
         OnSwingLanded(dir);
 
-        // Unified Combo Step 3 ([收招]) Hook for ALL 5 styles + Build Engines (exempt from _procChainThrottle!)
+        // Unified Combo Step 3 ([收招]) Hook for ALL 5 styles + Primary Slot Sword Order pipeline!
         if (isFinisher)
             OnComboFinisher(dir, slashR);
     }
@@ -756,57 +759,16 @@ public partial class ArenaGame : Node2D
         SpawnSlash(_player.GlobalPosition + dir * 28f, dir.Angle() + 0.14f, baseR * 1.12f, 0.24f, Spec.Glow, -_swingSign, aspectX: 1.35f, spinRate: 4.2f);
         AddJuice(0.022f, 3.5f);
         FinisherInsights(dir, baseR);
-
-        if (_finisherBurst > 0)
-        {
-            float ringR = (165f + _finisherBurst * 30f) * SizeMult;
-            OnBuildProc("finisher_burst", _player.GlobalPosition + dir * 48f, "fx_finisher", ringR, "破空三段", new Color(.92f, .78f, .44f), isMajor: true, angle: dir.Angle());
-            HitCircle(_player.GlobalPosition + dir * 48f, ringR, 42f + _level * 4f + _finisherBurst * 22f, new Color(1f, .92f, .52f), 280f, true, poiseDmg: 3.5f);
-        }
-        if (_engSword > 0)
-        {
-            LaunchSwordVolley(dir, 4 + _engSword * 3, 440f, 28f + _level * 3f, new Color(.55f, .86f, .84f));
-            OnBuildProc("eng_sword_orbit", _player.GlobalPosition + dir * 32f, "fx_sword_bloom", 120f * SizeMult, "青玉伴剑", new Color(.55f, .86f, .84f), isMajor: false, angle: dir.Angle());
-        }
-        if (_engThunder > 0)
-        {
-            var t = FindNearestEnemyInCone(_player.GlobalPosition, dir, 480f, 0.55f) ?? FindNearestEnemy(_player.GlobalPosition, 360f);
-            if (t != null)
-            {
-                TriggerChainLightning(t, 4 + _engThunder * 3, 30f + _level * 3.5f, 260f);
-                OnBuildProc("eng_thunder_arc", t.GlobalPosition, "fx_thunder_pillar", 110f * SizeMult, "紫霄导印", new Color(.65f, .52f, .92f), isMajor: false);
-            }
-        }
-        if (_engFire > 0)
-        {
-            Vector2 fp = _player.GlobalPosition + dir * 135f;
-            SpawnFirePool(fp, (92f + _engFire * 16f) * SizeMult, 4.8f, 22f + _level * 3f + _engFire * 8f, pulls: true);
-            OnBuildProc("eng_fire_sea", fp, "fx_fire_burst", 105f * SizeMult, "燎原业火", new Color(.86f, .44f, .18f), isMajor: false);
-        }
-        if (_engFrost > 0)
-        {
-            float fr = (145f + _engFrost * 22f) * SizeMult;
-            OnBuildProc("eng_frost_shatter", _player.GlobalPosition + dir * 70f, "fx_frost_burst", fr, "玄冰寒刃", new Color(.45f, .75f, .88f), isMajor: false);
-            HitCircle(_player.GlobalPosition + dir * 70f, fr, 34f + _level * 3.5f, new Color(.78f, .97f, 1f), 140f, false, poiseDmg: 2.5f, onHit: e =>
-            {
-                if (e.FreezeTimer > 0f) QueueShatter(e);
-                else e.ApplyFrost(0.85f + _engFrost * 0.25f);
-            });
-            FlushShatters();
-        }
-        if (_engCleave > 0)
-        {
-            SpawnSlash(_player.GlobalPosition + dir * 32f, dir.Angle(), 165f * SizeMult, 0.44f, new Color(.88f, .76f, .42f), 1, dir * 600f, aspectX: 1.45f);
-            OnBuildProc("eng_cleave_wave", _player.GlobalPosition + dir * 90f, "fx_cleave_slam", 145f * SizeMult, "巨刃开山", new Color(.83f, .69f, .40f), isMajor: false, angle: dir.Angle());
-            HitArc(_player.GlobalPosition + dir * 130f, dir, 165f * SizeMult, 1.0f, 46f + _level * 4.5f + _engCleave * 18f, new Color(1f, .90f, .48f), 320f, false, poiseDmg: 3.6f);
-        }
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Primary, SlotEventKind.End, _player.GlobalPosition, _player.GlobalPosition + dir * 48f, dir, baseR, IsFinisher: true));
     }
 
     private void DoRightClick()
     {
-        float cdScale = MathF.Pow(0.78f, _detonateChain) * (_ksAbsoluteZero ? 1.25f : 1f);
+        int styleTier = _manual.BaseFormRank;
+        float cdScale = SlotCooldownMult(ActionSlot.Response) * (_manual.HasKeystone("ks_absolute_zero") ? 1.25f : 1f);
         _player.TriggerActionAnim(HeroActionKind.RightClick, 2, _player.AimDir, Spec.Glow, 0.30f);
         CancelBulletsInCircle(_player.GlobalPosition, 190f * SizeMult);
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Response, SlotEventKind.Cast, _player.GlobalPosition, _player.GlobalPosition + _player.AimDir * 140f, _player.AimDir, 210f * SizeMult));
 
         int consumed = 0;
         switch (_style)
@@ -815,10 +777,10 @@ public partial class ArenaGame : Node2D
             {
                 foreach (var s in _swords)
                     if (s.Active && !s.Recalled) { s.RecallNow(); consumed++; }
-                int add = 8 + _styleTier * 4 + _engSword * 3;
+                int add = 8 + styleTier * 4 + _manual.EffectiveRank("eng_sword_orbit") * 3;
                 LaunchSwordVolley(_player.AimDir, Math.Min(28, add), 520f, 36f + _level * 4f, Spec.Glow);
                 SpawnRing(_player.GlobalPosition, 20f, 230f * SizeMult, 0.34f, Spec.Glow);
-                HitCircle(_player.GlobalPosition, 230f * SizeMult, (68f + _level * 6f) * (1f + consumed * 0.04f), Spec.Glow, 340f, true, poiseDmg: 3.0f);
+                HitCircle(_player.GlobalPosition, 230f * SizeMult, (68f + _level * 6f) * (1f + consumed * 0.04f), Spec.Glow, 340f, true, poiseDmg: 3.0f, procSlot: ActionSlot.Response);
                 AddJuice(0.036f, 10f);
                 _rmbCd = 2.4f * cdScale;
                 PlaySfx("return");
@@ -830,7 +792,7 @@ public partial class ArenaGame : Node2D
                 {
                     if (e.Active && e.ThunderTimer > 0f && consumed < 12)
                     {
-                        StrikeSkyLightning(e.GlobalPosition, 100f * SizeMult, 76f + _level * 7f + _styleTier * 14f);
+                        StrikeSkyLightning(e.GlobalPosition, 100f * SizeMult, 76f + _level * 7f + styleTier * 14f);
                         e.ThunderTimer = 0f;
                         consumed++;
                     }
@@ -846,7 +808,7 @@ public partial class ArenaGame : Node2D
                 break;
             }
             case SwordStyle.Inferno:
-                consumed = DetonateAllFires(1.25f + _styleTier * 0.25f + _detonateChain * 0.22f);
+                consumed = DetonateAllFires(1.25f + styleTier * 0.25f + _manual.SlotRank(ActionSlot.Response, "detonate_chain") * 0.22f);
                 _rmbCd = 2.5f * cdScale;
                 break;
             case SwordStyle.Frost:
@@ -873,13 +835,13 @@ public partial class ArenaGame : Node2D
             }
             case SwordStyle.Cleaver:
             {
-                int waves = _styleTier >= 3 ? 3 : 1;
+                int waves = styleTier >= 3 ? 3 : 1;
                 for (int i = 0; i < waves; i++)
                 {
                     float a = (i - (waves - 1) * .5f) * 0.22f;
                     Vector2 d = _player.AimDir.Rotated(a);
                     SpawnSlash(_player.GlobalPosition + d * 36f, d.Angle(), 215f * SizeMult, 0.56f, Spec.Glow, i % 2 == 0 ? 1 : -1, d * 680f, aspectX: 1.45f);
-                    HitArc(_player.GlobalPosition + d * 170f, d, 215f * SizeMult, 1.05f, 108f + _level * 9f + _styleTier * 18f, Spec.Glow, 440f, false, poiseDmg: 4.5f);
+                    HitArc(_player.GlobalPosition + d * 170f, d, 215f * SizeMult, 1.05f, 108f + _level * 9f + styleTier * 18f, Spec.Glow, 440f, ActionSlot.Response, poiseDmg: 4.5f);
                 }
                 consumed = waves;
                 AddJuice(0.048f, 13f);
@@ -891,54 +853,43 @@ public partial class ArenaGame : Node2D
         }
 
         TryCollapse();
-        // Cross-engine RMB detonation bonuses!
-        if (_engFire > 0 && _style != SwordStyle.Inferno)
-            consumed += DetonateAllFires(1.0f + _engFire * 0.25f);
-        if (_engSword > 0 && _style != SwordStyle.Torrent)
-        {
-            foreach (var s in _swords)
-                if (s.Active && !s.Recalled) { s.RecallNow(); consumed++; }
-        }
-        if (_detonateChain > 0 && consumed > 0)
-        {
-            _intent = MathF.Min(100f, _intent + MathF.Min(6f, consumed) * _detonateChain);
-            OnBuildProc("detonate_chain", _player.GlobalPosition, "fx_detonate", 210f * SizeMult, $"归墟×{consumed}", new Color(.92f, .54f, .24f), isMajor: true);
-            HitCircle(_player.GlobalPosition, 205f * SizeMult, (36f + consumed * 14f) * _detonateChain, new Color(1f, .82f, .44f), 260f, true, poiseDmg: 3.0f);
-        }
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Response, SlotEventKind.End, _player.GlobalPosition, _player.GlobalPosition + _player.AimDir * 140f, _player.AimDir, 210f * SizeMult, ConsumedCount: consumed));
     }
 
     private void DoDash(Vector2 move)
     {
         Vector2 d = move.LengthSquared() > .01f ? move.Normalized() : _player.AimDir;
         _player.StartDash(d);
-        _dashCd = 0.72f;
+        _dashCd = 0.72f * SlotCooldownMult(ActionSlot.Dash);
         // Preserve combo step for 0.65s across Dash -> enables "Dash-in into Step 3 Finisher"!
         if (_comboStep > 0) _comboDecay = MathF.Max(_comboDecay, 0.65f);
         PlaySfx("dash");
 
-        if (_engSword > 0 || _style == SwordStyle.Torrent)
-            LaunchSwordVolley(-d, 3 + _engSword * 2, 340f, 24f + _level * 2.5f, Spec.Primary);
-        if (_style == SwordStyle.Inferno || _engFire > 0)
+        if (_style == SwordStyle.Torrent)
+            LaunchSwordVolley(-d, 3, 340f, 24f + _level * 2.5f, Spec.Primary);
+        if (_style == SwordStyle.Inferno)
             SpawnFirePool(_player.GlobalPosition, 80f * SizeMult, 4.2f, 20f + _level * 2.5f);
-        if (_style == SwordStyle.Frost || _engFrost > 0)
+        if (_style == SwordStyle.Frost)
         {
             SpawnRing(_player.GlobalPosition, 16f, 130f * SizeMult, 0.26f, new Color(.56f, .92f, 1f));
-            HitCircle(_player.GlobalPosition, 130f * SizeMult, 32f + _level * 3f, new Color(.78f, .97f, 1f), 110f, false, onHit: e => e.ApplyFrost(0.85f));
+            HitCircle(_player.GlobalPosition, 130f * SizeMult, 32f + _level * 3f, new Color(.78f, .97f, 1f), 110f, false, onHit: e => e.ApplyFrost(0.85f), procSlot: ActionSlot.Dash);
         }
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Dash, SlotEventKind.Cast, _player.GlobalPosition, _player.GlobalPosition + d * 120f, d, 130f * SizeMult));
     }
 
     private void DoSkillE()
     {
-        float cdMul = MathF.Pow(0.75f, _skillEVortex);
-        _eCd = 5.0f * cdMul;
+        int styleTier = _manual.BaseFormRank;
+        _eCd = 5.0f * SlotCooldownMult(ActionSlot.SkillE);
         _player.TriggerActionAnim(HeroActionKind.SkillE, 2, _player.AimDir, Spec.Glow, 0.30f);
 
         Vector2 impactPos = _player.GlobalPosition + _player.AimDir * 165f;
+        EmitSlotEvent(new SlotEventContext(ActionSlot.SkillE, SlotEventKind.Cast, _player.GlobalPosition, impactPos, _player.AimDir, 220f * SizeMult));
         switch (_style)
         {
             case SwordStyle.Torrent:
-                LaunchSwordVolley(_player.AimDir, 12 + _styleTier * 5, 560f, 78f + _level * 8f, Spec.Glow);
-                HitArc(_player.GlobalPosition, _player.AimDir, 260f, 0.9f, 60f + _level * 6f, Spec.Glow, 200f, false, poiseDmg: 5f);
+                LaunchSwordVolley(_player.AimDir, 12 + styleTier * 5, 560f, 78f + _level * 8f, Spec.Glow);
+                HitArc(_player.GlobalPosition, _player.AimDir, 260f, 0.9f, 60f + _level * 6f, Spec.Glow, 200f, ActionSlot.SkillE, poiseDmg: 5f);
                 PlaySfx("flying");
                 break;
             case SwordStyle.Thunder:
@@ -948,20 +899,20 @@ public partial class ArenaGame : Node2D
                 {
                     e.ThunderTimer = 7f;
                     SpawnBolt(_player.GlobalPosition, e.GlobalPosition, 3.2f, 0.22f, Spec.Glow);
-                });
+                }, procSlot: ActionSlot.SkillE);
                 AddJuice(0.032f, 8.5f);
                 PlaySfx("thunder");
                 break;
             case SwordStyle.Inferno:
                 SpawnFirePool(impactPos, 165f * SizeMult, 4.5f, 50f + _level * 5f, pulls: true);
-                HitCircle(impactPos, 180f * SizeMult, 70f + _level * 7f, Spec.Glow, 0f, true, poiseDmg: 5f);
+                HitCircle(impactPos, 180f * SizeMult, 70f + _level * 7f, Spec.Glow, 0f, true, poiseDmg: 5f, procSlot: ActionSlot.SkillE);
                 SpawnRing(impactPos, 190f, 20f, 0.40f, Spec.Glow);
                 PlaySfx("garden");
                 break;
             case SwordStyle.Frost:
                 impactPos = _player.GlobalPosition;
                 SpawnRing(impactPos, 20f, 320f * SizeMult, 0.36f, Spec.Primary);
-                HitCircle(impactPos, 320f * SizeMult, 80f + _level * 8f, Spec.Glow, 80f, true, poiseDmg: 5f, onHit: e => e.ApplyFrost(1.5f));
+                HitCircle(impactPos, 320f * SizeMult, 80f + _level * 8f, Spec.Glow, 80f, true, poiseDmg: 5f, onHit: e => e.ApplyFrost(1.5f), procSlot: ActionSlot.SkillE);
                 AddJuice(0.032f, 8f);
                 PlaySfx("array");
                 break;
@@ -971,7 +922,7 @@ public partial class ArenaGame : Node2D
                 _player.InvulnTimer = MathF.Max(_player.InvulnTimer, 0.45f);
                 impactPos = _player.GlobalPosition;
                 SpawnRing(impactPos, 20f, 265f * SizeMult, 0.34f, Spec.Primary);
-                HitCircle(impactPos, 265f * SizeMult, 170f + _level * 15f, Spec.Glow, 440f, true, poiseDmg: 5f);
+                HitCircle(impactPos, 265f * SizeMult, 170f + _level * 15f, Spec.Glow, 440f, true, poiseDmg: 5f, procSlot: ActionSlot.SkillE);
                 AddJuice(0.042f, 11f);
                 PlaySfx("heavy");
                 break;
@@ -980,26 +931,7 @@ public partial class ArenaGame : Node2D
         foreach (var e in _enemies)
             if (e.Active && !e.IsMinion && e.GlobalPosition.DistanceTo(impactPos) <= 340f) e.ExposedTimer = EnemyActor.ExposureDuration;
 
-        // [E技异变] Vortex pulls nearby enemies cleanly & applies active style mark!
-        if (_skillEVortex > 0)
-        {
-            float vr = (210f + _skillEVortex * 35f) * SizeMult;
-            OnBuildProc("skill_e_vortex", impactPos, "fx_vortex", vr, "聚煞剑涡", new Color(.55f, .86f, .84f), isMajor: true);
-            _vortexPos = impactPos;
-            _vortexTimer = 2.2f;
-            foreach (var e in _enemies)
-            {
-                if (!e.Active || !e.IsMinion) continue;
-                if (e.GlobalPosition.DistanceTo(impactPos) <= vr)
-                {
-                    e.GlobalPosition = e.GlobalPosition.Lerp(impactPos, 0.55f);
-                    if (_style == SwordStyle.Thunder || _engThunder > 0) e.ThunderTimer = 7f;
-                    if (_style == SwordStyle.Inferno || _engFire > 0) e.BurnTimer = 5f;
-                    if (_style == SwordStyle.Frost || _engFrost > 0) e.ApplyFrost(0.95f);
-                }
-            }
-            if (_engFire > 0) SpawnFirePool(impactPos, 120f * SizeMult, 4.5f, 28f + _level * 3f, pulls: true);
-        }
+        EmitSlotEvent(new SlotEventContext(ActionSlot.SkillE, SlotEventKind.End, _player.GlobalPosition, impactPos, _player.AimDir, 220f * SizeMult));
     }
 
     private void DoUltimate()
@@ -1013,13 +945,14 @@ public partial class ArenaGame : Node2D
         AddJuice(0.055f, 15f);
         PlaySfx("ult");
         ShowBanner(Spec.QName, Spec.Glow, 1.5f);
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Ultimate, SlotEventKind.Cast, _player.GlobalPosition, _player.GlobalPosition + _player.AimDir * 180f, _player.AimDir, 440f * SizeMult));
 
         switch (_style)
         {
             case SwordStyle.Torrent:
                 LaunchSwordVolley(_player.AimDir, 36, 620f, 75f + _level * 8f, new Color(1f, .92f, .52f));
                 SpawnRing(_player.GlobalPosition, 30f, 440f, 0.48f, Spec.Glow);
-                HitCircle(_player.GlobalPosition, 440f, 130f + _level * 12f, Spec.Glow, 400f, true, poiseDmg: 5f);
+                HitCircle(_player.GlobalPosition, 440f, 130f + _level * 12f, Spec.Glow, 400f, true, poiseDmg: 5f, procSlot: ActionSlot.Ultimate);
                 break;
             case SwordStyle.Thunder:
                 _thunderUltTimer = 2.6f;
@@ -1043,6 +976,7 @@ public partial class ArenaGame : Node2D
                 _cleaverUltTimer = 0.01f;
                 break;
         }
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Ultimate, SlotEventKind.End, _player.GlobalPosition, _player.GlobalPosition, _player.AimDir, 440f * SizeMult));
     }
 
     private void UpdateUltTimers(float dt)
@@ -1254,21 +1188,13 @@ public partial class ArenaGame : Node2D
         AddJuice(0.025f, 4.5f);
         PlaySfx("chime");
 
-        if (_grazeRiposte > 0)
-        {
-            _rmbCd *= MathF.Max(0.15f, 1f - 0.40f * _grazeRiposte);
-            _dashCd *= MathF.Max(0.25f, 1f - 0.35f * _grazeRiposte);
-            Vector2 toThreat = (threatPos - _player.GlobalPosition).LengthSquared() > 4f
-                ? (threatPos - _player.GlobalPosition).Normalized()
-                : _player.AimDir;
-            LaunchSwordVolley(toThreat, 3 + _grazeRiposte * 2, 460f, 36f + _level * 4f, new Color(.55f, .86f, .84f));
-            var near = FindNearestEnemy(threatPos, 420f);
-            if (near != null) StrikeSkyLightning(near.GlobalPosition, 92f * SizeMult, 54f + _level * 5f);
-            OnBuildProc("graze_riposte", _player.GlobalPosition, "fx_graze", 118f, "瞬影擦弹", new Color(.55f, .92f, .88f), isMajor: true);
-        }
+        Vector2 toThreat = (threatPos - _player.GlobalPosition).LengthSquared() > 4f
+            ? (threatPos - _player.GlobalPosition).Normalized()
+            : _player.AimDir;
+        EmitSlotEvent(new SlotEventContext(ActionSlot.Dash, SlotEventKind.End, _player.GlobalPosition, threatPos, toThreat, 140f * SizeMult, IsGraze: true));
 
         GrazeInsights();
-        if (_ksDeadlyGraze)
+        if (_manual.HasKeystone("ks_deadly_graze"))
         {
             _rmbCd = 0f;
             LaunchSwordVolley(_player.AimDir, 6, 520f, 46f + _level * 5f, new Color(.55f, .86f, .84f));
@@ -1314,9 +1240,9 @@ public partial class ArenaGame : Node2D
         foreach (var s in _swords) if (!s.Active) { pick = s; break; }
         pick ??= _swords[_rng.Next(_swords.Count)];
         pick.Launch(start, dir, speed, dist, power, scale, tint, recalled);
-        pick.ThunderInfused = _ksThunderSwords;
-        pick.FrostInfused = _engFrost > 0;
-        pick.FireInfused = _engFire > 0;
+        pick.ThunderInfused = _manual.HasKeystone("ks_thunder_swords");
+        pick.FrostInfused = _manual.EffectiveRank("eng_frost_shatter") > 0;
+        pick.FireInfused = _manual.EffectiveRank("eng_fire_sea") > 0;
     }
 
     private void SpawnSlash(Vector2 pos, float ang, float radius, float dur, Color col, int sign, Vector2 vel = default, float aspectX = 1f, float spinRate = 0f)
@@ -1393,12 +1319,13 @@ public partial class ArenaGame : Node2D
 
     private void TriggerChainLightning(EnemyActor first, int jumps, float dmg, float range)
     {
+        bool absZero = _manual.HasKeystone("ks_absolute_zero");
         var visited = new HashSet<int> { first.EnemyId };
         var cur = first;
-        float mult = _ksAbsoluteZero && cur.FreezeTimer > 0f ? 2.2f : 1.0f;
-        DamageEnemy(cur, dmg * mult, Vector2.Zero, 70f, new Color(.88f, .76f, 1f), false, false);
+        float mult = absZero && cur.FreezeTimer > 0f ? 2.2f : 1.0f;
+        DamageEnemy(cur, dmg * mult, Vector2.Zero, 70f, new Color(.88f, .76f, 1f), false, null);
         cur.ThunderTimer = 6f;
-        if (_ksAbsoluteZero && cur.Active && cur.ApplyFrost(0.90f)) QueueShatter(cur);
+        if (absZero && cur.Active && cur.ApplyFrost(0.90f)) QueueShatter(cur);
 
         for (int j = 0; j < jumps; j++)
         {
@@ -1414,15 +1341,15 @@ public partial class ArenaGame : Node2D
             visited.Add(next.EnemyId);
             SpawnBolt(cur.GlobalPosition + new Vector2(0, -14), next.GlobalPosition + new Vector2(0, -14), 3.6f, 0.22f, new Color(.86f, .74f, 1f));
             next.ThunderTimer = 6f;
-            if (_ksAbsoluteZero && next.ApplyFrost(0.90f)) QueueShatter(next);
-            float m = _ksAbsoluteZero && next.FreezeTimer > 0f ? 2.2f : 1.0f;
-            DamageEnemy(next, dmg * 0.92f * m, (next.GlobalPosition - cur.GlobalPosition).Normalized(), 80f, new Color(.88f, .76f, 1f), false, false);
+            if (absZero && next.ApplyFrost(0.90f)) QueueShatter(next);
+            float m = absZero && next.FreezeTimer > 0f ? 2.2f : 1.0f;
+            DamageEnemy(next, dmg * 0.92f * m, (next.GlobalPosition - cur.GlobalPosition).Normalized(), 80f, new Color(.88f, .76f, 1f), false, null);
             cur = next;
         }
         FlushShatters();
     }
 
-    private int DetonateAllFires(float dmgMult)
+    private int DetonateExistingFires(float dmgMult)
     {
         int booms = 0;
         foreach (var f in _fires)
@@ -1443,17 +1370,30 @@ public partial class ArenaGame : Node2D
             HitCircle(e.GlobalPosition, r, (82f + _level * 8f) * dmgMult, new Color(.92f, .54f, .24f), 260f, true);
             booms++;
         }
+        if (booms > 0)
+        {
+            _player.Hp = MathF.Min(_player.MaxHp, _player.Hp + 2f + MathF.Min(5f, booms * 0.8f));
+            AddJuice(0.048f, MathF.Min(15f, 8f + booms * 1.1f));
+            Flash(new Color(1f, .48f, .16f), 0.24f);
+            PlaySfx("kill_heavy");
+        }
+        return booms;
+    }
+
+    private int DetonateAllFires(float dmgMult)
+    {
+        int booms = DetonateExistingFires(dmgMult);
         if (booms == 0)
         {
             Vector2 p = _player.GlobalPosition + _player.AimDir * 170f;
             SpawnInkVfx("fx_fire_burst", p, 175f * SizeMult);
             HitCircle(p, 175f * SizeMult, (96f + _level * 9f) * dmgMult, new Color(.92f, .54f, .24f), 320f, true, poiseDmg: 2.5f);
             booms = 1;
+            _player.Hp = MathF.Min(_player.MaxHp, _player.Hp + 2.8f);
+            AddJuice(0.048f, 9.1f);
+            Flash(new Color(1f, .48f, .16f), 0.24f);
+            PlaySfx("kill_heavy");
         }
-        _player.Hp = MathF.Min(_player.MaxHp, _player.Hp + 2f + MathF.Min(5f, booms * 0.8f));
-        AddJuice(0.048f, MathF.Min(15f, 8f + booms * 1.1f));
-        Flash(new Color(1f, .48f, .16f), 0.24f);
-        PlaySfx("kill_heavy");
         return booms;
     }
 
@@ -1477,8 +1417,8 @@ public partial class ArenaGame : Node2D
             float boomR = 148f * SizeMult;
             SpawnInkVfx("fx_frost_burst", center, boomR);
             ShatterInsight(center);
-            DamageEnemy(e, 130f + _level * 11f, Vector2.Zero, 240f, new Color(.74f, .92f, 1f), true, false);
-            if (_ksSteamLotus && !triggeredFire)
+            DamageEnemy(e, 130f + _level * 11f, Vector2.Zero, 240f, new Color(.74f, .92f, 1f), true, null);
+            if (_manual.HasKeystone("ks_steam_lotus") && !triggeredFire)
             {
                 triggeredFire = true;
                 OnBuildProc("ks_steam_lotus", center, "fx_steam_lotus", boomR * 1.35f, "★焚玉蒸汽", new Color(.94f, .64f, .42f), isMajor: true);
@@ -1493,7 +1433,7 @@ public partial class ArenaGame : Node2D
                     if (other.FreezeTimer > 0f) QueueShatter(other);
                     else
                     {
-                        DamageEnemy(other, 78f + _level * 7f, (other.GlobalPosition - center).Normalized(), 250f, new Color(.78f, .96f, 1f), false, false);
+                        DamageEnemy(other, 78f + _level * 7f, (other.GlobalPosition - center).Normalized(), 250f, new Color(.78f, .96f, 1f), false, null);
                         other.ApplyFrost(0.75f);
                     }
                 }
@@ -1508,7 +1448,7 @@ public partial class ArenaGame : Node2D
         {
             if (!s.Active) continue;
             if (!s.StepSword(dt, _player.GlobalPosition)) continue;
-            if (_engSword > 0 && _engFire > 0 && !s.Kindled)
+            if (_manual.EffectiveRank("eng_sword_orbit") > 0 && _manual.EffectiveRank("eng_fire_sea") > 0 && !s.Kindled)
                 foreach (var f in _fires) if (f.Active && f.GlobalPosition.DistanceSquaredTo(s.GlobalPosition) < f.Radius * f.Radius) { s.Kindle(); break; }
             float hitR = 26f * s.Scale.X;
             foreach (var e in _enemies)
@@ -1518,7 +1458,7 @@ public partial class ArenaGame : Node2D
                 if (e.GlobalPosition.DistanceSquaredTo(s.GlobalPosition) <= sumR * sumR)
                 {
                     s.HitIds.Add(e.EnemyId);
-                    DamageEnemy(e, s.Power, s.Dir, s.Recalled ? 240f : 110f, s.Tint, s.Recalled, false);
+                    DamageEnemy(e, s.Power, s.Dir, s.Recalled ? 240f : 110f, s.Tint, s.Recalled, null);
                     if (s.ThunderInfused && _procChainThrottle <= 0f)
                     {
                         _procChainThrottle = 0.055f;
@@ -1552,7 +1492,7 @@ public partial class ArenaGame : Node2D
                 if (tick && d <= f.Radius + e.Radius)
                 {
                     e.BurnTimer = MathF.Max(e.BurnTimer, 3.2f);
-                    DamageEnemy(e, f.Power, Vector2.Zero, 15f, new Color(1f, .58f, .24f), false, false);
+                    DamageEnemy(e, f.Power, Vector2.Zero, 15f, new Color(1f, .58f, .24f), false, null);
                 }
             }
         }
@@ -1573,7 +1513,7 @@ public partial class ArenaGame : Node2D
                 if (e.BurnTick <= 0f)
                 {
                     e.BurnTick = 0.42f;
-                    DamageEnemy(e, 14f + _level * 2f, Vector2.Zero, 0f, new Color(1f, .54f, .22f), false, false);
+                    DamageEnemy(e, 14f + _level * 2f, Vector2.Zero, 0f, new Color(1f, .54f, .22f), false, null);
                     if (!e.Active) continue;
                 }
             }
@@ -1636,11 +1576,11 @@ public partial class ArenaGame : Node2D
 
     private void TryOpenPendingLevelUp()
     {
-        if (_finished || _choosingUpgrade || _choosingFusion || _xp < _xpNeed) return;
+        if (_finished || IsChoosingBuild || _xp < _xpNeed) return;
         _xp -= _xpNeed;
         _level++;
         _xpNeed = MathF.Round(_xpNeed * 1.36f + 30f);
-        OpenRegularUpgrade();
+        OpenLevelUpFlow();
     }
 
     private void UpdateVfx(float dt)
@@ -1688,7 +1628,7 @@ public partial class ArenaGame : Node2D
         }
     }
 
-    private int HitArc(Vector2 origin, Vector2 dir, float radius, float halfAngle, float dmg, Color col, float knock, bool allowProcs, float poiseDmg = 1.0f, Action<EnemyActor>? onHit = null)
+    private int HitArc(Vector2 origin, Vector2 dir, float radius, float halfAngle, float dmg, Color col, float knock, ActionSlot? procSlot, float poiseDmg = 1.0f, Action<EnemyActor>? onHit = null)
     {
         float cosLim = MathF.Cos(halfAngle);
         int hits = 0;
@@ -1700,14 +1640,14 @@ public partial class ArenaGame : Node2D
             if (dist > radius + e.Radius) continue;
             if (dist > 28f && (delta / dist).Dot(dir) < cosLim) continue;
             hits++;
-            DamageEnemy(e, dmg, dist > .1f ? delta / dist : dir, knock, col, false, allowProcs, poiseDmg);
+            DamageEnemy(e, dmg, dist > .1f ? delta / dist : dir, knock, col, false, procSlot, poiseDmg);
             if (e.Active) onHit?.Invoke(e);
         }
-        if (allowProcs) _swingHits += hits;
+        if (procSlot == ActionSlot.Primary) _swingHits += hits;
         return hits;
     }
 
-    private void HitCircle(Vector2 center, float radius, float dmg, Color col, float knock, bool meaty, float poiseDmg = 1.5f, Action<EnemyActor>? onHit = null)
+    private void HitCircle(Vector2 center, float radius, float dmg, Color col, float knock, bool meaty, float poiseDmg = 1.5f, Action<EnemyActor>? onHit = null, ActionSlot? procSlot = null)
     {
         foreach (var e in _enemies)
         {
@@ -1715,19 +1655,20 @@ public partial class ArenaGame : Node2D
             Vector2 delta = e.GlobalPosition - center;
             float dist = delta.Length();
             if (dist > radius + e.Radius) continue;
-            DamageEnemy(e, dmg, dist > .1f ? delta / dist : Vector2.Right, knock, col, meaty, false, poiseDmg);
+            DamageEnemy(e, dmg, dist > .1f ? delta / dist : Vector2.Right, knock, col, meaty, procSlot, poiseDmg);
             if (e.Active) onHit?.Invoke(e);
         }
     }
 
-    private void DamageEnemy(EnemyActor e, float baseDmg, Vector2 dir, float knock, Color col, bool meaty, bool allowProcs, float poiseDmg = 1.0f)
+    private void DamageEnemy(EnemyActor e, float baseDmg, Vector2 dir, float knock, Color col, bool meaty, ActionSlot? procSlot, float poiseDmg = 1.0f)
     {
         if (_finished || !e.Active) return;
         bool crit = _rng.NextDouble() < CritChance;
         float dmg = baseDmg * (1f + (_level - 1) * LevelBonus) * (crit ? 1.8f : 1f);
         // [岳] Cleave engine deals +60% bonus vs Vulnerable or high-poise enemies!
-        if (_engCleave > 0 && (e.IsVulnerable || e.Poise >= 2f))
-            dmg *= 1f + 0.60f * _engCleave;
+        int cleaveRank = _manual.EffectiveRank("eng_cleave_wave");
+        if (cleaveRank > 0 && (e.IsVulnerable || e.Poise >= 2f))
+            dmg *= 1f + 0.60f * cleaveRank;
 
         // The more damage lands at once, the less each extra hit adds. Strong builds still finish him faster,
         // but no build skips the fight in two seconds.
@@ -1739,24 +1680,12 @@ public partial class ArenaGame : Node2D
 
         bool wasFrozen = e.FreezeTimer > 0f;
         bool wasVulnerable = e.IsVulnerable;
-        bool died = e.ApplyHit(dmg, dir, knock, crit ? new Color(1f, .90f, .40f) : col, poiseDmg + _engCleave * 1.5f, out bool interrupted);
+        bool died = e.ApplyHit(dmg, dir, knock, crit ? new Color(1f, .90f, .40f) : col, poiseDmg + cleaveRank * 1.5f, out bool interrupted);
         if (interrupted) _intent = MathF.Min(100f, _intent + 0.8f);
 
-        // Engines work EVEN for same-school mains (cancelled old self-ban!)
-        if (allowProcs && !died && _procChainThrottle <= 0f)
-        {
-            if (_engThunder > 0 && (crit || _rng.NextDouble() < 0.35))
-            {
-                _procChainThrottle = 0.06f;
-                TriggerChainLightning(e, 3 + _engThunder * 3, 24f + _level * 3f, 230f);
-            }
-            if (_engFire > 0 && _rng.NextDouble() < 0.25)
-                SpawnFirePool(e.GlobalPosition, 66f * SizeMult, 4.0f, 18f + _engFire * 8f);
-            if (_engFrost > 0)
-            {
-                e.ApplyFrost(0.50f + _engFrost * 0.22f);
-            }
-        }
+        // Unified Slot Hit Event dispatch (all 5 slots route Hit procs through Sword Manual order!)
+        if (procSlot is { } slot && !died)
+            EmitSlotEvent(new SlotEventContext(slot, SlotEventKind.Hit, _player.GlobalPosition, e.GlobalPosition, dir, 0f, Target: e, IsCrit: crit));
 
         if (crit || meaty) AddJuice(crit ? 0.015f : 0.010f, crit ? 4.5f : 2.8f);
 
@@ -1800,26 +1729,28 @@ public partial class ArenaGame : Node2D
 
         // [处决] Execute trigger & [开山破阵] Keystone!
         bool specialTarget = kind == EnemyArchetype.Elite || kind == EnemyArchetype.LanternBomber || kind == EnemyArchetype.IronCharger || wasVulnerable;
-        if (_executeBloom > 0 && specialTarget)
+        int executeRank = _manual.EffectiveRank("execute_bloom");
+        if (executeRank > 0 && specialTarget)
         {
-            _executeHasteTimer = 1.8f;
-            float r = (165f + _executeBloom * 24f) * SizeMult;
+            _executeHasteTimer = executeRank >= 3 ? 2.6f : 1.8f;
+            if (executeRank >= 3) _intent = MathF.Min(100f, _intent + 5f);
+            float r = (165f + executeRank * 24f) * SizeMult;
             OnBuildProc("execute_bloom", pos, "fx_execute", r, "斩妖处决", new Color(.84f, .28f, .24f), isMajor: true);
-            HitCircle(pos, r, 72f + _level * 6f + _executeBloom * 20f, new Color(1f, .56f, .42f), 280f, true, poiseDmg: 3f);
+            HitCircle(pos, r, 72f + _level * 6f + executeRank * 20f, new Color(1f, .56f, .42f), 280f, true, poiseDmg: 3f);
         }
-        if (_ksSkyBreaker && specialTarget)
+        if (_manual.HasKeystone("ks_sky_breaker") && specialTarget)
         {
             OnBuildProc("ks_sky_breaker", pos, "fx_cleave_slam", 210f * SizeMult, "★开山破阵", new Color(.92f, .78f, .42f), isMajor: true);
             for (int i = 0; i < 4; i++)
             {
                 Vector2 d = Vector2.FromAngle(i * Mathf.Pi * 0.5f + 0.4f);
                 SpawnSlash(pos + d * 24f, d.Angle(), 195f * SizeMult, 0.48f, new Color(.90f, .78f, .44f), 1, d * 640f, aspectX: 1.45f);
-                HitArc(pos + d * 120f, d, 195f * SizeMult, 0.9f, 95f + _level * 8f, new Color(1f, .90f, .48f), 360f, false, poiseDmg: 4f);
+                HitArc(pos + d * 120f, d, 195f * SizeMult, 0.9f, 95f + _level * 8f, new Color(1f, .90f, .48f), 360f, null, poiseDmg: 4f);
             }
             AddJuice(0.032f, 9f);
         }
 
-        if (wasFrozen && (_style == SwordStyle.Frost || _engFrost > 0))
+        if (wasFrozen && (_style == SwordStyle.Frost || _manual.EffectiveRank("eng_frost_shatter") > 0))
         {
             SpawnRing(pos, 12f, 130f * SizeMult, 0.28f, new Color(.74f, .96f, 1f));
             HitCircle(pos, 130f * SizeMult, 62f + _level * 5f, new Color(.80f, .97f, 1f), 200f, false, onHit: other => other.ApplyFrost(0.75f));
@@ -1847,126 +1778,15 @@ public partial class ArenaGame : Node2D
         PlaySfx("kill");
     }
 
-    private UpgradeOption AnnotateResonanceHint(UpgradeOption card)
-    {
-        if (card.IsFusion)
-        {
-            foreach (var r in RunCatalog.Recipes)
-            {
-                if (r.KeystoneId != card.Id) continue;
-                bool hasA = GetTagCount(r.TagA) > 0, hasB = GetTagCount(r.TagB) > 0;
-                string hint = hasA && hasB ? $"已凑齐{r.Name}的两种剑韵"
-                    : hasA || hasB ? $"再补一种剑韵即可发挥{r.Name}"
-                    : $"需要 [{RunCatalog.TagName(r.TagA)}] + [{RunCatalog.TagName(r.TagB)}]";
-                return card with { ResonanceHint = hint };
-            }
-        }
-        if (card.Tags == null || card.Tags.Length == 0) return card;
-        foreach (var r in RunCatalog.Recipes)
-        {
-            if (HasKeystone(r.KeystoneId)) continue;
-            bool hasA = GetTagCount(r.TagA) > 0;
-            bool hasB = GetTagCount(r.TagB) > 0;
-            bool cardAddsA = card.Tags.Contains(r.TagA);
-            bool cardAddsB = card.Tags.Contains(r.TagB);
-            if ((hasA && cardAddsB && !hasB) || (hasB && cardAddsA && !hasA))
-                return card with { ResonanceHint = $"凑齐「{r.Name}」" };
-            if ((cardAddsA && !hasA) || (cardAddsB && !hasB))
-                return card with { ResonanceHint = $"通向「{r.Name}」" };
-        }
-        return card;
-    }
-
-    private bool HasKeystone(string id) => id switch
-    {
-        "ks_thunder_swords" => _ksThunderSwords,
-        "ks_steam_lotus" => _ksSteamLotus,
-        "ks_deadly_graze" => _ksDeadlyGraze,
-        "ks_sky_breaker" => _ksSkyBreaker,
-        "ks_absolute_zero" => _ksAbsoluteZero,
-        _ => false
-    };
-
-    private void OpenRegularUpgrade()
-    {
-        if (_finished) return;
-        _choosingUpgrade = true;
-        _currentOptions.Clear();
-        var pool = new List<UpgradeOption>(RunCatalog.RegularCards);
-        if (_styleTier >= 4) pool.RemoveAll(c => c.Id == "style_ascend");
-        pool.RemoveAll(c => !CardUnlocked(c.Id));
-
-        // Ensure meaningful variety: 1 Trigger + 2 Engines (no forced auto-lock slot every single level!)
-        var triggers = pool.Where(c => c.Tier == CardTier.Trigger).ToList();
-        var engines = pool.Where(c => c.Tier == CardTier.Engine).ToList();
-
-        if (triggers.Count > 0)
-        {
-            var t = triggers[_rng.Next(triggers.Count)];
-            _currentOptions.Add(AnnotateResonanceHint(t));
-            pool.Remove(t);
-        }
-        while (_currentOptions.Count < 3 && engines.Count > 0)
-        {
-            int idx = _rng.Next(engines.Count);
-            var pick = engines[idx];
-            engines.RemoveAt(idx);
-            if (pick.Id == "style_ascend")
-                pick = pick with { Title = $"{Spec.ShortName} · 破境第 {_styleTier + 1} 阶" };
-            _currentOptions.Add(AnnotateResonanceHint(pick));
-        }
-
-        PlaySfx("levelup");
-        _choiceTitle = "领悟";
-        _choiceSub = $"境界 {_level}　·　伤害成长 +{(_level - 1) * LevelBonus * 100:0}%　·　再选一式";
-        _choiceTags = FormatOwnedTags();
-        _modal.ShowOptions(_choiceTitle, _choiceSub, _currentOptions, _choiceTags);
-    }
-
-    private void OpenKeystoneChest(bool guaranteeSynergy)
-    {
-        if (_finished) return;
-        _choosingFusion = true;
-        _currentOptions.Clear();
-        // Keystones are build choices, not a second sword-unlock gate. A fresh profile
-        // must not be forced to collect the same two trade-offs in its first two chests.
-        var avail = RunCatalog.KeystoneCards.Where(k => !HasKeystone(k.Id)).ToList();
-        if (avail.Count == 0) { _choosingFusion = false; OpenRegularUpgrade(); return; }
-
-        // Score every Keystone by how many of its synergy tags the player has already built!
-        var scored = avail
-            .Select(k =>
-            {
-                int match = (k.Tags ?? []).Count(t => GetTagCount(t) > 0);
-                return (card: k, score: match * 10 + _rng.Next(4));
-            })
-            .OrderByDescending(x => x.score)
-            .ToList();
-
-        foreach (var item in scored.Take(3))
-        {
-            string hint = item.score >= 20 ? "与你的剑相合" : "";
-            var annotated = AnnotateResonanceHint(item.card);
-            _currentOptions.Add(string.IsNullOrEmpty(hint) ? annotated : annotated with { Badge = hint });
-        }
-        _currentOptions.Add(new UpgradeOption("keystone_decline", "不取基石", "换个领悟",
-            "放弃本次基石，改为普通三选一；不会获得任何代价。",
-            new Color(.68f, .74f, .72f), CardTier.Trigger, []));
-
-        PlaySfx("levelup");
-        _choiceTitle = guaranteeSynergy ? "再得基石" : "得基石";
-        _choiceSub = "基石改写打法，也各有代价；也可放弃并改为普通领悟";
-        _choiceTags = FormatOwnedTags();
-        _modal.ShowOptions(_choiceTitle, _choiceSub, _currentOptions, _choiceTags);
-    }
-
     private bool _victory;
     private string _resultTitle = "", _resultLead = "", _resultBody = "";
 
     private void FinishRun(bool victory)
     {
         if (_finished) return;
-        _choosingUpgrade = _choosingFusion = false;
+        _choicePhase = ChoicePhase.None;
+        _pendingJueId = null;
+        _pendingUpgradeAfterExpand = false;
         _finished = true;
         _runActive = false;
         _victory = victory;
@@ -2013,7 +1833,7 @@ public partial class ArenaGame : Node2D
         if (PickRumor() is { } rumor) lines.Add($"传闻　{rumor.Rumor}");
         lines.Add("");
         lines.Add($"斩妖 {_kills}　最高连斩 {_bestCombo}");
-        lines.Add(_picked.Count > 0 ? string.Join(" · ", _picked.GroupBy(p => p).Select(g => g.Count() > 1 ? $"{g.Key}×{g.Count()}" : g.Key)) : "未领悟剑诀");
+        lines.Add(_manual.FormatResultLine());
         _resultBody = string.Join("\n", lines);
         _record.Save();
         ShowResult();
@@ -2031,7 +1851,7 @@ public partial class ArenaGame : Node2D
             _player.Hp, _player.MaxHp, _intent,
             _level, _xp, _xpNeed, _kills, _combo,
             _elapsed, phaseName, phaseHint,
-            Spec, _styleTier, _autoAttack,
+            Spec, _manual.BaseFormRank, _autoAttack,
             _rmbCd, _dashCd, _eCd, _picked, _activeBoss,
             _bannerText, _bannerCol, _bannerTimer, _flashCol, _flashAlpha);
     }
@@ -2110,7 +1930,7 @@ public partial class ArenaGame : Node2D
 
             for (int tick = 0; tick < 60 * 14; tick++)
             {
-                if (_choosingUpgrade || _choosingFusion) OnModalOptionPicked(0);
+                if (IsChoosingBuild) OnModalOptionPicked(0);
                 if (_finished) break;
                 StepSimulation(1f / 60f, Vector2.FromAngle(tick * .03f), Vector2.Right, true, tick % 150 == 90, tick % 90 == 30, tick % 210 == 110, _intent >= 100f);
             }
