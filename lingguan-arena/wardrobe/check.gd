@@ -42,6 +42,11 @@ func run() -> void:
 					for blade in [j.Jade, j.Iron]:
 						check(blade.global_position.is_equal_approx(j.Grip.global_position), "Grip offset")
 						check(is_equal_approx(blade.global_basis.determinant(), 1.0), "Blade transform")
+	var lids: MeshInstance3D = actor.joints.Eyelids
+	check(lids.find_blend_shape_by_name("Blink") == 0, "Blink shape missing")
+	for sample in [[2.65, 0.0], [2.695, 0.5], [2.75, 1.0], [2.845, 0.5], [2.92, 0.0]]:
+		actor.pose(sample[0], 0.0, 0.0)
+		check(is_equal_approx(lids.get_blend_shape_value(0), sample[1]), "Blink at %s" % sample[0])
 	scene.compare.pressed.emit()
 	check(scene.other.visible and not scene.panel.visible, "Comparison view")
 	scene.overhead.pressed.emit()

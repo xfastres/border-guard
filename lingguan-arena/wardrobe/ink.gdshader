@@ -22,9 +22,13 @@ void fragment() {
     float lit = 0.25 * smoothstep(-0.40, -0.32, sun)
               + 0.50 * smoothstep(0.12, 0.21, sun)
               + 0.25 * smoothstep(0.63, 0.77, sun);
-    vec3 tone = mix(vec3(0.69, 0.69, 0.74), vec3(1.04, 1.02, 1.0), lit);
-    lit = mix(lit, smoothstep(-0.52, 0.81, sun), 0.56);
+    // Blend first, then use the result in the palette. Warm reflected light
+    // softens the form on skin without washing out the dark eye details.
+    float skin = smoothstep(0.40,0.78,albedo.r) * smoothstep(.04,.104,albedo.r-albedo.b);
+    lit = mix(lit, smoothstep(-0.71, 0.92, sun), mix(0.46, 0.90, skin));
+    vec3 shade = mix(vec3(.69,.69,.74),vec3(.835,.761,.79),skin);
+    vec3 tone = mix(shade, vec3(1.035,1.013,1.004), lit);
     float edge = 1.0 - smoothstep(0.05, 0.21, facing);
-    vec3 color = albedo * tone + 0.053 * max(n.y, 0.0) * (1.0 - facing);
-    ALBEDO = mix(color, vec3(0.077, 0.065, 0.094), edge * 0.62);
+    vec3 color = albedo * tone + 0.036 * max(n.y, 0.0) * (1.0 - facing);
+    ALBEDO = mix(color, vec3(0.077, 0.065, 0.094), edge * mix(.51,.12,skin));
 }

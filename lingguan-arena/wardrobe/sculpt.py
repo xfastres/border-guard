@@ -65,7 +65,12 @@ def save(destination, portrait):
                       COLOR_0=stream(np.power(rgb, 2.2), 'VEC3'))
         primitive = dict(material=0, attributes=attrib, indices=stream(f.flatten(), 'SCALAR'))
         nodes[i]['mesh'] = len(meshes)
-        meshes.append(dict(name=key, primitives=[primitive]))
+        mesh = dict(name=key, primitives=[primitive])
+        if key == 'Eyelids':
+            assert len(blink_offsets) == len(p)
+            primitive['targets'] = [{'POSITION': stream(blink_offsets,'VEC3')}]
+            mesh.update(weights=[0.0], extras={'targetNames':['Blink']})
+        meshes.append(mesh)
     if portrait:
         remap = {old: new for new, old in enumerate(i for i in range(len(nodes)) if i not in excluded)}
         nodes[:] = [n for i,n in enumerate(nodes) if i in remap]
@@ -196,91 +201,308 @@ hips = joint('Hips',root,xyz((0,410,0)))
 body = joint('Spine',hips,xyz((0,335,0)))
 head = joint('Head',body,xyz((0,150,0)))
 tail = joint('Ponytail',head,xyz((0,31,-45)))
-garment(body,[peach,tan,skin,skin],[(120,0,-3,22,24),(147,0,-4,20,21),
+garment(body,[peach,"d6a28b",skin,skin],[(120,0,-3,19,21),(147,0,-4,18,21),
         (172,0,-6,24,25),(195,0,-5,40,35)])
 # Face, including bridge, tip, cheeks and recessed eye sockets.
-profile = np.array([(32,10,8,-4),(41,28,33,-6),(56,38,43,-4),(76,40,46,-3),
-              (91,39,45,-2),(100,38,44,-1),(108,37,44,0),(116,35,42,1),
-              (126,29.7,37,4),(135,22,30,10),(142,15,23,15.8),(147,9,15,21),(149,6,9,26),(150,2,3,31)])
+# Half-width, front extent and back extent along the vertical profile.
+profiles = np.array([(32,10,4,-12),(41,28,27,-40),(56,37,39,-46),(76,39,43.2,-48),
+    (91,38,43.5,-47),(99,37.2,42.8,-45),(107,36.2,43,-42),(114,34.1,43,-37),
+    (121,31.05,42.3,-30),(127,27.4,41.9,-23),(134,22.4,41.5,-11),
+    (140,16.9,39.3,6),(144,12.5,38.8,16),(147,7.9,37.6,24),(148.5,3.6,36,28),(149,.1,33,32)])
+from math import exp, sqrt
+from functools import lru_cache
+# Interpolate the profile with smooth tangents across the jaw and cheeks.
+slope = np.gradient(profiles[:,1:], profiles[:,0],axis=0)
+@lru_cache(None)
+def section(y):
+    j=max(0,min(len(profiles)-2,np.searchsorted(profiles[:,0],y)-1))
+    h=profiles[j+1,0]-profiles[j,0]
+    t=(y-profiles[j,0])/h
+    return ((1-t)**2*((1+2*t)*profiles[j,1:]+t*h*slope[j])
+            +t*t*((3-2*t)*profiles[j+1,1:]+(t-1)*h*slope[j+1]))
+
+
+def field(x,y,x0,y0,w,h):
+    return exp(-((abs(x)-x0)/w)**2-((y-y0)/h)**2)
+
+
 def face_z(x,y):
-    w,d,o = [np.interp(y,profile[:,0],col) for col in profile.T[1:]]
-    q = max(0,1-(x/w)**2)**.5
-    def bell(x0,y0,w,h):
-        return np.exp(-((abs(x)-x0)/w)**2-((y-y0)/h)**2)
-    return o+d*q+q*(5*bell(0,109,4,16)+4.7*bell(0,117,4,4)+2*bell(4,118,3,2)
-                      -2.4*bell(16,101,12,6)+1.7*bell(20,111,12,7)+2*bell(0,131,10,3))
+    w,front,back=section(y)
+    q=sqrt(max(0,1-(x/w)**2))
+    def d(*a):
+        return field(x,y,*a)
+    return ((front+back)*.5+(front-back)*.5*q + q*(
+        5.18*d(0,110,4.4,14.6) + 3.68*d(0,117,4.1,3.92)
+        + 1.85*d(4.0,118.6,2.9,2.3) - 1.12*d(0,122,4.4,2.1)
+        - 2.26*d(15,99,11,6.75)+1.45*d(16,110,12,9)
+        + .86*d(0,130,9,4.35) + 1.28*d(0,132.7,7.8,2.25)
+        - .85*d(0,136,8,2.3)+.9*d(0,142,10,4)))
 
 
-def face_shape(x,y,z,a):
-    return x,y,face_z(x,y) if cos(a)>0 else z
+def rgb(r,g,b):
+    return '%02x%02x%02x'%tuple(int(min(255,max(0,k))) for k in (r,g,b))
 
 
-garment(head,skin,[(y,0,np.interp(y,profile[:,0],profile[:,3]),
-        np.interp(y,profile[:,0],profile[:,1]),np.interp(y,profile[:,0],profile[:,2]))
-        for y in np.arange(32,151,1)],88,deform=face_shape)
+def complexion(x,y,c):
+    def d(*a):
+        return field(x,y,*a)
+    pink = 10*d(20,113,12,7.5)+11*d(0,118,6,3.7)+6*d(0,132,13,5)
+    sepia = (41*d(16,97,12,4.9)+13*d(19,104,11,3.7)+18*d(0,121,6,2.2)
+             +7*d(0,136,6,2.45)+15*d(5.6,111,3.1,7.9)+13*d(7,98,4.7,9)+10*d(29,88,8,25))
+    tint = 12*d(0,109,1.9,9)+12*d(0,116,1.8,1.23)+9*d(13,109,8,3.3)+7*d(0,141,6,4)
+    sepia += 29*(1-max(c,0))**2 + 29*d(0,62,34,8)+17*d(29,75,7,14)+10*d(22,130,7,12)+10*d(0,145,32,3)
+    return rgb(249-sepia*.94+tint,222-pink-1.15*sepia+tint,204-pink*.59-1.10*sepia+tint)
+
+
+rows, colors = [], []
+for y in np.r_[np.arange(32,76,2),np.arange(76,149.01,.6),149][::-1]:
+    row, color=[],[]
+    w,front,back=section(y)
+    for a in np.arange(156)*tau/156:
+        x=w*sin(a)
+        c=cos(a)
+        z=face_z(x,y) if c>=0 else ((front+back)+(front-back)*c)*.5
+        # Keep the hidden back of the skull inside the cap at the crown.
+        if y<74 and c<.56:
+            pinch = min(1.,(74-y)/21.)*min(1.,(.56-c)/.52)
+            z *= 1-.28*pinch
+            x *= 1-.14*pinch
+        row.append(xyz((x,y,z)))
+        color.append(complexion(x,y,c))
+    rows.append(row)
+    colors.append(color)
+surface(head,colors,rows)
+
+
+# Upper lids and lashes have their own blend shape. The cornea and iris
+# remain fixed as the lids slide over them.
+lids = joint("Eyelids",head)
+blink_offsets = []
+def eyelid_patch(open_rows, closed_rows, shades):
+    surface(lids,shades,open_rows,False)
+    blink_offsets.extend((np.array(closed_rows)-open_rows).reshape(-1,3))
+
+
+def eye_curve(u):
+    centre = 101.70 - 2.58*u
+    arch = max(0,sin(pi*u))**.86
+    return centre-(3.29+.23*cos(pi*u))*arch, centre+3.04*arch
+
+
+def eye_surface(x,y):
+    t = (x-6.95)/18.65
+    a,b=eye_curve(t)
+    v = (y-a)/max(.001,b-a)
+    return face_z(x,y)+.18 + .47*sin(pi*min(1,max(0,v)))*max(0,sin(t*pi))
+
+
 for s in [-1,1]:
-    bead(head,peach,(38*s,105,-4),(6,13,7))
-    bead(head,tan,(40*s,104,-2),(4,8,5))
-    def feature(c,coords,r,lift=1):
-        line(head,c,[(s*x,y,face_z(x,y)+lift) for x,y in coords],r,.58,smooth=True)
-    feature(coal,[(6,95),(13,93),(22,91),(31,92)],[.3,1.1,1.22,.12])
-    feature(tan,[(7,100),(15,96),(22,96),(28,97)],[.1,.5,.4,.1])
-    # Almond shaped eyes painted on the curved facial surface.
-    upper,lower=[],[]
-    for t in np.linspace(0,1,20):
-        x=7+20*t
-        y=102-3*t
-        h=sin(pi*t)**.8
-        upper.append((x,y-3.25*h))
-        lower.append((x,y+3.8*h))
-    rows = []
-    for contour in [lower,upper]:
-        rows.append([xyz((s*x,y,face_z(x,y)+.54)) for x,y in contour[::s]])
-    surface(head,'ffefe0',rows,False)
-    for c,x,y,r,lift in [(ink,16,100.6,3.98,1.1),('67402e',16,101,3.25,1.55),
-                         (ink,16,100,2.35,1.96),('fff9e7',15,99,.86,2.32)]:
-        bead(head,c,(x*s,y,face_z(x,y)+lift),(r,r,.65),16)
-    feature(ink,[(6,102),(12,99),(19,97),(25,98),(30,95.8)],[.2,.96,1.4,1.14,.05],1.55)
-    feature('834732',[(9,103),(17,104.4),(24,102),(27,99)],[.07,.38,.42,.11],1)
-    feature('935748',[(2,120),(4,119.6),(6,119)],[.1,.59,.12])
-    feature(lip,[(0,130.2),(3,129.6),(8,131.1),(10,130.4)],[.84,.91,.46,.05],1.1)
-    feature('cf7968',[(0,132.8),(4,132.4),(8,131.3)],[1.18,.92,.12])
-    feature('673333',[(0,131.3),(5,131),(10,130.5)],[.47,.42,.1],1.6)
-# Pulled-back hairline. The arch above each temple exposes the forehead.
-# Scalp cap follows a varying lower latitude from forehead to nape.
-def scalp(a,u):
-    end = 1.98-.81*cos(a)+.094*cos(8*a)*max(0,cos(a))**3
-    t = u*end
-    return 46*sin(t)*sin(a), 89-63*cos(t),-5+54*sin(t)*cos(a)
+    bead(head,peach,(36.8*s,105,-4),(6,12,7))
+    bead(head,tan,(38.5*s,104,-2),(4,7,5))
+    def feature(c,coords,r,lift=.33):
+        line(head,c,[(s*x,y,face_z(x,y)+lift) for x,y in coords],r,.34,smooth=True)
 
-rows = [[xyz(scalp(a,u)) for a in np.arange(80)*tau/80] for u in np.linspace(1,.005,25)]
-surface(head,coal,rows)
-for i in range(58):
-    a=tau*i/58
-    path = []
-    for u in np.linspace(.99,.11,14):
-        x,y,z=scalp(a+.24*(1-u)*sin(a),u)
-        path.append((x*1.019,89+(y-89)*1.016,z*1.021))
-    line(head,[ink,graphite,ink,graphite,sheen][i%5],path,
-         [.12]+[.4 if i%3 else .77]*12+[.1],.78,5)
+    # Painted, gently arched brows. Sparse individual strokes at either end.
+    def brow(t):
+        return 94.15 - 2.38*t - 2.1*sin(pi*t) + .49*sin(t*tau)
+    rows,shades=[],[]
+    for v in np.linspace(1,-1,8):
+        row,shade=[],[]
+        for u in np.linspace(.001,.999,51)[::s]:
+            x = 5.68+24*u
+            y = brow(u) + 1.23*v*sin(u*pi)**.55*(1.36-.78*u)
+            fade = max(0,1-u*5)**2 + .27*abs(v)**2+.12*u
+            shade.append(rgb(44+138*fade,31+114*fade,34+88*fade))
+            row.append(xyz((s*x,y,face_z(x,y)+.28)))
+        rows.append(row)
+        shades.append(shade)
+    surface(head,shades,rows,False)
+    for j in range(16):
+        t = .005+.05*j
+        a=6+23*t
+        v=brow(t)
+        feature('594039' if j<5 else '39292a',[(a,v+.87),(a+1.3,v-.17),
+                (a+3.4,v-.82+.73*t)],[.012,.14,.014],.42)
+    # Porcelain sclera with warm tear ducts, graded limbal ring and iris fibres.
+    rows,colors=[],[]
+    for v in np.linspace(1,0,32):
+        row, color=[],[]
+        for t in np.linspace(.001,.999,85)[::s]:
+            x=6.95+18.65*t
+            top,base=eye_curve(t)
+            y=top+v*(base-top)
+            row.append(xyz((s*x,y,eye_surface(x,y))))
+            dx,dy=(x-15.35)*s,y-100.44
+            r=sqrt(dx*dx+dy*dy)
+            lightness=.95+.042*v-.29*exp(-v*5.3)-.10*abs(t-.5)
+            tear=exp(-((t-.03)/.081)**2)
+            col=[255*lightness,245*lightness-39*tear,239*lightness-30*tear]
+            if r<4.16:
+                phi=np.arctan2(dy,dx)
+                ray=sin(37*phi+r*.53)+cos(19*phi-r*.36)+.4*cos(49*phi)
+                amber=exp(-((r-2.99)/.91)**2)*(.20+.80*v)*(.91+.086*ray)
+                col=[31+110*amber,22+61*amber,26+23*amber]
+                if r<2.21:
+                    col=[21,16,20]
+                if r>3.78:
+                    col=[39,25,26]
+                glint=exp(-((dx+1.18)/.61)**2-((dy+1.10)/.57)**2)
+                glint+=.39*exp(-((dx-1.91)/.57)**2-((dy-1.79)/.33)**2)
+                col=[c+glint*b for c,b in zip(col,[316,304,275])]
+            color.append(rgb(*col))
+        rows.append(row)
+        colors.append(color)
+    surface(head,colors,rows,False)
+
+    # Cover the eyeball from above, following the curve of the lower lid.
+    for layer in ['skin','crease','lash','flick']:
+        opened,closed,shades=[],[],[]
+        for q in np.linspace(0,1,10 if layer=='skin' else 4):
+            ro,rc,cs=[],[],[]
+            for t in np.linspace(.0001,.9999,58)[::s]:
+                x=6.95+18.65*t
+                a,b=eye_curve(t)
+                h=sin(t*pi)**.6
+                if layer=='skin':
+                    yo=a-q*3.23*h
+                    yc=b+.27-q*(b-a+3.23*h+.27)
+                    lift=.56-.46*q
+                    clr=rgb(190+41*q,134+53*q,117+51*q)
+                elif layer=='crease':
+                    yo=a-(1.97+.46*q)*h
+                    yc=yo+.92*h
+                    lift=.82
+                    clr=rgb(195-66*h,144-66*h,126-56*h)
+                elif layer=='lash':
+                    thickness=(.87+.95*t)*h+.24*t
+                    yo=a+.24-(q*thickness)
+                    yc=b+.42-q*(.40+.45*h)
+                    lift=1.04
+                    clr=rgb(35+24*q*q,20+15*q*q,23+10*q*q)
+                else:
+                    x=24.14+t*4.9
+                    yo=98.23-1.6*t+1.53*(1-q)*(1-t)+.29*sin(t*pi)
+                    yc=100.03-2.81*t+.88*(1-q)*(1-t)
+                    lift=.8
+                    clr='2e1c20'
+                ro.append(xyz((x*s,yo,face_z(x,yo)+lift)))
+                rc.append(xyz((x*s,yc,face_z(x,yc)+lift+(1-q)*1.21)))
+                cs.append(clr)
+            opened.append(ro)
+            closed.append(rc)
+            shades.append(cs)
+        eyelid_patch(opened,closed,shades)
+    # Fine lower lash line that fades toward the tear duct.
+    for start,end,c in [(.02,.68,'b08070'),(.65,.996,'694038')]:
+        path=[]
+        for t in np.linspace(start,end,11):
+            path.append((6.95+18.65*t,eye_curve(t)[1]+.08))
+        feature(c,path,[.05]+[.126 if start<.5 else .255]*9+[.052],.33)
+    feature('eac6af',[(10.8,105),(15,105.36),(20,104.42)],[.01,.17,.014])
+    feature('915445',[(1.89,120.1),(3.3,119.55),(4.48,119.73)],[.04,.29,.05],.15)
+    feature('cf8975',[(4.9,120.16),(5.77,119),(5.92,117.5)],[.025,.15,.01],.11)
+# Single continuous lip surface, feathered corners.
+rows, colors=[],[]
+for q in np.linspace(1,-1,15):
+    row, color=[],[]
+    for x in np.linspace(-9.6,9.6,49):
+        a=abs(x/9.6)
+        h=(1-a**1.8)
+        seam=131.17-.19*a-.28*sin(a*pi)**2
+        y=seam+q*h*(2.57 if q>=0 else 1.53+.56*exp(-((a-.32)*5)**2))
+        row.append(xyz((x,y,face_z(x,y)+.16+.47*h*(1-q*q))))
+        color.append(rgb(168+62*q+25*a,83+67*q+27*a,79+59*q+29*a) if q>=0
+                     else rgb(149-65*q+30*a,73-61*q+30*a,70-54*q+23*a))
+    colors.append(color)
+    rows.append(row)
+surface(head,colors,rows,False)
+for s in [-1,1]:
+    feature('68322f',[(0,131.17),(3,130.93),(6,130.79),(9.7,130.95)],[.26,.22,.19,.03],.76)
+    feature('f3b7a1',[(.2,132.76),(1.6,132.9),(3,132.66)],[.06,.17,.02],.7)
+# Brushed-back hair, with a slight offset at the part. The same strand
+# parameter drives the surface relief, the light bands and the flyaways.
+def scalp(a,u):
+    end=1.984-.815*cos(a)+.049*cos(8*a+.41)*max(0,cos(a))**3+.016*sin(19*a)
+    t=u*end
+    b=a+.28*(1-u)*sin(a*2)+.046*sin(6*u+2*a)*sin(a)
+    r=1+.018*sin(17*a+.5*u)+.008*sin(29*a-.8*u)
+    return 46*r*sin(t)*sin(b),89-64*r*cos(t),-5+54*r*sin(t)*cos(b)
+
+
+def hair_paint(a,u,hi):
+    spec=exp(-((u-hi-.026*sin(a*7))/.095)**2)
+    fine=4*sin(63*a+u*.72)+2.8*sin(94*a+u*.22)+3*sin(a*28)
+    value=31+fine+19*spec*(1+.37*sin(34*a)) + 5*cos(a*11+.82*u)
+    return rgb(value+2,value-1,value+2)
+
+
+rows, shades=[],[]
+for u in np.linspace(1,.005,29):
+    rows.append([xyz(scalp(a,u)) for a in np.arange(216)*tau/216])
+    shades.append([hair_paint(a,u,.71) for a in np.arange(216)*tau/216])
+surface(head,shades,rows)
+for i in range(132):
+    a=tau*i/132+.011*sin(14*i)
+    path,colors=[],[]
+    for u in np.linspace(1.0-.01*cos(i),.11,19):
+        x,y,z=scalp(a,u)
+        path.append((x*1.008,89+(y-89)*1.008,z*1.009))
+        v=32+10*cos(i*22)+32*exp(-((u-.7-.041*cos(i))/.083)**2)
+        colors.append(rgb(v+1,v-1,v+1))
+    line(head,colors,path,[.04]+[.17 if i%3 else .26]*17+[.03],.66,5)
+
 for s in (-1,1):
     def lock(c,pts,r,flat=.65):
         line(head,c,[(x*s,y,z) for x,y,z in pts],r,flat,smooth=True)
+
+    # Sweep hair back from the temples in fine ribbons, fading at either end.
+    def fringe(u,v):
+        arch=sin(pi*u)
+        x = -.13+43*u**.96+v*2*arch + 1.2*s*(1-u)**2 - (3+8*v)*u**7
+        y = 67-35*v+25*u-(15.5-10*v)*arch+.52*s*sin(u*4.1)+1.3*sin(v*9+u*5)*arch
+        z = -5+54*sqrt(max(.01,1-(x/46)**2-((y-89)/64)**2))
+        z += (2.7+3.1*arch)*sin(pi*(.18+.9*v)) - 8*u**6 - 4*v**7
+        z += .19*sin(v*10*pi+u*2)+1.35*sin(v*6+u*5+s)*arch
+        return (s*x,y,z)
+    rows,shades=[],[]
+    for v in np.linspace(0,1,82):
+        row,shade=[],[]
+        for u in np.linspace(.001,1,39)[::s]:
+            row.append(xyz(fringe(u,v)))
+            q=24 + 4*cos(v*28+u*3) + 3*sin(v*123) + 3*cos(v*102+u)
+            q+= (22+7*sin(v*81))*exp(-((u-.38+.027*sin(19*v)+s*.04)/.15)**2)
+            q+= 10*sin(pi*v)**2 + 11*exp(-((u-.79)/.073)**2)
+            shade.append(rgb(q+3,q,q+2))
+        rows.append(row)
+        shades.append(shade)
+    surface(head,shades,rows,False)
+    for i in range(22):
+        v=.84*i/22
+        path=[]
+        for u in np.linspace(.025,.99,24):
+            x,y,z=fringe(u,v)
+            path.append((x,y+.3*sin(u*4+i),z+.34))
+        line(head,['29222a','17161c','433a39','231e21'][i%4],path,[.04]+[.14]*22+[.02],.64,5)
+    # Irregular side locks cross the temples and frame the cheek.
     for j in range(4):
-        lock(coal if j%2 else ink,[(1,64-j*3,45-j*2),(13,58-j*3,46-j*2),
-             (27,63-j*3,40-j*2),(36+j,79-j*3,28-j),(39+j,91,12-j*2),(39,100,-8)],
-             [1,4,6,5,3,.2])
-    lock(graphite,[(0,67,46),(13,60,49),(30,66,42),(42,86,25)],[.3,1.4,1.1,.06])
-    lock(ink,[(25,65,40),(36,90,26),(34,116,21),(32,134,22),(36,155,21)],
-         [1,4,2,1,.08])
-    lock(coal,[(34,76,32),(43,101,14),(40,122,14),(42,143,14),(37,166,12)],
-         [2,2.4,1.8,.97,.08])
-    lock(graphite,[(31,71,38),(45,85,18),(54,86,1),(57,77,-1)],[1,.75,.53,.10])
-    lock(ink,[(35,110,20),(37,136,20),(43,146,16)],[.45,.5,.04])
+        lock(['20191e','30272a','211d22','161419'][j],
+             [(23+j*1.5,62,39-j*2),(33+j*2,80,32-j),
+              (35+j*2,97,24-j*3),(34+j*2.1,115,20-j*2),
+              (32+j*2.6,134+s*3,21-j),(37+j*2,153+s*3-j*4,18-j*2)],
+             [.3,3,2.7-j*.36,1.75-j*.2,.74,.032])
+    lock('292127',[(16,60,45),(26,69,41),(30,86,34),(29+s,102,36),
+                   (28+s,118-s*3,39),(32,132+s*6,37)],[.35,.78,.66,.47,.31,.015])
+    lock('443234',[(20,61,44),(26,72,40),(30,87,34),(31,99,32),(30,108,32)],
+         [.14,.46,.21,.12,.01])
+    lock(coal,[(8,61,47),(17,64,44),(23,71,42),(25+s,84+s*5,38)],[.18,.3,.23,.01])
+    lock('1f1a21',[(27,60,39),(37,73,29),(46,88,21),(46,104,16),
+            (39,123,18),(42,137,16),(46,141,16)],[.45,.63,.8,.55,.44,.23,.01])
+    lock(graphite,[(33,69,34),(41,85,25),(47,96,15),(48,105+s,13)],[.23,.32,.26,.013])
+    lock(ink,[(23,66,42),(30,82,35),(32,94,31),(34,120,25),(31,128,28),(34,142+s*4,24)],[.12,.38,.35,.51,.39,.02])
+    lock(ink,[(35,108,18),(39,132,21),(38,153,22),(41,173+s*4,18)],[.46,.62,.43,.019])
 # Long black fall and layered red ties, following the back in profile.
 bead(head,coal,(0,33,-43),(22,22,22))
-for j in range(3):
-    bead(head,red if j!=1 else vermilion,(0,25+j*4,-43),(21,5,19))
+
 for j in range(3):
     line(head, (red,vermilion,crimson)[j],
          [(-20,33+j*3,-29),(-11,25+j*3,-23),(1,21+j*3,-21),
@@ -288,7 +510,7 @@ for j in range(3):
 for i in range(13):
     x=(i-6)*4.4
     d=13*cos(i*2.4)
-    pts=[(x*.52,26,-46),(x*.63,12+abs(x)**2*.024,-68+d*.25),(x,42,-86+d),
+    pts=[(x*.52,26,-46),(x*.63,11+abs(x)**2*.026,-68+d*.25),(x,42,-86+d),
          (x*1.15,119,-92+d),(x*1.12+5,201,-99+d),(x+4,310,-91+d),
          (x*.87-4,381-abs(x),-80+d),(x*.72-11,432-abs(x)*2,-72+d)]
     line(tail,[ink,coal,graphite,ink][i%4],pts,[5,9,11,11,9,7,4,.045],.93,9,True,(1,0,0))
@@ -395,7 +617,7 @@ for alt,pre in enumerate(['Snow','Night']):
     coat=joint(pre+'Coat',body)
     skirt=joint(pre+'Robe',hips,xyz((0,356,0)))
     cloth,dim,trim=(blue,navy,gold) if alt else (cream,pearl,navy)
-    torso=np.array([(157,23,24,-2),(170,40,30,-2),(182,71,32,-2),(189,84,35,-2),
+    torso=np.array([(156,30,26,-2),(170,40,30,-2),(182,71,32,-2),(189,84,35,-2),
                     (208,75,39,0),(222,68,44,3),(240,62,50,6),(252,60,51,6),
                     (270,55,44,3),(296,51,36,2),(320,49,36,0),(355,53,40,0)])
     garment(coat,[dim,cloth,cloth,cloth,dim,cloth,cloth,dim,cloth,dim,cloth,dim],
@@ -405,7 +627,7 @@ for alt,pre in enumerate(['Snow','Night']):
         return z+d*max(0,1-(x/w)**2)**.5
 
     # Standing collar at the nape covers the edge of the lapel.
-    garment(coat,[trim,cloth,cloth],[(151,0,-5,25,25),(154,0,-5,27,26),(175,0,-4,34,31)])
+    garment(coat,[trim,cloth,cloth],[(151,0,-5,24,25),(154,0,-5,26,26),(175,0,-4,34,31)])
     # Sew the border directly onto the wrapped robe. A separate strip on
     # each side of the seam keeps the binding crisp at grazing angles.
     def strip(y1,y2,center,width,color,height):
@@ -425,7 +647,7 @@ for alt,pre in enumerate(['Snow','Night']):
         bottom = 197 if sign<0 else 296
         lift = 4.5 if sign<0 else 7
         def middle(y):
-            return sign*(21-.474*(y-156))
+            return sign*(18-.46*(y-156))
         strip(156,bottom,middle,12,trim,lift)
         strip(157,bottom,lambda y:middle(y)-sign*.5,9.4,cloth,lift+1.35)
     # Soft diagonal gathers along the waist.

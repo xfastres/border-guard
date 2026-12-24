@@ -49,6 +49,10 @@ func set_drawn(value: bool) -> void:
 
 # All actions are sampled from rest, so changing a costume never resets a pose.
 func pose(t: float, run: float, cut: float) -> void:
+	# Fast close, short hold and gentler release. Both costumes share the same lids.
+	var phase := fposmod(t, 4.75)
+	var blink := smoothstep(2.65, 2.74, phase) * (1.0 - smoothstep(2.77, 2.92, phase))
+	joints.Eyelids.set_blend_shape_value(0, blink)
 	var gait := sin(t * 9.0) * run
 	var breath := sin(t * 2.4)
 	var draw := smoothstep(0.0, 0.30, cut) - smoothstep(0.30, 0.58, cut)

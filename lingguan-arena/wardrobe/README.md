@@ -23,6 +23,7 @@ python3 sculpt.py --portrait /tmp/Ink-Swordswoman.glb
 
 `Jianxiu.glb` 为原创三维试作。用 Blender 导入可编辑各个物件。文件中两套衣装、两把剑默认同时存在，查看时需隐藏另一组。模型用顶点颜色和正交相机分段着色，手绘石庭、松树和石灯沿用本工程资源。使用 --portrait 生成的模型不需要手动隐藏部件。原始 GLB 不包含 Godot 的着色器及程序动画。
 
+- 脸型、眉眼、虹膜和额发由 `sculpt.py` 生成。两套衣装共用头部。上眼皮和睫毛使用 `Head/Eyelids` 的 `Blink` 形态键，0 为睁眼，1 为闭眼。试衣间自动眨眼，单独导出的白衣模型保留形态键，可在 Blender 中手动调整。尚无其他表情绑定。
 - `sculpt.py` 保存建模参数和 GLB 导出逻辑。使用 Python 3 和 NumPy 2.3.5 验证。修改参数后可在此目录运行 `python3 sculpt.py`，会覆盖同目录 GLB。在 Blender 做手工修整后应另存一份源文件。
 - Y 向上，+Z 朝前。两套衣服分别使用 Snow 和 Night 前缀。每套含上衣、衣摆、左右肩袖和左右下袖六件，挂在对应的躯干、髋部、肩和肘关节下。增添衣装时需要扩展 `swordswoman.gd` 的装备组和 `atelier.gd` 的选项与对照规则。
 - 待机与奔跑显示左腰的 Sheath 和 Hilt，挥剑时保留鞘、隐藏腰间剑柄，右手由 OpenPalm 切至 Fist，同时显示手持武器。两种状态即时切换，尚无连续拔剑动画。
@@ -38,4 +39,4 @@ python3 sculpt.py --portrait /tmp/Ink-Swordswoman.glb
 godot --headless --path . --script res://wardrobe/check.gd
 ```
 
-覆盖 4 种搭配、3 种动作、每种 32 个姿势。检查可见部件、握点、武器变换、双人对照、俯视开关和三面快捷键。穿插和美术质量仍需查看渲染效果。
+覆盖 4 种搭配、3 种动作、每种 32 个姿势。检查眨眼开合、可见部件、握点、武器变换、双人对照、俯视开关和三面快捷键。穿插和美术质量仍需查看渲染效果。
