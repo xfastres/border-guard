@@ -7,7 +7,8 @@ const dist=(a,b)=>len(a.x-b.x,a.z-b.z);
 const hero={x:0,z:0,dir:1,hp:5,action:0,cd:0,dodge:0,immune:0,stride:0,moving:false};
 let outfit=0,weapon=0,pair=false,far=false,mode='study',clock=0,flash=0;
 let kills=0,fx=[],enemies=[],msgTime=0,drag=null,cut=false,pressed=false,serial=0;
-const cam={x:0,z:0,zoom:0};
+const cam={x:0,z:0,zoom:.14};
+let slow=false;
 function sync(){
   const fight=mode==='fight';
   $('#name').textContent=fight?'试炼 · '+(kills===3?'镇守山门':'驱散山魇 '+kills+'/3'):
@@ -40,6 +41,7 @@ function battle(){
 }
 function act(key){
   switch(key){
+    case 'KeyT':slow=!slow;$('#slow').classList.toggle('active',slow);break;
     case 'Digit1':outfit^=1;break;
     case 'Digit2':weapon^=1;break;
     case 'KeyC':if(mode!=='fight'){pair=!pair;hero.x=hero.z=0;hero.dir=1}break;
@@ -50,7 +52,7 @@ function act(key){
     case 'Escape':clearStage();break;
   }sync();
 }
-for(const [id,key] of Object.entries({suit:'Digit1',blade:'Digit2',pair:'KeyC',view:'KeyV',start:'Enter',dash:'Space'})){
+for(const [id,key] of Object.entries({slow:'KeyT',suit:'Digit1',blade:'Digit2',pair:'KeyC',view:'KeyV',start:'Enter',dash:'Space'})){
   $('#'+id).onclick=()=>act(key);
 }
 $('#slash').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);pressed=true;attack()};
@@ -95,7 +97,7 @@ function attack(){
   if(hero.action>0||hero.dodge>0)return;
   const nearest=enemies.reduce((a,b)=>!a||dist(hero,b)<dist(hero,a)?b:a,null);
   if(nearest)hero.dir=Math.sign(nearest.x-hero.x)||hero.dir;
-  hero.period=weapon?.64:.49;hero.action=hero.period;hero.swing=weapon;cut=false;
+  hero.period=weapon?.78:.62;hero.action=hero.period;hero.swing=weapon;cut=false;
 }
 function burst(x,z,n,tint){
   for(let i=0;i<n;i++)fx.push({x,z,h:120+Math.random()*80,vx:(Math.random()-.5)*960,vh:Math.random()*750-220,t:.24+Math.random()*.34,tint});
@@ -126,10 +128,12 @@ function update(dt){
   if(x&&!hero.action)hero.dir=Math.sign(x);
   if(hero.moving)hero.stride+=dt*9.5;
   let speed=hero.dodge>0?2020:hero.action?155:540;
-  if(hero.action>0&&!cut&&hero.action<=hero.period*.62){
-    cut=true;if(mode==='fight')hero.x+=hero.dir*66;strike();
+  if(hero.action>0&&!cut&&hero.action<=hero.period*(1-motionData.contact)){
+    cut=true;strike();
   }
-  hero.x=clamp(hero.x+x*dt*speed,pair?-455:-1300,pair?455:1300);
+  const step=mode==='fight' && hero.action>hero.period*.38 && hero.action<hero.period*.62
+    ? hero.dir*66*dt/(hero.period*.24):0;
+  hero.x=clamp(hero.x+x*dt*speed+step,pair?-455:-1300,pair?455:1300);
   hero.z=clamp(hero.z+z*dt*speed,-470,410);
   for(const e of enemies){
     e.wait-=dt;e.hit-=dt;
@@ -153,7 +157,7 @@ function update(dt){
   for(const p of fx){p.t-=dt;p.x+=p.vx*dt;p.h+=p.vh*dt;p.vh-=1480*dt}
   fx=fx.filter(p=>p.t>0);
   const t=1-Math.exp(-dt*7);
-  cam.zoom=mix(cam.zoom,far?1:(pair?.24:0),t);cam.x=mix(cam.x,hero.x*(far?.73:.92),t);cam.z=mix(cam.z,hero.z*.78,t);
+  cam.zoom=mix(cam.zoom,far?1:(pair?.31:.14),t);cam.x=mix(cam.x,hero.x*(far?.73:.92),t);cam.z=mix(cam.z,hero.z*.78,t);
 }
 // Perspective projection of world space (X, height, Z). Billboards stay upright.
 function proj(x,z,h=0){
@@ -236,71 +240,92 @@ function arena(){
     path([[-8,0],[1,-4],[10,1],[1,3]],i%3?'#873d2899':'#e0a44fce');c.restore();
   }
 }
-// The guard and pommel stop on either side of the painted knuckles.
-function sword(x,y,a,heavy){
+// All joint coordinates use pixels relative to the planted feet. The local
+// hand holds a vertical grip, so its blade axis is the hand's negative Y.
+function offset([x,y],angle,u,v=0){
+  const a=angle*pi/180;
+  return [x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a)];
+}
+function sample(t,heavy){
+  const {keys,bones,steps,lengths}=motionData;
+  let i=1;
+  while(i<keys.length-1 && t>keys[i][0])i++;
+  const k=keys[i-1],l=keys[i],f=clamp((t-k[0])/(l[0]-k[0]),0,1);
+  const [,x,y,upper,lower,angle]=k.map((value,j)=>mix(value,l[j],f));
+  const shoulder=[x,y],elbow=offset(shoulder,upper,bones[0]);
+  const wrist=offset(elbow,lower,bones[1]);
+  const grip=offset(wrist,angle+90,bones[2],bones[3]);
+  let stance=0;
+  for(const step of steps)if(t>=step[0])stance=step[1];
+  return {stance,shoulder,upper,elbow,lower,wrist,grip,angle,tip:offset(grip,angle,lengths[heavy])};
+}
+function part(name,[x,y],angle){
+  const [sx,sy,w,h,px,py,s]=motionData.parts[name];
+  c.save();c.translate(x,y);c.rotate(angle*pi/180);
+  c.drawImage(img.arm,sx,sy,w,h,(sx-px)*s,(sy-py)*s,w*s,h*s);c.restore();
+}
+function sword([x,y],a,heavy){
   c.save();c.translate(x,y);c.rotate(a*pi/180);
-  const r=heavy?13:5,L=heavy?239:201,edge='#262c39';
-  path([[7,-4],[30,-5],[30,5],[7,4]],'#293344',edge);
-  path([[-7,-4],[-46,-4],[-46,4],[-7,4]],'#242833',edge);
-  for(let i=-43;i< -14;i+=6)path([[i,-4],[i+4,4]],null,'#ac834b',1.8);
-  path([[27,-r],[L-26,-r*.75],[L,0],[L-26,r*.75],[27,r]],heavy?'#253347':'#c3ebeb',edge,2.2);
-  path([[29,0],[L-1,0],[L-26,r*.7],[29,r-1]],heavy?'#805044':'#598393');
-  path([[31,-r+1],[L-26,-r*.75+1],[L,0]],null,heavy?'#ffc985':'#ffffff',2.1);
-  path([[34,0],[L-23,0]],null,heavy?'#fb9456':'#eef9fa',1.6);
-  for(let side of [-1,1]){
-    path([[21,0],[16,side*12],[22,side*(r+13)],[27,side*(r+15)],[27,side*11],[37,0]],'#b69153','#473728',1.6);
+  const r=heavy?12:5,L=motionData.lengths[heavy],edge='#262c39';
+  path([[24,-r],[L-26,-r*.75],[L,0],[L-26,r*.75],[24,r]],heavy?'#253347':'#c3ebeb',edge,2);
+  path([[26,0],[L-1,0],[L-26,r*.7],[26,r-1]],heavy?'#805044':'#598393');
+  path([[27,-r+1],[L-26,-r*.75+1],[L,0]],null,heavy?'#ffc985':'#ffffff',1.7);
+  path([[34,0],[L-23,0]],null,heavy?'#fb9456':'#eef9fa',1.4);
+  for(const side of [-1,1]){
+    path([[20,0],[17,side*10],[21,side*(r+10)],[25,side*(r+12)],[26,side*10],[34,0]],'#b69153','#473728',1.5);
   }
-  for(let i of [-47,25])oval(i,0,5,5,heavy?'#a43824':'#296e72','#e6c787',2);
-  c.translate(-50,0);c.rotate(-a*pi/180);
-  const wind=8*Math.sin(clock*3)-7;
-  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(wind,19,wind*.65,35);
-  c.lineWidth=2.6;c.strokeStyle='#92251c';c.stroke();
-  path([[wind*.65-3,32],[wind*.65+3,32],[wind+5,53],[wind-5,58]],'#b63722','#752420');
+  oval(25,0,5,5,heavy?'#a43824':'#296e72','#e6c787',1.5);
+  c.translate(-24,0);c.rotate(-a*pi/180);
+  const wind=7*Math.sin(clock*3)-8;
+  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(wind,15,wind*.65,28);
+  c.lineWidth=2;c.strokeStyle='#92251c';c.stroke();
+  path([[wind*.65-3,25],[wind*.65+3,25],[wind+5,46],[wind-5,51]],'#b63722','#752420');
   c.restore();
 }
 function pose(){
   if(hero.dodge>0)return 7;
-  if(hero.action>0){let t=1-hero.action/hero.period;return t<.11?4:t<.38?5:t<.61?6:t<.86?7:4}
-  if(hero.moving)return [1,2,3,2][Math.floor(hero.stride)%4];
-  return mode==='fight'?4:0;
+  if(hero.action>0)return 4;
+  return hero.moving?[1,2,3,2][Math.floor(hero.stride)%4]:4;
+}
+// Trace the actual blade between its swept tip and a point partway down
+// its edge. Sampling the same kinematics keeps the trail stable at low fps.
+function trail(t,heavy){
+  if(t<.438||t>.815)return;
+  const end=Math.min(t,.736), start=Math.max(.438,t-.116);
+  const outer=[],inside=[];
+  for(let i=0;i<=22;i++){
+    const f=i/22, r=sample(mix(start,end,f),heavy);
+    outer.push(r.tip);
+    const q=.32*f;
+    inside.push([mix(r.tip[0],r.grip[0],q),mix(r.tip[1],r.grip[1],q)]);
+  }
+  c.save();c.globalAlpha*=clamp((.81-t)*10,0,1)*.83;
+  path(outer.concat(inside.reverse()),heavy?'#fb934996':'#8be9eb80');
+  c.beginPath();for(const p of outer)c.lineTo(...p);
+  c.strokeStyle=heavy?'#ffdb93':'#e8fffc';c.lineWidth=3;c.stroke();c.restore();
 }
 function actor(x,z,suit,hand,dir,frame,opacity=1){
   const p=proj(x,z),s=p.s;
-  let [sx,sy,w,h,cx,cy,gx,gy,a]=poses[frame];
-  const bob=frame===2?-6:frame===0||frame===4?-Math.sin(clock*2)*1.8:0;
-  c.save();c.translate(p.x,p.y+bob*s);c.scale(dir*s,s);c.globalAlpha=opacity;
+  const t=hero.action?1-hero.action/hero.period:0;
+  c.save();c.translate(p.x,p.y);c.scale(dir*s,s);c.globalAlpha=opacity;
   if(hero.immune>0&&!hero.dodge&&Math.sin(clock*37)>0)c.globalAlpha*=.52;
-  const atlas=suit?img.crane:img.snow;
-  c.drawImage(atlas,sx,sy,w,h,sx-cx,sy-cy,w,h);
-  if(hero.action>0){
-    const progress=1-hero.action/hero.period;
-    if(frame===5)a+=74*clamp((progress-.2)/.18,0,1);
-    if(frame===6)a+=mix(-22,18,(progress-.38)/.23);
-    if(frame===7)a+=mix(-12,42,(progress-.61)/.25);
+  let grip,angle;
+  if(frame===4){
+    const r=sample(t,hand);
+    const [sx,sy,w,h,cx,cy]=motionData.stances[r.stance];
+    c.drawImage(img.stances,sx,sy+suit*motionData.rowStride,w,h,sx-cx,sy-cy,w,h);
+    part(suit?'crane':'snow',r.shoulder,r.upper);
+    part('bracer',r.elbow,r.lower);
+    grip=r.grip;angle=r.angle;
+    if(hero.action)trail(t,hand);
+  }else{
+    const [sx,sy,w,h,cx,cy,gx,gy,a]=poses[frame];
+    c.drawImage(suit?img.crane:img.snow,sx,sy,w,h,sx-cx,sy-cy,w,h);
+    grip=[gx-cx,gy-cy];angle=a;
   }
-  sword(gx-cx,gy-cy,a,hand);
+  part('grip',grip,angle+(frame<4?-90:90));
+  sword(grip,angle,hand);
   c.restore();
-}
-function arc(p,dir,heavy){
-  const u=(1-hero.action/hero.period-.32)/.62;
-  if(u<0||u>1)return;
-  c.save();c.translate(p.x,p.y-172*p.s);c.scale(dir*p.s,p.s);
-  const angle=-1.32+2.55*(1-(1-u)**2.3);
-  const end=angle-(1.3+u)*Math.min(1,u*6);
-  for(let i=0;i<3;i++){
-    const r=(heavy?451:410)+i*13;
-    const pts=[];
-    for(let k=0;k<=36;k++){
-      const a=mix(end,angle,k/36);
-      pts.push([r*Math.cos(a),.68*r*Math.sin(a)]);
-    }
-    for(let k=36;k>=0;k--){
-      const f=k/36,a=mix(end,angle,f),b=r-(i?4:55)*Math.sin(f*pi);
-      pts.push([b*Math.cos(a),.68*b*Math.sin(a)]);
-    }
-    c.globalAlpha=(1-u)*.94;
-    path(pts,i?'#fffadd':heavy?'#ffab54bb':'#abfffbaf',i?'#fff7db':'#ffffec',1.5);
-  }c.restore();
 }
 function danger(e){
   const p=proj(e.x,e.z);
@@ -339,9 +364,9 @@ function draw(){
     const z=hero.z,p=proj(x,z),dir=hero.dir,s=outfit^i,frame=pose();
     shadow(p,193);
     figures.push([z,()=>{
-      if(hero.dodge>0)for(let n=3;n>0;n--)actor(x-hero.dx*52*n,z-hero.dz*52*n,s,weapon,dir,frame,.32/n);
-      actor(x,z,s,weapon,dir,frame);
-      if(hero.action)arc(p,dir,weapon);
+      if(hero.dodge>0)for(let n=3;n>0;n--)actor(x-hero.dx*52*n,z-hero.dz*52*n,s,hero.action?hero.swing:weapon,dir,frame,.32/n);
+      actor(x,z,s,hero.action?hero.swing:weapon,dir,frame);
+
     }]);
   });
   figures.sort((a,b)=>a[0]-b[0]).forEach(v=>v[1]());
@@ -364,6 +389,7 @@ function draw(){
 let last=0;
 function loop(ms){
   let dt=Math.min(.09,(ms-last)/1000);last=ms;
+  if(slow)dt*=.25;
   while(dt>0){update(Math.min(dt,1/90));dt-=1/90}
   draw();requestAnimationFrame(loop);
 }

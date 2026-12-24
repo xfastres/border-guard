@@ -4,6 +4,11 @@ const UNIT := 0.004
 const LOOKS := [preload("art/snow.png"), preload("art/crane.png")]
 const RUN := [1, 2, 3, 2]
 const POSES = preload("poses.json")
+const MOTION = preload("motion.json")
+const STANCES = preload("art/stances.png")
+const ARM = preload("art/arm.png")
+var slow := false
+var swing_weapon := 0
 var camera := Camera3D.new()
 var actors: Array[Node3D] = []
 var origin := Vector3.ZERO
@@ -77,6 +82,13 @@ func _ready() -> void:
 		figure.region_enabled = true
 		figure.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		anchor.add_child(figure)
+		for key in ["Upper","Lower","Grip"]:
+			var piece := Sprite3D.new()
+			piece.name = key
+			piece.region_enabled = true
+			piece.texture = ARM
+			piece.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			anchor.add_child(piece)
 		var sword := MeshInstance3D.new()
 		sword.name = "Jian"
 		anchor.add_child(sword)
@@ -96,7 +108,7 @@ func _ready() -> void:
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var hint := Label.new()
-	hint.text = "云岫试剑     WASD 移动     J 出剑     Space 闪避     1 换装     2 换剑     C 对照     V 远近"
+	hint.text = "云岫试剑     WASD 移动     J 出剑     Space 闪避     1 换装     2 换剑     C 对照     V 远近     T 慢放"
 	hint.add_theme_font_override("font", preload("../assets/ui/ink_title_font.tres"))
 	hint.add_theme_font_size_override("font_size",23)
 	hint.add_theme_constant_override("outline_size",7)
@@ -138,9 +150,7 @@ func make_blade(heavy:bool) -> ArrayMesh:
 	mat.vertex_color_is_srgb = true
 	st.set_material(mat)
 	var r := 14 if heavy else 6
-	var l := 239 if heavy else 201
-	face(st,[Vector2(-49,-5),Vector2(-7,-5),Vector2(-7,5),Vector2(-49,5)],"302330")
-	face(st,[Vector2(7,-4),Vector2(23,-4),Vector2(23,4),Vector2(7,4)],"2c2423")
+	var l:float = MOTION.data.lengths[int(heavy)]
 	face(st,[Vector2(15,0),Vector2(24,r+14),Vector2(35,0),Vector2(24,-r-14)],"be8845")
 	face(st,[Vector2(29,0),Vector2(29,r),Vector2(l-25,r*.7),Vector2(l,0)],"5f3541" if heavy else "c4f5f4")
 	face(st,[Vector2(29,0),Vector2(29,-r),Vector2(l-25,-r*.7),Vector2(l,0)],"e78956" if heavy else "49717c")
@@ -150,6 +160,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
 	match event.keycode:
+		KEY_T: slow = not slow
 		KEY_C: pair = not pair
 		KEY_V: far = not far
 		KEY_1: look = 1-look
@@ -168,34 +179,73 @@ func direction() -> Vector3:
 			int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
 
 func _process(delta:float) -> void:
+	if slow:
+		delta *= .25
 	dodge = maxf(0,dodge-delta)
 	cooldown = maxf(0,cooldown-delta)
 	swing = maxf(0,swing-delta)
 	var move := velocity if dodge>0 else direction()
-	if move.x!=0:
+	if move.x!=0 and swing<=0:
 		facing = 1 if move.x>0 else -1
 	if dodge<=0 and swing<=0 and (Input.is_key_pressed(KEY_J) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
-		period = .64 if weapon else .49
+		swing_weapon = weapon
+		period = .78 if weapon else .62
 		swing = period
 	origin += move*delta*(8.1 if dodge>0 else 2.16)
 	origin.x = clampf(origin.x,-5,5)
 	origin.z = clampf(origin.z,-1.8,1.65)
-	var frame := 0
+	var frame := 4
 	if move!=Vector3.ZERO:
 		phase += delta*9.5
 		frame = RUN[int(phase)%4]
 	if dodge>0:
 		frame = 7
 	elif swing>0:
-		var t := 1-swing/period
-		frame = 4 if t<.11 or t>=.86 else (5 if t<.38 else (6 if t<.61 else 7))
-	refresh(frame)
+		frame = 4
+	refresh(frame, 1.0-swing/period if swing>0 else 0.0)
 
-func refresh(frame:int) -> void:
-	var row: Array = POSES.data[frame]
-	var target := origin+Vector3.UP*(.51 if far else .97)
+# Shared with the canvas player. Local space is in painted pixels, Y down.
+func arm_at(t:float) -> Dictionary:
+	var keys:Array = MOTION.data.keys
+	var index := 1
+	while index < keys.size()-1 and t>keys[index][0]:
+		index+=1
+	var a:Array = keys[index-1]
+	var b:Array = keys[index]
+	var u := clampf(inverse_lerp(a[0],b[0],t),0.0,1.0)
+	var shoulder := Vector2(lerpf(a[1],b[1],u),lerpf(a[2],b[2],u))
+	var upper := lerpf(a[3],b[3],u)
+	var lower := lerpf(a[4],b[4],u)
+	var angle := lerpf(a[5],b[5],u)
+	var bones:Array = MOTION.data.bones
+	var elbow := shoulder + Vector2(bones[0],0).rotated(deg_to_rad(upper))
+	var wrist := elbow + Vector2(bones[1],0).rotated(deg_to_rad(lower))
+	var grip := wrist + Vector2(bones[2],bones[3]).rotated(deg_to_rad(angle+90))
+	var stance := 0
+	for step in MOTION.data.steps:
+		if t>=step[0]:
+			stance = int(step[1])
+	return { "shoulder":shoulder, "elbow":elbow, "wrist":wrist, "grip":grip,
+			"upper":upper, "lower":lower, "angle":angle, "stance":stance }
+
+func place_part(node:Sprite3D, key:String, point:Vector2, angle:float, layer:int) -> void:
+	var part:Array = MOTION.data.parts[key]
+	node.region_rect = Rect2(part[0],part[1],part[2],part[3])
+	node.pixel_size = part[6]*UNIT
+	node.offset = Vector2((part[0]+part[2]*.5-part[4])*facing,part[5]-part[1]-part[3]*.5)
+	node.flip_h = facing<0
+	node.rotation.z = deg_to_rad(-angle*facing)
+	node.position = Vector3(point.x*facing,-point.y,layer)*UNIT
+
+func refresh(frame:int,progress:=0.0) -> void:
+	var r := arm_at(progress)
+	var jointed := frame==4
+	var row:Array = MOTION.data.stances[r.stance] if jointed else POSES.data[frame]
+	var grip:Vector2 = r.grip if jointed else Vector2(row[6]-row[4],row[7]-row[5])
+	var angle:float = r.angle if jointed else row[8]
+	var target := origin+Vector3.UP*(.67 if far else 1.22)
 	var pitch := .68 if far else .31
-	var distance := 11.2 if far else (7.8 if pair else 6.35)
+	var distance := 11.2 if far else (8.0 if pair else 6.7)
 	camera.position = target+Vector3(0,sin(pitch),cos(pitch))*distance
 	camera.look_at(target)
 	for i in 2:
@@ -205,11 +255,21 @@ func refresh(frame:int) -> void:
 		pivot.rotation.x = -pitch
 		pivot.get_node("Shade").rotation.x = pitch-PI/2
 		var figure:Sprite3D = pivot.get_node("Figure")
-		figure.texture = LOOKS[look^i]
-		figure.region_rect = Rect2(row[0],row[1],row[2],row[3])
+		var suit := look^i
+		figure.texture = STANCES if jointed else LOOKS[suit]
+		var sy:float = row[1]+suit*MOTION.data.rowStride if jointed else row[1]
+		figure.region_rect = Rect2(row[0],sy,row[2],row[3])
 		figure.flip_h = facing<0
 		figure.position = Vector3((row[0]+row[2]*.5-row[4])*facing,row[5]-row[1]-row[3]*.5,0)*UNIT
+		var upper:Sprite3D = pivot.get_node("Upper")
+		var lower:Sprite3D = pivot.get_node("Lower")
+		upper.visible = jointed
+		lower.visible = jointed
+		if jointed:
+			place_part(upper,"crane" if suit else "snow",r.shoulder,r.upper,1)
+			place_part(lower,"bracer",r.elbow,r.lower,2)
+		place_part(pivot.get_node("Grip"),"grip",grip,angle+(-90 if frame<4 else 90),3)
 		var sword:MeshInstance3D = pivot.get_node("Jian")
-		sword.mesh = blades[weapon]
-		sword.position = Vector3(facing*(row[6]-row[4]),row[5]-row[7],2)*UNIT
-		sword.rotation.z = deg_to_rad(-row[8] if facing>0 else row[8]-180)
+		sword.mesh = blades[swing_weapon if swing>0 else weapon]
+		sword.position = Vector3(facing*grip.x,-grip.y,4)*UNIT
+		sword.rotation.z = deg_to_rad(-angle if facing>0 else angle-180)
